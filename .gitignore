@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+third_party/tetragon/
+checkpoints/
+*.tgz
+data/adaption_raw/
+.pytest_cache/
+kaggle.json

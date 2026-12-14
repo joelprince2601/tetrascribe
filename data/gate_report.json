@@ -1,0 +1,11 @@
+{
+  "candidates": 2950,
+  "kept": 2950,
+  "gate_failures": {},
+  "by_slice": {
+    "intent_en": 1800,
+    "events": 600,
+    "refusal": 400,
+    "injection_mixed": 150
+  }
+}
