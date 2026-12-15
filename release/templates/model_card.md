@@ -40,7 +40,8 @@ Then verify whatever it writes:
 
 ```bash
 pip install "tetrascribe @ git+{github_url}"
-tetrascribe --file policy.yaml          # syntax, CRD schema, catalog, lint
+tetrascribe --file policy.yaml          # syntax, CRD schema, catalog, lint, read-back, replay
+tetrascribe "alert on reads of /etc/shadow in app=web" --server http://127.0.0.1:8080/v1   # ask the llama-server above
 ```
 
 ### transformers + PEFT
@@ -126,6 +127,7 @@ port, label and namespace survives and the audit or enforcement verb keeps its m
 - Tetragon documents time-of-check to time-of-use (TOCTOU) risks for low-level hooks: a policy that matches a path at check time does not guarantee what is used afterwards.
 - `Prefix` is a byte prefix: `Prefix "/etc"` also matches `/etcx/file`. The verifier's replay table shows this.
 - The lint refuses enforcement on kube-system, PID 1, the kubelet and container runtime, whole system directories without scope, unscoped allowlists and `0.0.0.0/0`.
+- A namespace on a cluster-scoped `TracingPolicy` is silently dropped by Kubernetes, so the policy applies in every namespace. The verifier rejects it. Checked against a real API server (Kubernetes v1.37, pinned CRDs, `--dry-run=server --validate=strict`) on 3,914 policies from every arm: the verifier never accepted one the server rejected, and it caught 79 that the server accepts this way, 53 of them enforcing.
 
 ## Limitations
 
@@ -133,7 +135,7 @@ port, label and namespace survives and the audit or enforcement verb keeps its m
 - Seven hooks, kprobes only. No DNS names, HTTP, TLS or UDP.
 - English plus four languages. Translated intents (training and T6) come from Adaption translate, gated so every literal survives; they are not native-written.
 - The evaluation used a Q4_0 base GGUF on CPU; numbers with bf16 weights on a GPU may differ slightly.
-- Synthetic training data; real cluster validation was limited to schema checks.
+- Synthetic training data. Real cluster validation covers the API server (schema and CEL rules, every output); Tetragon itself was not run, so kernel behavior is simulated.
 
 ## License
 

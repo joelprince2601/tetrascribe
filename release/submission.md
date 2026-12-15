@@ -24,6 +24,10 @@ Tetragon policy: it answers in prose or recommends other tools (Falco, NetworkPo
   Every answer is also read back in plain English, so a person sees what the policy will do before applying it.
 - **The checker runs in your browser.** The same Python verifier runs inside a static page (Pyodide): paste any policy,
   from TetraScribe, another model or a person, and nothing is uploaded.
+- **Checked against a real Kubernetes API server.** On 3,914 policies from every arm, the verifier never accepted one that
+  a v1.37 API server with the pinned CRDs (and their CEL rules) rejected. It caught 79 that Kubernetes accepts but makes
+  cluster-wide without a warning: a namespace set on a cluster-scoped policy is silently dropped. 53 of them kill or
+  override.
 - **An audit-first default:** the model enforces only when asked to kill or block, and refuses what is dangerous
   (kube-system, PID 1) or inexpressible (DNS names, L7, UDP).
 
@@ -93,5 +97,6 @@ Where it is not better, stated plainly:
 
 - Injection-resistant training data: Invent requests that embed instructions, labeled audit.
 - More refusals for what kprobes cannot see (hostnames, L7, unsupported syscalls).
-- More hooks (LSM BPF, uprobes), multi-selector policies, and kernel-in-the-loop validation on a kind cluster.
+- More hooks (LSM BPF, uprobes), multi-selector policies, and kernel-in-the-loop replay with Tetragon itself running on
+  the kind cluster that already checks every policy against the API server.
 - Native-speaker review of the multilingual sets.

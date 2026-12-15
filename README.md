@@ -171,6 +171,34 @@ Simulator assumptions: one selector per hook in generated policies (first match 
 prefix and suffix tests (as Tetragon does); CIDR and port matching; pod labels and namespaces. It models the policy
 language, not the kernel: no TOCTOU, rate limits or kernel version effects.
 
+**Checked against a real API server.** Every policy in `outputs/` that is addressed to the Tetragon CRDs (3,914: every arm
+and every gold) went to `kubectl create --dry-run=server --validate=strict` on a Kubernetes v1.37 kind cluster with the
+pinned CRDs, which also enforce 81 CEL rules that our JSON Schema conversion does not
+([workflow](.github/workflows/k8s.yml), [report](release/k8s_dryrun.json)).
+
+- **The verifier never accepted a policy the server rejected** (0 of 3,914). All 1,071 golds and all 1,067 TetraScribe
+  policies that the verifier accepts are accepted by the server too.
+- **It rejected 81 that the server accepts.** 79 are cluster-scoped `TracingPolicy` objects that set `metadata.namespace`
+  (77 from the base 4B, 2 from the 397B). Kubernetes accepts them and silently drops the namespace: the stored object has
+  none, so a policy that reads as scoped to `payments` matches its pod labels in every namespace. 53 of the 79 kill or
+  override. The other 2 write an empty list or map as null, which the server takes as absent.
+
+### On the command line
+
+```bash
+pip install -e .
+tetrascribe --file policy.yaml                     # verify any policy; no model needed
+llama-server -m Qwen_Qwen3.5-4B-Q4_0.gguf --lora tetrascribe-lora-f16.gguf --port 8080   # CPU is enough
+tetrascribe "alert on reads of /etc/shadow in app=web" --server http://127.0.0.1:8080/v1
+tetrascribe "alert on reads of /etc/shadow in app=web" --adapter JoelPrince26/tetrascribe-qwen3.5-4b   # transformers
+```
+
+The same report on two real outputs from the evaluation, unedited (`scripts/cli_screens.py`): TetraScribe on a blind T3
+request, and the base model with the few-shot prompt on an observe-only request, where it filters on a made-up binary,
+drops both destinations and adds an `Override` that `tcp_connect` does not support.
+
+<p><img src="docs/assets/cli_tuned.svg" width="49%" align="top" alt="tetrascribe CLI on a TetraScribe output: all layers pass, read-back, replay table, safe to review"> <img src="docs/assets/cli_base.svg" width="49%" align="top" alt="tetrascribe CLI on a base model output: catalog and lint fail, do not apply"></p>
+
 ## How Adaption was used
 
 ```text

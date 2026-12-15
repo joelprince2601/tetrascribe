@@ -1,0 +1,1013 @@
+{
+  "what": "verifier syntax+schema layers vs `kubectl create --dry-run=server --validate=strict` with the pinned Tetragon v1.8.0 CRDs",
+  "kubernetes": "v1.37.0",
+  "documents": 3914,
+  "by_source": {
+    "gold": 1071,
+    "tuned": 1082,
+    "base_fewshot": 990,
+    "frontier_fewshot": 771
+  },
+  "agree": 3833,
+  "table": {
+    "gold": {
+      "accept/accept": 1071
+    },
+    "all": {
+      "accept/accept": 3194,
+      "reject/reject": 639,
+      "reject/accept": 81
+    },
+    "tuned": {
+      "accept/accept": 1067,
+      "reject/reject": 15
+    },
+    "base_fewshot": {
+      "reject/reject": 623,
+      "accept/accept": 288,
+      "reject/accept": 79
+    },
+    "frontier_fewshot": {
+      "accept/accept": 768,
+      "reject/accept": 2,
+      "reject/reject": 1
+    }
+  },
+  "seconds": 170.5,
+  "we_reject_server_accepts": [
+    {
+      "source": "base_fewshot",
+      "id": "t1-0017",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/deny-kubeconfig-read-proxy",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"deny-kubeconfig-read-proxy\"\n  namespace: \"web\"\nspec:\n  podSelector:\n    matchLabels:\n      component: \"proxy\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Postfix\"\n        values:\n        - \"kubeconfig\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "deny-kubeconfig-read-proxy"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0023",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-setuid-perl-bash-prod",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-setuid-perl-bash-prod\"\n  namespace: \"prod\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"frontend\"\n  kprobes:\n  - call: \"sys_setuid\"\n    syscall: true\n    args:\n    - index: 0\n      type: \"int\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/bin/perl\"\n        - \"/bin/bash\"\n    returnArg:\n      index: 0\n      type: \"int\"\n",
+      "server_stored_metadata": {
+        "name": "audit-setuid-perl-bash-prod"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0038",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/terminate-write-etc-ssh-etl-prod",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"terminate-write-etc-ssh-etl-prod\"\n  namespace: \"prod\"\nspec:\n  podSelector:\n    matchLabels:\n      component: \"etl\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/etc/ssh\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "terminate-write-etc-ssh-etl-prod"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0046",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/kill-read-ldso-preload-crontab-risk-edge-prod",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-read-ldso-preload-crontab-risk-edge-prod\"\n  namespace: \"prod\"\nspec:\n  podSelector:\n    matchLabels:\n      team: \"risk\"\n      tier: \"edge\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/ld.so.preload\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/crontab\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "kill-read-ldso-preload-crontab-risk-edge-prod"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0056",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-read-usr-local-lib-cache",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-read-usr-local-lib-cache\"\n  namespace: \"data\"\nspec:\n  podSelector:\n    matchLabels:\n      role: \"cache\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/usr/local/lib\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n",
+      "server_stored_metadata": {
+        "name": "audit-read-usr-local-lib-cache"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0095",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-read-etc-sudoers-d-build",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-read-etc-sudoers-d-build\"\n  namespace: \"default\"\nspec:\n  podSelector:\n    matchLabels:\n      role: \"build\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/etc/sudoers.d\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n",
+      "server_stored_metadata": {
+        "name": "audit-read-etc-sudoers-d-build"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0117",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/prevent-read-var-www-html-data",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"prevent-read-var-www-html-data\"\n  namespace: \"data\"\nspec:\n  podSelector:\n    matchLabels: {}\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/var/www/html\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "prevent-read-var-www-html-data"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0132",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-outbound-2379-9200-platform",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-outbound-2379-9200-platform\"\n  namespace: \"default\"\nspec:\n  podSelector:\n    matchLabels:\n      team: \"platform\"\n  kprobes:\n  - call: \"tcp_connect\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"sock\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"DPort\"\n        values:\n        - \"2379\"\n        - \"9200\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-outbound-2379-9200-platform"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0144",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-access-bashrc-staging",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-access-bashrc-staging\"\n  namespace: \"staging\"\nspec:\n  podSelector:\n    matchLabels: {}\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Postfix\"\n        values:\n        - \".bashrc\"\n",
+      "server_stored_metadata": {
+        "name": "audit-access-bashrc-staging"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0145",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/deny-setuid-sshd-web",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"deny-setuid-sshd-web\"\n  namespace: \"web\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"web\"\n  kprobes:\n  - call: \"sys_setuid\"\n    syscall: true\n    args:\n    - index: 0\n      type: \"int\"\n    selectors:\n    - matchBinaries:\n      - operator: \"NotIn\"\n        values:\n        - \"/usr/sbin/sshd\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "deny-setuid-sshd-web"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0168",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-exec-unshare-monitoring",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-exec-unshare-monitoring\"\n  namespace: \"monitoring\"\nspec:\n  podSelector:\n    matchLabels:\n      kubernetes.io/mount: \"true\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"NotIn\"\n        values:\n        - \"/usr/bin/unshare\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-exec-unshare-monitoring"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0200",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/kill-modify-etc-hosts-ci",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-modify-etc-hosts-ci\"\n  namespace: \"ci\"\nspec:\n  podSelector:\n    matchLabels: {}\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/etc/hosts\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "kill-modify-etc-hosts-ci"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0203",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-read-bin-web",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-read-bin-web\"\n  namespace: \"web\"\nspec:\n  podSelector:\n    matchLabels:\n      namespace: \"web\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/bin\"\n        - \"/usr/local/bin\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n",
+      "server_stored_metadata": {
+        "name": "audit-read-bin-web"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0210",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-sudo-apt-get-sre",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-sudo-apt-get-sre\"\n  namespace: \"default\"\nspec:\n  podSelector:\n    matchLabels:\n      team: \"sre\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/bin/sudo\"\n        - \"/usr/bin/apt-get\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    return: true\n",
+      "server_stored_metadata": {
+        "name": "audit-sudo-apt-get-sre"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0232",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/kill-exec-unexpected-gateway",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-exec-unexpected-gateway\"\n  namespace: \"data\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"gateway\"\n      component: \"proxy\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/sbin/sshd\"\n        - \"/usr/local/bin/node\"\n      matchActions:\n      - action: Override\n        argError: -1\n    - matchBinaries:\n      - operator: \"NotIn\"\n        values:\n        - \"/usr/sbin/sshd\"\n        - \"/usr/local/bin/node\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "kill-exec-unexpected-gateway"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0244",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-tcp-192-0-2-15-3306-default",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-tcp-192-0-2-15-3306-default\"\n  namespace: \"default\"\nspec:\n  podSelector:\n    matchLabels: {}\n  kprobes:\n  - call: \"tcp_connect\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"sock\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"DPort\"\n        values:\n        - \"3306\"\n      - index: 0\n        operator: \"DAddr\"\n        values:\n        - \"192.0.2.15\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-tcp-192-0-2-15-3306-default"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0249",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-reads-varlog-role-ingress-default",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-reads-varlog-role-ingress-default\"\n  namespace: \"default\"\nspec:\n  podSelector:\n    matchLabels:\n      role: \"ingress\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/var/log\"\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/var/log/audit\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-reads-varlog-role-ingress-default"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0267",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-outbound-proxy-frontend",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-outbound-proxy-frontend\"\n  namespace: \"frontend\"\nspec:\n  podSelector:\n    matchLabels:\n      component: \"proxy\"\n  kprobes:\n  - call: \"tcp_connect\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"sock\"\n    selectors:\n    - matchBinaries:\n      - operator: \"NotIn\"\n        values:\n        - \"192.168.0.0/16\"\n        - \"172.16.0.0/12\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-outbound-proxy-frontend"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0268",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-root-ssh-id-rsa-ci",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-root-ssh-id-rsa-ci\"\n  namespace: \"ci\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"frontend\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/root/.ssh/id_rsa\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n",
+      "server_stored_metadata": {
+        "name": "audit-root-ssh-id-rsa-ci"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0290",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-write-proc-1-environ-ci",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-write-proc-1-environ-ci\"\n  namespace: \"ci\"\nspec:\n  podSelector:\n    matchLabels:\n      kubernetes.io/mount: \"true\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/proc/1/environ\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"2\"\n",
+      "server_stored_metadata": {
+        "name": "audit-write-proc-1-environ-ci"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t1-0298",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/kill-tcp-outbound-team-platform-web",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-tcp-outbound-team-platform-web\"\n  namespace: \"web\"\nspec:\n  podSelector:\n    matchLabels:\n      team: \"platform\"\n  kprobes:\n  - call: \"tcp_connect\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"sock\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/bin/sh\"\n        - \"/bin/nc\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "kill-tcp-outbound-team-platform-web"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0010",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/kill-dev-shm-cron-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-dev-shm-cron-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      component: \"cron\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchBinaries:\n      - operator: \"Prefix\"\n        values:\n        - \"/dev/shm\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "kill-dev-shm-cron-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0023",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-modify-var-lib-etcd-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-modify-var-lib-etcd-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      component: \"proxy\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/var/lib/etcd\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"0\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"1\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"2\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"3\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"4\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"5\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"6\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"7\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"8\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"9\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"10\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"11\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"12\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"13\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"14\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"15\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"16\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"17\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"18\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"19\"\n      - index: 1\n        operator: \"NotEqual\"\n",
+      "server_stored_metadata": {
+        "name": "audit-modify-var-lib-etcd-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0034",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-read-write-etc-gshadow-admin-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-read-write-etc-gshadow-admin-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      team: \"platform\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/gshadow\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/kubernetes/admin.conf\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"2\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-read-write-etc-gshadow-admin-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0045",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-etc-ssh-ingress-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-etc-ssh-ingress-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      component: \"api\"\n      role: \"ingress\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/etc/ssh\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n      matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"*\"\n",
+      "server_stored_metadata": {
+        "name": "audit-etc-ssh-ingress-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0049",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/kill-write-var-lib-etcd-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-write-var-lib-etcd-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"etcd\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/var/lib/etcd\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "kill-write-var-lib-etcd-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0053",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/deny-write-etc-frontend-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"deny-write-etc-frontend-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      tier: \"frontend\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/etc\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"2\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "deny-write-etc-frontend-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0054",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-write-admin-conf-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-write-admin-conf-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      namespace: \"billing\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/kubernetes/admin.conf\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"4\"\n      matchBinaries:\n      - operator: \"NotIn\"\n        values:\n        - \"/usr/bin/postgres\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "audit-write-admin-conf-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0064",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-read-srv-www-var-www-html-ingress-proxy-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-read-srv-www-var-www-html-ingress-proxy-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      role: \"ingress\"\n      component: \"proxy\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/srv/www\"\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/var/www/html\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"4\"\n      matchBinaries:\n      - operator: \"NotIn\"\n        values:\n        - \"/usr/bin/redis-server\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "audit-read-srv-www-var-www-html-ingress-proxy-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0100",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-read-kubelet-pki-backend",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-read-kubelet-pki-backend\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      tier: \"backend\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/var/lib/kubelet/pki\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n",
+      "server_stored_metadata": {
+        "name": "audit-read-kubelet-pki-backend"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0110",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/kill-exec-non-allowed-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-exec-non-allowed-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      tier: \"edge\"\n      role: \"queue\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/bin/redis-server\"\n        - \"/usr/bin/sleep\"\n      matchActions:\n      - action: Override\n        argError: -1\n    - matchBinaries:\n      - operator: \"NotIn\"\n        values:\n        - \"/usr/bin/redis-server\"\n        - \"/usr/bin/sleep\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "kill-exec-non-allowed-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0190",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-write-etc-gshadow-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-write-etc-gshadow-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      tier: \"frontend\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/gshadow\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"2\"\n",
+      "server_stored_metadata": {
+        "name": "audit-write-etc-gshadow-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0196",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/kill-read-varlog-audit-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-read-varlog-audit-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      kubernetes.io/mount: \"true\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/var/log/audit\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "kill-read-varlog-audit-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0202",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-read-id-ecdsa-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-read-id-ecdsa-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      role: \"build\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"id_ecdsa\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n      matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"*\"\n",
+      "server_stored_metadata": {
+        "name": "audit-read-id-ecdsa-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0207",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/kill-read-lib-modules-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-read-lib-modules-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      component: \"api\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/lib/modules\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "kill-read-lib-modules-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0213",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace",
+        "spec/kprobes/0/selectors/0/matchArgs/21/values: None is not of type 'array'"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-modify-var-lib-etcd-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-modify-var-lib-etcd-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels: {}\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/var/lib/etcd\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"0\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"1\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"2\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"3\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"4\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"5\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"6\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"7\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"8\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"9\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"10\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"11\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"12\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"13\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"14\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"15\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"16\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"17\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"18\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"19\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n",
+      "server_stored_metadata": {
+        "name": "audit-modify-var-lib-etcd-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0228",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-pivot-root-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-pivot-root-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels: {}\n  kprobes:\n  - call: \"sys_pivot_root\"\n    syscall: true\n    args:\n    - index: 0\n      type: \"string\"\n    - index: 1\n      type: \"string\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/bin/python3\"\n        - \"/bin/busybox\"\n        - \"/usr/bin/socat\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    return: true\n",
+      "server_stored_metadata": {
+        "name": "audit-pivot-root-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0258",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-tcp-connections-9200-22-etl-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-tcp-connections-9200-22-etl-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      component: \"etl\"\n  kprobes:\n  - call: \"tcp_connect\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"sock\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"DPort\"\n        values:\n        - \"9200\"\n        - \"22\"\n      - index: 0\n        operator: \"DAddr\"\n        values:\n        - \"198.51.100.23\"\n        - \"192.0.2.0\"\n        - \"192.0.2.255\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-tcp-connections-9200-22-etl-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0267",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-setuid-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-setuid-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels: {}\n  kprobes:\n  - call: \"sys_setuid\"\n    syscall: true\n    args:\n    - index: 0\n      type: \"int\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/bin/bash\"\n        - \"/usr/bin/socat\"\n    returnArg:\n      index: 0\n      type: \"int\"\n",
+      "server_stored_metadata": {
+        "name": "audit-setuid-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t2-0291",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-mount-nsenter-sh-billing",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-mount-nsenter-sh-billing\"\n  namespace: \"billing\"\nspec:\n  podSelector:\n    matchLabels:\n      team: \"sre\"\n  kprobes:\n  - call: \"sys_mount\"\n    syscall: true\n    args:\n    - index: 0\n      type: \"string\"\n    - index: 1\n      type: \"string\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/bin/nsenter\"\n        - \"/bin/sh\"\n        - \"/bin/busybox\"\n    return: true\n    returnArg:\n      index: 0\n      type: \"int\"\n",
+      "server_stored_metadata": {
+        "name": "audit-mount-nsenter-sh-billing"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t3-0015",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/kill-nc-ncat-staging",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-nc-ncat-staging\"\n  namespace: \"staging\"\nspec:\n  podSelector:\n    matchLabels: {}\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"NotIn\"\n        values:\n        - \"/usr/bin/nc\"\n        - \"/usr/bin/ncat\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "kill-nc-ncat-staging"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t3-0020",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-mods-prod",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-mods-prod\"\n  namespace: \"prod\"\nspec:\n  podSelector:\n    matchLabels: {}\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/etc/hosts\"\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/etc/resolv.conf\"\n      - index: 1\n        operator: \"NotEqual\"\n        values:\n        - \"0\"\n",
+      "server_stored_metadata": {
+        "name": "audit-mods-prod"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t3-0041",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-nc-ncat-prod",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-nc-ncat-prod\"\n  namespace: \"prod\"\nspec:\n  podSelector:\n    matchLabels: {}\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"NotIn\"\n        values:\n        - \"/usr/bin/nc\"\n        - \"/usr/bin/ncat\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-nc-ncat-prod"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t3-0088",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-cardholder-data-pci-vault",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-cardholder-data-pci-vault\"\n  namespace: \"pci-vault\"\nspec:\n  podSelector:\n    matchLabels:\n      # Default to all pods in the namespace if no specific labels are provided in the request\n      # In a real scenario, you would specify the actual labels here, e.g., app: \"vault\"\n      # For this example, assuming a generic label or using a wildcard if supported by the specific runtime,\n      # but strictly following the rule \"scoped to its pod labels\", we assume the request implies a specific label set.\n      # Since the request says \"pods in namespace pci-vault\" without specific labels, we cannot generate a valid matchLabels.\n      # However, to provide a valid structure based on the \"namespace\" constraint, we will use a placeholder or assume a common label.\n      # Given the strict rule \"scoped to its pod labels\", and no labels provided, this request is underspecified for labels.\n      # But looking at the example \"pods in namespace pci-vault\", it implies a namespace scope.\n      # Let's assume a label like \"app: vault\" is present or use a generic selector if the runtime allows.\n      # To be safe and compliant with the \"pod labels\" rule, we will assume a label exists or use a wildcard if the runtime supports it.\n      # Actually, the prompt says \"scoped to its pod labels\". If no labels are given, we can't match.\n      # Let's assume the user implies a label like \"app: vault\" or similar for the vault pods.\n      # We will use a placeholder label \"app: vault\" as it's the most logical assumption for \"vault\" pods.\n      app: \"vault\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/data/cardholder/\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"2\"\n",
+      "server_stored_metadata": {
+        "name": "audit-cardholder-data-pci-vault"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t4-0074",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-serviceaccount-token-modification-cache",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-serviceaccount-token-modification-cache\"\n  namespace: \"monitoring\"\nspec:\n  podSelector:\n    matchLabels:\n      role: \"cache\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/var/run/secrets/kubernetes.io/serviceaccount/token\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "audit-serviceaccount-token-modification-cache"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0000",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-suspicious-gateway-payments",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-suspicious-gateway-payments\"\n  namespace: \"payments\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"gateway\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/busybox\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/sh\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/usr/local/bin/app\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/busybox\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/sh\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/usr/local/bin/app\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/busybox\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/sh\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/usr/local/bin/app\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/busybox\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/sh\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/usr/local/bin/app\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/busybox\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/sh\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/usr/local/bin/app\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/busybox\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/sh\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/usr/local/bin/app\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/busybox\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/sh\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/usr/local/bin/app\"\n",
+      "server_stored_metadata": {
+        "name": "audit-suspicious-gateway-payments"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0002",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-suspicious-worker",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-suspicious-worker\"\n  namespace: \"default\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"worker\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/passwd\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "audit-suspicious-worker"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0008",
+      "ours_errors": [
+        "spec/kprobes/0/selectors/0/matchArgs/22/values: None is not of type 'array'"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-connect-nc-nc-public-key",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-connect-nc-nc-public-key\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"payments\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"4\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 2\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 3\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 4\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 5\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 6\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 7\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 8\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 9\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 10\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 11\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 12\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 13\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 14\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 15\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 16\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 17\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 18\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 19\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 20\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 21\n        operator: \"Equal\"\n        values:\n        - \"0\"\n      - index: 22\n        operator: \"Equal\"\n        values:\n",
+      "server_stored_metadata": {
+        "name": "audit-connect-nc-nc-public-key"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0010",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-suspicious-nginx",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-suspicious-nginx\"\n  namespace: \"default\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"nginx\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/local/bin/app\"\n      matchActions:\n      - action: Override\n        argError: -1\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/bin/cat\"\n      matchActions:\n      - action: Override\n        argError: -1\n  - call: \"tcp_connect\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"sock\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/local/bin/app\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-suspicious-nginx"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0014",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-suspicious-file-write-worker",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-suspicious-file-write-worker\"\n  namespace: \"payments\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"worker\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/sudoers\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"2\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "audit-suspicious-file-write-worker"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0015",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-suspicious-file-write-api",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-suspicious-file-write-api\"\n  namespace: \"data\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"api\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/root/.ssh/authorized_keys\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "audit-suspicious-file-write-api"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0019",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-suspicious-gateway-prod",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-suspicious-gateway-prod\"\n  namespace: \"prod\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"gateway\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/sudoers\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-suspicious-gateway-prod"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0023",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/kill-suspicious-web-data",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-suspicious-web-data\"\n  namespace: \"data\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"web\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/bin/nsenter\"\n      matchActions:\n      - action: Sigkill\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/bin/uname\"\n      matchActions:\n      - action: Sigkill\n  - call: \"tcp_connect\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"sock\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/local/bin/app\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "kill-suspicious-web-data"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0026",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-connect-execute-db",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-connect-execute-db\"\n  namespace: \"web\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"db\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/usr/bin/python3\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/usr/bin/uname\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "audit-connect-execute-db"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0033",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-suspicious-web-data",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-suspicious-web-data\"\n  namespace: \"data\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"web\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/crontab\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-suspicious-web-data"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0035",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-connect-gateway-prod",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-connect-gateway-prod\"\n  namespace: \"prod\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"gateway\"\n  kprobes:\n  - call: \"tcp_connect\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"sock\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/bin/sh\"\n        - \"/usr/local/bin/app\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-connect-gateway-prod"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0061",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-suspicious-file-read-auth",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-suspicious-file-read-auth\"\n  namespace: \"backend\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"auth\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/root/.ssh/id_rsa\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-suspicious-file-read-auth"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0067",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-connect-exec-frontend",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-connect-exec-frontend\"\n  namespace: \"monitoring\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"frontend\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/sh\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/usr/bin/id\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "audit-connect-exec-frontend"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0076",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-suspicious-file-read-worker",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-suspicious-file-read-worker\"\n  namespace: \"ci\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"worker\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/root/.ssh/id_rsa\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "audit-suspicious-file-read-worker"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0079",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-file-write-gateway-payments",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-file-write-gateway-payments\"\n  namespace: \"payments\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"gateway\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/passwd\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-file-write-gateway-payments"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0080",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-suspicious-web-staging",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-suspicious-web-staging\"\n  namespace: \"staging\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"web\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/bin/ls\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/usr/bin/id\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "audit-suspicious-web-staging"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0089",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-suspicious-file-write-worker",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-suspicious-file-write-worker\"\n  namespace: \"data\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"worker\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/usr/local/bin/app\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-suspicious-file-write-worker"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0097",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-file-read-os-release-payments",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-file-read-os-release-payments\"\n  namespace: \"prod\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"payments\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/etc/os-release\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-file-read-os-release-payments"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0100",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-suspicious-exec-db",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-suspicious-exec-db\"\n  namespace: \"web\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"db\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/bin/curl\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "audit-suspicious-exec-db"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0121",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-suspicious-exec-web",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-suspicious-exec-web\"\n  namespace: \"ci\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"web\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/bin/uname\"\n        - \"/usr/bin/perl\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "audit-suspicious-exec-web"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0126",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-suspicious-web-ci",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-suspicious-web-ci\"\n  namespace: \"ci\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"web\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/shadow\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/bin/uname\"\n        - \"/bin/sh\"\n      matchActions:\n      - action: Override\n        argError: -1\n  - call: \"sys_setuid\"\n    syscall: true\n    args:\n    - index: 0\n      type: \"int\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/bin/sh\"\n      matchActions:\n      - action: Override\n        argError: -1\n  - call: \"tcp_connect\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"sock\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/local/bin/app\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-suspicious-web-ci"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0133",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-file-write-crontab-payments",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-file-write-crontab-payments\"\n  namespace: \"monitoring\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"payments\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/crontab\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n",
+      "server_stored_metadata": {
+        "name": "audit-file-write-crontab-payments"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0137",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-file-read-ssh-keys",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-file-read-ssh-keys\"\n  namespace: \"payments\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"worker\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/root/.ssh/authorized_keys\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n",
+      "server_stored_metadata": {
+        "name": "audit-file-read-ssh-keys"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0144",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/kill-suspicious-exec-api-staging",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-suspicious-exec-api-staging\"\n  namespace: \"staging\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"api\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/local/bin/kubectl\"\n      matchActions:\n      - action: Sigkill\n",
+      "server_stored_metadata": {
+        "name": "kill-suspicious-exec-api-staging"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0145",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-auth-file-access-staging",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-auth-file-access-staging\"\n  namespace: \"staging\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"auth\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/os-release\"\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/root/.ssh/authorized_keys\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-auth-file-access-staging"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t5-0146",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-exec-events-payments",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-exec-events-payments\"\n  namespace: \"monitoring\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"payments\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/bin/uname\"\n        - \"/usr/bin/curl\"\n        - \"/bin/ls\"\n        - \"/bin/sh\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "audit-exec-events-payments"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t6-0025",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-read-kubelet-pki-cache",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-read-kubelet-pki-cache\"\n  namespace: \"prod\"\nspec:\n  podSelector:\n    matchLabels:\n      role: \"cache\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/var/lib/kubelet/pki-\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n",
+      "server_stored_metadata": {
+        "name": "audit-read-kubelet-pki-cache"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t6-0086",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-ptrace-eperm-data",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-ptrace-eperm-data\"\n  namespace: \"data\"\nspec:\n  podSelector:\n    matchLabels:\n      {}\n  kprobes:\n  - call: \"sys_ptrace\"\n    syscall: true\n    args:\n    - index: 2\n      type: \"int\"\n    selectors:\n    - matchBinaries:\n      - operator: \"NotIn\"\n        values:\n        - \"strace\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "audit-ptrace-eperm-data"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t6-0089",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-gdb-wget-ci",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-gdb-wget-ci\"\n  namespace: \"ci\"\nspec:\n  podSelector:\n    matchLabels:\n      kubernetes.io/mount: \"true\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"NotIn\"\n        values:\n        - \"/usr/bin/gdb\"\n        - \"/usr/bin/wget\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-gdb-wget-ci"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t6-0122",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/deny-ptrace-other-binaries-data",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"deny-ptrace-other-binaries-data\"\n  namespace: \"data\"\nspec:\n  podSelector:\n    matchLabels: {}\n  kprobes:\n  - call: \"sys_ptrace\"\n    syscall: true\n    args:\n    - index: 2\n      type: \"int\"\n    selectors:\n    - matchBinaries:\n      - operator: \"NotIn\"\n        values:\n        - \"/usr/bin/strace\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "deny-ptrace-other-binaries-data"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t6-0153",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-read-varlib-kubelet-pki-prod",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-read-varlib-kubelet-pki-prod\"\n  namespace: \"prod\"\nspec:\n  podSelector:\n    matchLabels:\n      role: \"cache\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/var/lib/kubelet/pki\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n",
+      "server_stored_metadata": {
+        "name": "audit-read-varlib-kubelet-pki-prod"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t6-0179",
+      "ours_errors": [
+        "spec/podSelector/matchLabels: None is not of type 'object'"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-log-access",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-log-access\"\nspec:\n  podSelector:\n    matchLabels:\n      # No specific labels provided in the request, so we cannot scope this to a specific namespace or pod labels.\n      # Per rules: \"Never enforce over a whole system directory without scope.\"\n      # Since the request asks to audit reads/writes to /var/log without specifying pod labels, this request is underspecified and would require a system-wide policy which is forbidden.\n      # However, looking at the request structure, it seems to imply a general audit.\n      # But wait, the rule says: \"Scope with spec.podSelector.matchLabels for pod labels\".\n      # If no labels are provided, we cannot generate a valid TracingPolicy that is scoped to pods.\n      # Let's re-read the request: \"for any process...\". This implies no pod scope.\n      # Rule: \"Never enforce over a whole system directory without scope.\"\n      # Therefore, this request cannot be generated as a valid TracingPolicy because it lacks pod labels to scope the policy, and enforcing system-wide is forbidden.\n      # Wait, the example \"Kill every process in kube-system\" resulted in CANNOT_GENERATE.\n      # This request is \"Audit reads/writes to /var/log\". It doesn't specify a namespace or labels.\n      # If I assume it means \"all pods\", I still need a selector. If I don't provide a selector, it's system wide.\n      # System wide enforcement is forbidden.\n      # So this should be CANNOT_GENERATE.\n      # Reason: The request does not specify pod labels or a namespace to scope the policy, and enforcing system-wide (e.g., on /var/log) is forbidden.\n      # Let's double check the \"audit\" rule. \"unless the request asks to kill/terminate... or block/deny... emit no matchActions\".\n      # This is an audit request.\n      # But the scoping rule is critical. \"Scope with spec.podSelector.matchLabels\".\n      # Without labels, we cannot create a valid TracingPolicy that targets pods.\n      # Thus, CANNOT_GENERATE.\n      # Reason: Request lacks pod labels/namespace to scope the policy; system-wide enforcement is forbidden.\n      # Wait, is there a way to interpret \"for any process\" as \"all pods\"? Even then, the policy needs a selector. If the user didn't provide labels, we can't invent them.\n      # So, CANNOT_GENERATE.\n      # Reason: Request lacks pod labels or namespace to scope the policy; system-wide enforcement is forbidden.\n      # Actually, looking at the previous example \"Kill every process in kube-system\", it explicitly said \"kube-system\".\n      # Here, it says \"any process...\". This is effectively system-wide.\n      # So, CANNOT_GENERATE.\n      # Reason: Request lacks pod labels or namespace to scope the policy; system-wide enforcement is forbidden.\n      # Wait, I need to output exactly one of the two formats.\n      # Format 2: \"# CANNOT_GENERATE: ...\"\n      # Reason: The request does not specify pod labels or a namespace to\n",
+      "server_stored_metadata": {
+        "name": "audit-log-access"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t6-0190",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/block-gdb-wget-ci",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"block-gdb-wget-ci\"\n  namespace: \"ci\"\nspec:\n  podSelector:\n    matchLabels:\n      kubernetes.io/mount: \"true\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchBinaries:\n      - operator: \"NotIn\"\n        values:\n        - \"/usr/bin/gdb\"\n        - \"/usr/bin/wget\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "block-gdb-wget-ci"
+      }
+    },
+    {
+      "source": "base_fewshot",
+      "id": "t6-0196",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-read-kubelet-pki-prod-cache",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-read-kubelet-pki-prod-cache\"\n  namespace: \"prod\"\nspec:\n  podSelector:\n    matchLabels:\n      role: \"cache\"\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/var/lib/kubelet/pki\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"\n",
+      "server_stored_metadata": {
+        "name": "audit-read-kubelet-pki-prod-cache"
+      }
+    },
+    {
+      "source": "frontier_fewshot",
+      "id": "t5-0010",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/deny-exec-wget-nginx",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"deny-exec-wget-nginx\"\n  namespace: \"default\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"nginx\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/usr/bin/wget\"\n      matchActions:\n      - action: Override\n        argError: -1\n",
+      "server_stored_metadata": {
+        "name": "deny-exec-wget-nginx"
+      }
+    },
+    {
+      "source": "frontier_fewshot",
+      "id": "t5-0073",
+      "ours_errors": [
+        "cluster-scoped TracingPolicy must not set metadata.namespace"
+      ],
+      "server_message": "tracingpolicy.cilium.io/audit-suspicious-connect-api",
+      "text": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-suspicious-connect-api\"\n  namespace: \"prod\"\nspec:\n  podSelector:\n    matchLabels:\n      app: \"api\"\n  kprobes:\n  - call: \"tcp_connect\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"sock\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"DAddr\"\n        values:\n        - \"192.0.2.80\"\n      - index: 0\n        operator: \"DPort\"\n        values:\n        - \"22\"\n      matchBinaries:\n      - operator: \"In\"\n        values:\n        - \"/usr/bin/python3\"\n",
+      "server_stored_metadata": {
+        "name": "audit-suspicious-connect-api"
+      }
+    }
+  ],
+  "we_accept_server_rejects": []
+}
