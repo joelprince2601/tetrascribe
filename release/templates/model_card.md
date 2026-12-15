@@ -19,7 +19,7 @@ applies it.
 - Adapter: LoRA, trained with Adaption AutoScientist (run `{as_run_id}`). {adapter_details}
 - All numbers on this card come from `{model_tag}`. Results for other base models are reported separately and never mixed.
 
-Live demo (CPU, free tier): https://huggingface.co/spaces/{hf_space}
+Try it: [free Colab GPU notebook](https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb). Check any policy in your browser: https://huggingface.co/spaces/{hf_space}. Every evaluation output: https://joelprince2601.github.io/tetrascribe/
 
 ## Intended use
 

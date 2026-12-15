@@ -9,7 +9,9 @@ It ships with a five-layer verifier that does not trust the model.
 
 | | |
 |---|---|
-| Live demo (free CPU) | https://huggingface.co/spaces/JoelPrince26/tetrascribe |
+| Try the model (free Colab GPU) | [notebooks/tetrascribe_colab.ipynb](https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb) |
+| Check any policy in your browser | https://huggingface.co/spaces/JoelPrince26/tetrascribe (the verifier runs in Python inside the page; nothing is uploaded) |
+| Results explorer, every output | https://joelprince2601.github.io/tetrascribe/ |
 | Model (LoRA + GGUF adapter) | https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b |
 | Dataset + 6 frozen test sets | https://huggingface.co/datasets/JoelPrince26/tetrascribe-data |
 | Kaggle | https://www.kaggle.com/datasets/joelprince1/tetrascribe-data |

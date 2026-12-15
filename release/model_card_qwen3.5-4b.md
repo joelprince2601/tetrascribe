@@ -19,7 +19,7 @@ applies it.
 - Adapter: LoRA, trained with Adaption AutoScientist (run `c6f2298d-b1b3-41be-9609-4092eb3b459b`). Rank 32, alpha 64, dropout 0.05, on down_proj, gate_proj, k_proj, o_proj, q_proj, up_proj, v_proj; 4 epochs, 112 optimizer steps, training loss 1.44 to 0.42, final eval loss 0.57 (`trainer_state.json` in this repo). These are the settings of the checkpoint AutoScientist returned after its iterations.
 - All numbers on this card come from `qwen3.5-4b`. Results for other base models are reported separately and never mixed.
 
-Live demo (CPU, free tier): https://huggingface.co/spaces/JoelPrince26/tetrascribe
+Try it: [free Colab GPU notebook](https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb). Check any policy in your browser: https://huggingface.co/spaces/JoelPrince26/tetrascribe. Every evaluation output: https://joelprince2601.github.io/tetrascribe/
 
 ## Intended use
 

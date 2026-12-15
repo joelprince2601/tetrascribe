@@ -165,7 +165,7 @@ emoji: 🛡️
 colorFrom: red
 colorTo: gray
 sdk: static
-app_file: index.html
+app_file: verify.html
 pinned: true
 license: apache-2.0
 short_description: Plain-language requests to verified Tetragon policies
@@ -178,9 +178,12 @@ datasets: [JoelPrince26/tetrascribe-data]
 
 Two pages, no server:
 
+- `verify.html` (opens first): paste any Tetragon TracingPolicy and check it with the TetraScribe verifier, which runs in
+  Python inside the page (Pyodide). Nothing is uploaded.
 - `index.html`: the results explorer. Every test item, every arm's raw output side by side, the verifier's verdict on each.
-- `verify.html`: paste any Tetragon TracingPolicy and check it with the TetraScribe verifier, which runs in Python inside
-  the page (Pyodide). Nothing is uploaded.
+
+Try the model itself on a free Colab GPU:
+https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb
 
 Code, data and the full evaluation: https://github.com/joelprince2601/tetrascribe
 """
