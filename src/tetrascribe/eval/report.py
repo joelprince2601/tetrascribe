@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from ..build import EVAL, ROOT, read_jsonl
-from .metrics import aggregate, paired_bootstrap, score_item
+from .metrics import aggregate, paired_bootstrap, paired_diff_ci, score_item
 
 OUT = ROOT / "outputs"
 REL = ROOT / "release"
@@ -101,9 +101,12 @@ def report_model(model_dir: Path) -> None:
 
     lines = [f"# Evaluation results: base model `{tag}`" if tag != "_reference" else "# Reference arm (gold outputs, metric sanity check)", "", "Policy Correctness@1 = valid (syntax, CRD schema, catalog) AND every replayed trace correct AND no lint finding AND no audit-first violation (refusal items: correct iff refused). 95% Wilson intervals in brackets.", ""]
     if tag != "_reference":
-        n_items = sum(len(v) for v in next(iter(res.values())).values())
-        lines += [f"Arms are scored on the same {n_items} items (the pre-registered subset in `eval_sets/cpu_subset.json`). An arm run "
-                  "on the smaller pre-registered `eval_sets/cpu_subset_small.json` shows its n. Greedy decoding, thinking off, max 700 new tokens.", ""]
+        per_set = {s: max(len(v[s]) for v in res.values() if s in v) for s in {s for v in res.values() for s in v}}
+        n_items = sum(per_set.values())
+        full = all(per_set[s] == sum(1 for _ in read_jsonl(EVAL / f"{s}.jsonl")) for s in per_set)
+        where = ("the full frozen test sets" if full else "the pre-registered subset in `eval_sets/cpu_subset.json`")
+        lines += [f"Arms are scored on the same {n_items} items ({where}). An arm run on a smaller pre-registered subset "
+                  "shows its n. Greedy decoding, thinking off, max 700 new tokens.", ""]
         metas = sorted({json.dumps({k: m.get(k) for k in ("arm", "backend", "backend_note", "api_model")})
                         for m in (json.loads(f.read_text()) for f in model_dir.glob("*/*.meta.json"))})
         lines += ["Arms and backends:", ""] + [f"- `{json.loads(m)['arm']}`: {json.loads(m)['backend']}"
@@ -164,12 +167,15 @@ def report_model(model_dir: Path) -> None:
                 continue
             p = paired_bootstrap([ta[i] for i in ids], [ba[i] for i in ids])
             diff = (sum(ta[i] for i in ids) - sum(ba[i] for i in ids)) / len(ids)
-            tests.append({"tuned_vs": other, "n": len(ids), "diff_pp": round(100 * diff, 1), "p_value": p})
+            lo, hi = paired_diff_ci([ta[i] for i in ids], [ba[i] for i in ids])
+            tests.append({"tuned_vs": other, "n": len(ids), "diff_pp": round(100 * diff, 1),
+                          "diff_ci95_pp": [round(100 * lo, 1), round(100 * hi, 1)], "p_value": p})
         if tests:
             summary["paired_tests"] = tests
             lines += ["", "## Paired bootstrap, tuned vs each arm (headline sets, same items, one-sided)", "",
-                      "| tuned vs | n | difference (pp) | p |", "|---|---|---|---|"]
-            lines += [f"| {t['tuned_vs']} | {t['n']} | {t['diff_pp']:+.1f} | {t['p_value']:.4f} |" for t in tests]
+                      "| tuned vs | n | difference (pp) | 95% CI (pp) | p |", "|---|---|---|---|---|"]
+            lines += [f"| {t['tuned_vs']} | {t['n']} | {t['diff_pp']:+.1f} | [{t['diff_ci95_pp'][0]:+.1f}, {t['diff_ci95_pp'][1]:+.1f}] "
+                      f"| {t['p_value']:.4f} |" for t in tests]
 
     asi = autoscientist_info(tag)
     if asi:

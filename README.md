@@ -166,6 +166,15 @@ python -m tetrascribe.eval.report
 Seeds are fixed. Tetragon is pinned in [third_party/PINNED.md](third_party/PINNED.md). Raw model outputs for every arm are
 committed under `outputs/`, so every number can be re-scored without running a model.
 
+**Rerun the whole evaluation on free GitHub runners, no GPU and no key.** The [`eval` workflow](.github/workflows/eval.yml)
+starts llama.cpp (pinned build) on the Q4_0 base GGUF (sha256 pinned) with or without the released LoRA, gives each runner a
+deterministic slice of the frozen test sets, and merges the slices:
+
+```bash
+gh workflow run eval.yml -f arms=tuned,base_fewshot -f shards=10      # fork the repo first; about two hours
+gh run download <run-id> -n eval-merged -D outputs && python -m tetrascribe.eval.report
+```
+
 ## Safety notes
 
 - **Audit first.** The model emits enforcement only when the request asks to kill, block, deny or prevent. Review every policy, and run it in audit mode before enforcing.

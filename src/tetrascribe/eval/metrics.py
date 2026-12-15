@@ -118,6 +118,20 @@ def aggregate(scores: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
+def paired_diff_ci(a: list[bool], b: list[bool], iters: int = 10_000, seed: int = 0, level: float = 0.95) -> tuple[float, float]:
+    """Percentile bootstrap interval for mean(a) - mean(b) over the same items (resampling items, keeping pairs)."""
+    assert len(a) == len(b)
+    n = len(a)
+    if n == 0:
+        return (float("nan"), float("nan"))
+    diffs = [int(x) - int(y) for x, y in zip(a, b)]
+    rng = random.Random(seed)
+    stats = sorted(sum(diffs[rng.randrange(n)] for _ in range(n)) / n for _ in range(iters))
+    lo = stats[int((1 - level) / 2 * iters)]
+    hi = stats[min(iters - 1, int((1 + level) / 2 * iters))]
+    return (lo, hi)
+
+
 def paired_bootstrap(a: list[bool], b: list[bool], iters: int = 10_000, seed: int = 0) -> float:
     """One-sided p-value that mean(a) > mean(b) is due to chance (a, b aligned per item)."""
     assert len(a) == len(b)
