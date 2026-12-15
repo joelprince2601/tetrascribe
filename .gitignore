@@ -9,3 +9,4 @@ checkpoints/
 data/adaption_raw/
 .pytest_cache/
 kaggle.json
+logs/
