@@ -1,0 +1,6 @@
+{
+  "rows": 2950,
+  "sha256_train_parquet": "da2cb9f47e3326009d2229b8d6a5b3ffcaa0763f396db5b6f6f8c5e5818bcee8",
+  "sha256_train_csv": "ed343d3457c9a40d8ad19e3284ac3339dd0ee474cc6df763f1b110de979f4cf4",
+  "frozen_at": "2026-12-15T11:50:07+0530"
+}

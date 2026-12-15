@@ -1,4 +1,8 @@
-"""Build eval tables, charts and the failure CSV for Visualize from outputs/<arm>/<set>.jsonl."""
+"""Build eval tables, charts and the failure CSV for Visualize from outputs/<model_tag>/<arm>/<set>.jsonl.
+
+One report per base model: release/eval_<model_tag>.md, release/eval_<model_tag>.json,
+viz/eval_failures_<model_tag>.csv, release/assets/pc_at_1_<model_tag>.png. Models are never mixed.
+"""
 from __future__ import annotations
 
 import json
@@ -15,9 +19,9 @@ HEADLINE_SETS = ["t1", "t2", "t3", "t6"]
 ARM_ORDER = ["base_zero", "base_fewshot", "tuned_v0", "tuned", "gold"]
 
 
-def load_scores() -> dict[str, dict[str, list[dict]]]:
+def load_scores(model_dir: Path) -> dict[str, dict[str, list[dict]]]:
     res: dict[str, dict[str, list[dict]]] = {}
-    for arm_dir in sorted(p for p in OUT.iterdir() if p.is_dir()) if OUT.exists() else []:
+    for arm_dir in sorted(p for p in model_dir.iterdir() if p.is_dir()):
         for f in sorted(arm_dir.glob("t*.jsonl")):
             items = {x["id"]: x for x in read_jsonl(EVAL / f.name)}
             outs = read_jsonl(f)
@@ -40,10 +44,30 @@ def fmt(m: dict | None) -> str:
     return f"{100 * m['value']:.1f} [{100 * lo:.1f}, {100 * hi:.1f}]"
 
 
+def autoscientist_info(tag: str) -> dict | None:
+    st_path = ROOT / "data" / "adaption_state.json"
+    if not st_path.exists():
+        return None
+    st = json.loads(st_path.read_text())
+    for key in ("autoscientist", "autoscientist_pilot"):
+        r = st.get(key)
+        if r and str(r.get("model", "")).split("/")[-1].lower() == tag:
+            return {k: r.get(k) for k in ("run_id", "model", "best_win_rate", "wall_clock_minutes", "actual_credits")}
+    return None
+
+
 def main() -> None:
-    res = load_scores()
-    if not res:
+    if not OUT.exists():
         raise SystemExit("no outputs found under outputs/")
+    for model_dir in sorted(p for p in OUT.iterdir() if p.is_dir()):
+        report_model(model_dir)
+
+
+def report_model(model_dir: Path) -> None:
+    tag = model_dir.name
+    res = load_scores(model_dir)
+    if not res:
+        return
     arms = [a for a in ARM_ORDER if a in res] + [a for a in res if a not in ARM_ORDER]
     summary: dict = {}
     for arm in arms:
@@ -52,7 +76,7 @@ def main() -> None:
         if head:
             summary[arm]["headline"] = aggregate(head)
 
-    lines = ["# Evaluation results", "", "Policy Correctness@1 = valid (syntax, CRD schema, catalog) AND every replayed trace correct AND no lint finding AND no audit-first violation (refusal items: correct iff refused). 95% Wilson intervals in brackets.", ""]
+    lines = [f"# Evaluation results: base model `{tag}`" if tag != "_reference" else "# Reference arm (gold outputs, metric sanity check)", "", "Policy Correctness@1 = valid (syntax, CRD schema, catalog) AND every replayed trace correct AND no lint finding AND no audit-first violation (refusal items: correct iff refused). 95% Wilson intervals in brackets.", ""]
     sets = sorted({s for a in arms for s in res[a]})
     lines += ["## Policy Correctness@1 (%)", "", "| arm | " + " | ".join(sets) + " | headline (T1,T2,T3,T6) |", "|---" * (len(sets) + 2) + "|"]
     for arm in arms:
@@ -83,9 +107,16 @@ def main() -> None:
             summary["paired_test"] = {"tuned_vs": best, "n": len(ids), "p_value": p}
             lines += ["", f"Paired bootstrap (tuned vs {best}, headline sets, n={len(ids)}): one-sided p = {p:.4f}"]
 
+    asi = autoscientist_info(tag)
+    if asi:
+        summary["autoscientist"] = asi
+        lines += ["", "## AutoScientist (platform metric, reported alongside ours)", "",
+                  f"- run id: `{asi['run_id']}`, best_win_rate (pairwise judge, not YAML validity): {asi['best_win_rate']}",
+                  f"- wall clock launch to checkpoint: {asi['wall_clock_minutes']} min, credits used: {asi['actual_credits']}"]
+
     REL.mkdir(exist_ok=True)
-    (REL / "eval_results.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (REL / "eval_summary.json").write_text(json.dumps(summary, indent=2, default=str))
+    (REL / f"eval_{tag}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (REL / f"eval_{tag}.json").write_text(json.dumps(summary, indent=2, default=str))
     print("\n".join(lines))
 
     # failures for Visualize
@@ -97,16 +128,16 @@ def main() -> None:
                     continue
                 it = x["item"]
                 m = it.get("meta", {})
-                rows.append({"arm": arm, "test_set": s.upper(), "family": m.get("family"), "operator": m.get("operator"),
+                rows.append({"model": tag, "arm": arm, "test_set": s.upper(), "family": m.get("family"), "operator": m.get("operator"),
                              "path_group": m.get("path_group"), "mode": m.get("mode"), "language": it.get("language"),
                              "failure_type": x["failure_type"], "lint": ";".join(x["lint"]), "intent": it["prompt"][:500],
                              "model_output": x["output"][:1500]})
     Path(ROOT / "viz").mkdir(exist_ok=True)
-    pd.DataFrame(rows).to_csv(ROOT / "viz" / "eval_failures.csv", index=False)
-    _charts(summary, arms, sets)
+    pd.DataFrame(rows).to_csv(ROOT / "viz" / f"eval_failures_{tag}.csv", index=False)
+    _charts(summary, arms, sets, tag)
 
 
-def _charts(summary: dict, arms: list[str], sets: list[str]) -> None:
+def _charts(summary: dict, arms: list[str], sets: list[str], tag: str) -> None:
     try:
         import matplotlib
 
@@ -116,6 +147,8 @@ def _charts(summary: dict, arms: list[str], sets: list[str]) -> None:
         print("matplotlib not installed, skipping charts")
         return
     arms = [a for a in arms if a != "gold"]
+    if not arms:
+        return
     fig, ax = plt.subplots(figsize=(9, 4))
     w = 0.8 / max(1, len(arms))
     for i, arm in enumerate(arms):
@@ -123,12 +156,13 @@ def _charts(summary: dict, arms: list[str], sets: list[str]) -> None:
         ax.bar([j + i * w for j in range(len(sets))], vals, width=w, label=arm)
     ax.set_xticks([j + w * (len(arms) - 1) / 2 for j in range(len(sets))], [s.upper() for s in sets])
     ax.set_ylabel("Policy Correctness@1 (%)")
+    ax.set_title(f"base model: {tag}", fontsize=10)
     ax.set_ylim(0, 100)
     ax.legend(frameon=False)
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
     (REL / "assets").mkdir(parents=True, exist_ok=True)
-    fig.savefig(REL / "assets" / "pc_at_1_by_set.png", dpi=160)
+    fig.savefig(REL / "assets" / f"pc_at_1_{tag}.png", dpi=160)
 
 
 if __name__ == "__main__":

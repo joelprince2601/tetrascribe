@@ -1,9 +1,10 @@
 {
   "arm": "gold",
+  "model_tag": "_reference",
   "model": "google/gemma-3-4b-it",
   "adapter": null,
-  "set": "t4",
-  "n": 80,
+  "set": "t3",
+  "n": 40,
   "decoding": {
     "greedy": true,
     "max_new_tokens": 700

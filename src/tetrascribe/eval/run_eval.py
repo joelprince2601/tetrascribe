@@ -3,7 +3,9 @@
   python -m tetrascribe.eval.run_eval --arm base_zero --model google/gemma-3-4b-it --sets t1,t2,t3,t4,t5,t6
   python -m tetrascribe.eval.run_eval --arm tuned --model google/gemma-3-4b-it --adapter checkpoints/best
   python -m tetrascribe.eval.run_eval --arm gold --sets t1      # writes gold outputs: sanity check for metrics
-Outputs: outputs/<arm>/<set>.jsonl with {"id", "prompt", "output", "gen_seconds"}.
+Outputs: outputs/<model_tag>/<arm>/<set>.jsonl with {"id", "prompt", "output", "gen_seconds"}.
+model_tag is derived from the base model id, so numbers from different base models never mix.
+The gold arm is model independent and goes to outputs/_reference/gold/.
 """
 from __future__ import annotations
 
@@ -17,6 +19,10 @@ from .prompts import build_prompt
 
 OUT = ROOT / "outputs"
 ALL_SETS = ["t1", "t2", "t3", "t4", "t5", "t6"]
+
+
+def model_tag(model: str) -> str:
+    return model.split("/")[-1].lower()
 
 
 def load_set(name: str, limit: int | None = None) -> list[dict]:
@@ -101,7 +107,8 @@ def main() -> None:
         items = load_set(s, args.limit)
         if not items:
             continue
-        out_path = Path(args.out_dir) / args.arm / f"{s}.jsonl"
+        tag = "_reference" if args.arm == "gold" else model_tag(args.model)
+        out_path = Path(args.out_dir) / tag / args.arm / f"{s}.jsonl"
         out_path.parent.mkdir(parents=True, exist_ok=True)
         rows = []
         for i in range(0, len(items), args.batch_size):
@@ -115,7 +122,7 @@ def main() -> None:
         with out_path.open("w", encoding="utf-8") as fh:
             for r in rows:
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
-        meta = {"arm": args.arm, "model": args.model, "adapter": args.adapter, "set": s, "n": len(rows),
+        meta = {"arm": args.arm, "model_tag": tag, "model": args.model, "adapter": args.adapter, "set": s, "n": len(rows),
                 "decoding": {"greedy": True, "max_new_tokens": args.max_new_tokens}, "backend": args.backend}
         (out_path.parent / f"{s}.meta.json").write_text(json.dumps(meta, indent=2))
 

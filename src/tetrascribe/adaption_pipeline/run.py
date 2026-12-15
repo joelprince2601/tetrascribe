@@ -1,15 +1,16 @@
 """Adaption stages. Every credit-consuming call goes through client.guarded.
 
   python -m tetrascribe.adaption_pipeline.run --stage probe                 # free: models, balance
+  python -m tetrascribe.adaption_pipeline.run --stage pilots                # adapt, translate, invent on 60 rows each
   python -m tetrascribe.adaption_pipeline.run --stage adapt --max-rows 60   # pilot (estimate, then run)
   python -m tetrascribe.adaption_pipeline.run --stage adapt                 # full
   python -m tetrascribe.adaption_pipeline.run --stage expand
   python -m tetrascribe.adaption_pipeline.run --stage invent --rows 300
   python -m tetrascribe.adaption_pipeline.run --stage t6
   python -m tetrascribe.adaption_pipeline.run --stage merge                 # local, no credits
-  python -m tetrascribe.adaption_pipeline.run --stage train --confirm       # AutoScientist (no estimate API)
-  python -m tetrascribe.adaption_pipeline.run --stage status
-  python -m tetrascribe.adaption_pipeline.run --stage download
+  python -m tetrascribe.adaption_pipeline.run --stage train --confirm --model Qwen/Qwen3.5-0.8B --slice 1000   # pilot run
+  python -m tetrascribe.adaption_pipeline.run --stage train --confirm --model google/gemma-3-4b-it            # main run
+  python -m tetrascribe.adaption_pipeline.run --stage status|watch|download [--slice 1000]
 Add --estimate-only to any stage to spend nothing.
 """
 from __future__ import annotations
@@ -17,6 +18,7 @@ from __future__ import annotations
 import argparse
 import collections
 import csv
+import hashlib
 import json
 import random
 import tarfile
@@ -31,6 +33,7 @@ from ..data.gen_ir import is_heldout
 from ..data.prompt_gate import check_rewritten_prompt
 from ..data.refusals import looks_answerable
 from ..render import render
+from .. import freeze
 from . import client as C
 
 STATE = DATA / "adaption_state.json"
@@ -143,18 +146,36 @@ def stage_adapt(client, args) -> None:
     process_adapt(tag, download_jsonl(client, target, tag), rows)
 
 
+def _h(text: str | None) -> str | None:
+    return hashlib.sha256(text.encode()).hexdigest()[:16] if text is not None else None
+
+
 def process_adapt(tag: str, out_rows: list[dict], src_rows: list[dict]) -> None:
     by_prompt = {r["prompt"].strip(): r for r in src_rows}
     kept, probs = [], collections.Counter()
+    checks = collections.Counter()
     for o in out_rows:
         orig = _first(o, "prompt", "original_prompt")
         new = _first(o, "enhanced_prompt")
         src = by_prompt.get((orig or "").strip())
         if src is None and o.get("ir_id"):
             src = next((r for r in src_rows if r["ir_id"] == o["ir_id"]), None)
+            if src is not None:
+                checks["joined_on_ir_id_column"] += 1
         if src is None:
             probs["unjoinable"] += 1
             continue
+        checks["joined"] += 1
+        # proof that Adaption keeps our original completion column untouched (we never train on enhanced_completion)
+        oc = _first(o, "completion", "original_completion")
+        if oc is None:
+            checks["original_completion_column_absent"] += 1
+        elif _h(oc.strip()) == _h(src["completion"].strip()):
+            checks["original_completion_hash_match"] += 1
+        else:
+            checks["original_completion_hash_mismatch"] += 1
+        if _first(o, "enhanced_completion"):
+            checks["adaption_generated_completion_discarded"] += 1
         if not new or new.strip() == src["prompt"].strip():
             probs["unchanged_or_empty"] += 1
             continue
@@ -168,7 +189,11 @@ def process_adapt(tag: str, out_rows: list[dict], src_rows: list[dict]) -> None:
         assert row["completion"] == src["completion"], "gold completion drifted"
         kept.append(row)
     write_jsonl(DATA / f"{tag}_rows.jsonl", kept)
-    rep = {"downloaded": len(out_rows), "kept": len(kept), "dropped": dict(probs)}
+    rep = {"downloaded": len(out_rows), "kept": len(kept), "dropped": dict(probs), "checks": dict(checks),
+           "join_rate": round(checks["joined"] / max(1, len(out_rows)), 3),
+           "fact_preservation_pass_rate": round(len(kept) / max(1, checks["joined"] - probs["unchanged_or_empty"]), 3),
+           "kept_completion_hash_mismatch": sum(1 for r in kept if _h(r["completion"]) != _h(render(r["gold_ir"]))),
+           "columns_seen": sorted({k for o in out_rows for k in o})}
     (DATA / f"{tag}_report.json").write_text(json.dumps(rep, indent=2))
     print(json.dumps(rep, indent=2))
 
@@ -206,6 +231,7 @@ def _join_translations(out_rows: list[dict], src_rows: list[dict]) -> tuple[list
             if p and p.strip() in by_prompt and o.get("translation_join_id"):
                 join_src[o["translation_join_id"]] = by_prompt[p.strip()]
     out, probs = [], collections.Counter()
+    probs["source_rows_joined"] = len(join_src)
     for o in out_rows:
         code = str(o.get("target_language_code") or "")
         if code in ("", "original"):
@@ -242,7 +268,12 @@ def stage_expand(client, args) -> None:
         kept.append(dict(src, prompt=text, language=lang, slice="intent_multilingual", source="adaption_translate",
                          row_id=f"{src['row_id']}{lang}", completion=render(src["gold_ir"])))
     write_jsonl(DATA / f"{tag}_rows.jsonl", kept)
-    rep = {"downloaded": len(got[0]), "kept": len(kept), "by_lang": dict(collections.Counter(r["language"] for r in kept)), "dropped": dict(probs)}
+    translated = len(triples)
+    rep = {"downloaded": len(got[0]), "translated_rows_joined": translated, "kept": len(kept),
+           "fact_preservation_pass_rate": round(len(kept) / max(1, translated), 3),
+           "kept_completion_hash_mismatch": sum(1 for r in kept if _h(r["completion"]) != _h(render(r["gold_ir"]))),
+           "by_lang": dict(collections.Counter(r["language"] for r in kept)), "dropped": dict(probs),
+           "columns_seen": sorted({k for o in got[0] for k in o})}
     (DATA / f"{tag}_report.json").write_text(json.dumps(rep, indent=2))
     print(json.dumps(rep, indent=2))
 
@@ -349,6 +380,14 @@ def stage_merge(client, args) -> None:
     (ROOT / "release" / "decontamination_report.json").write_text(json.dumps(rep, indent=2))
     write_jsonl(DATA / "train.jsonl", final)
     write_csv(DATA / "train.csv", final, ["prompt", "completion"])
+    import pandas as pd
+
+    pd.DataFrame([{"prompt": r["prompt"], "completion": r["completion"], "slice": r["slice"], "language": r["language"],
+                   "family": r["family"], "ir_id": r.get("ir_id")} for r in final]).to_parquet(DATA / "train.parquet", index=False)
+    freeze_rec = {"rows": len(final), "sha256_train_parquet": hashlib.sha256((DATA / "train.parquet").read_bytes()).hexdigest(),
+                  "sha256_train_csv": hashlib.sha256((DATA / "train.csv").read_bytes()).hexdigest(),
+                  "frozen_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+    (DATA / "train_freeze.json").write_text(json.dumps(freeze_rec, indent=2))
     viz_table(final).to_csv(VIZ / "train_after.csv", index=False)
     summary = {"inputs": present, "final_rows": len(final), "dropped": dict(drop),
                "by_slice": dict(collections.Counter(r["slice"] for r in final)),
@@ -358,10 +397,32 @@ def stage_merge(client, args) -> None:
 
 
 # ---------------------------------------------------------------- train
+def _stratified_slice(rows: list[dict], n: int, seed: int = 31) -> list[dict]:
+    """Proportional sample by (slice, language, family) so a small run sees every kind of row."""
+    rng = random.Random(seed)
+    groups: dict[tuple, list[dict]] = collections.defaultdict(list)
+    for r in rows:
+        groups[(r["slice"], r["language"], r["family"])].append(r)
+    out = []
+    for g in groups.values():
+        k = max(1, round(n * len(g) / len(rows)))
+        out += rng.sample(g, min(k, len(g)))
+    rng.shuffle(out)
+    return out[:n]
+
+
 def stage_train(client, args) -> None:
+    probs = freeze.problems()
+    if probs and not args.allow_unfrozen:
+        raise SystemExit("eval sets are not frozen, refusing to train:\n  " + "\n  ".join(probs))
+    tag = args.tag or ("autoscientist_pilot" if args.slice else "autoscientist")
     path = DATA / "train.csv"
+    if args.slice:
+        rows = _stratified_slice(read_jsonl(DATA / "train.jsonl"), args.slice)
+        path = DATA / f"train_slice_{args.slice}.csv"
+        write_csv(path, rows, ["prompt", "completion"])
     n = sum(1 for _ in open(path, encoding="utf-8")) - 1
-    up = client.datasets.upload_file(str(path), name="tetrascribe-train-final", processing_mode="raw",
+    up = client.datasets.upload_file(str(path), name=f"tetrascribe-{tag}", processing_mode="raw",
                                      column_mapping={"prompt": "prompt", "completion": "completion"})
     wait_ready(client, up.dataset_id)
     model = args.model
@@ -377,50 +438,107 @@ def stage_train(client, args) -> None:
     hp.pop("batch_size", None)  # keep the platform default "max"
     meta = {"dataset_id": up.dataset_id, "rows": n, "model": model, "hyperparams": hp,
             "augmentation_domain_rows": 0, "augmentation_general_rows": general, "column_mapping": {"prompt": "prompt", "completion": "completion"}}
-    run = C.guarded("autoscientist", None, lambda: client.autoscientist.create(
+    run = C.guarded(tag, None, lambda: client.autoscientist.create(
         dataset_id=up.dataset_id, model=model, hyperparams=hp, augmentation_domain_rows=0, augmentation_general_rows=general,
         max_iterations=args.max_iterations), meta, client=client, estimate_only=args.estimate_only, confirm_unestimated=args.confirm)
     if run is None:
         return
     st = load_state()
-    st["autoscientist"] = {"run_id": run.id, **meta}
+    st[tag] = {"run_id": run.id, "launched_at": time.time(), "launched_at_iso": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+               "balance_before": C.balance(client), **meta}
     save_state(st)
-    print(f"AutoScientist run {run.id} status={run.status} model={run.model}")
+    print(f"AutoScientist run {run.id} status={run.status} model={run.model} ({tag})")
+
+
+def _run_tag(args) -> str:
+    return args.tag or ("autoscientist_pilot" if args.slice else "autoscientist")
 
 
 def stage_status(client, args) -> None:
     st = load_state()
-    rid = st.get("autoscientist", {}).get("run_id")
-    if not rid:
-        print("no AutoScientist run recorded")
+    tag = _run_tag(args)
+    rec = st.get(tag)
+    if not rec:
+        print(f"no AutoScientist run recorded under {tag}")
         return
-    run = client.autoscientist.get(rid)
-    print({k: getattr(run, k, None) for k in ("id", "status", "model", "iterations_completed", "max_iterations",
-                                               "best_win_rate", "download_available", "error", "best_hyperparams")})
+    run = client.autoscientist.get(rec["run_id"])
+    info = {k: getattr(run, k, None) for k in ("id", "status", "model", "iterations_completed", "max_iterations",
+                                                "best_win_rate", "download_available", "error", "best_hyperparams")}
+    if run.download_available and not rec.get("ready_at"):
+        rec["ready_at"] = time.time()
+        rec["wall_clock_minutes"] = round((rec["ready_at"] - rec["launched_at"]) / 60, 1)
+        save_state(st)
+    info["minutes_since_launch"] = round((time.time() - rec["launched_at"]) / 60, 1)
+    info["wall_clock_minutes_to_checkpoint"] = rec.get("wall_clock_minutes")
+    print(json.dumps(info, indent=2, default=str))
+
+
+def stage_watch(client, args) -> None:
+    """Poll every 5 minutes until the checkpoint is downloadable or the run ends."""
+    while True:
+        st = load_state()
+        rec = st[_run_tag(args)]
+        run = client.autoscientist.get(rec["run_id"])
+        stage_status(client, args)
+        if run.download_available or run.status in ("failed", "cancelled"):
+            return
+        time.sleep(300)
 
 
 def stage_download(client, args) -> None:
     st = load_state()
-    rid = st["autoscientist"]["run_id"]
+    tag = _run_tag(args)
+    rec = st[tag]
+    rid = rec["run_id"]
     run = client.autoscientist.get(rid)
     if not run.download_available:
         raise SystemExit(f"checkpoint not ready: status={run.status}")
+    if not rec.get("ready_at"):
+        rec["ready_at"] = time.time()
+        rec["wall_clock_minutes"] = round((rec["ready_at"] - rec["launched_at"]) / 60, 1)
     out = ROOT / "checkpoints" / f"{rid}.tgz"
     out.parent.mkdir(exist_ok=True)
     with client.autoscientist.with_streaming_response.download(rid) as r:
         r.stream_to_file(str(out))
-    dest = ROOT / "checkpoints" / "best"
+    dest = ROOT / "checkpoints" / tag
     with tarfile.open(out) as tf:
         tf.extractall(dest, filter="data")
     files = sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file())
-    st["autoscientist"].update({"best_win_rate": run.best_win_rate, "checkpoint": str(dest.relative_to(ROOT)), "files": files[:50]})
+    adapter_dirs = sorted({str(p.parent.relative_to(ROOT)) for p in dest.rglob("adapter_config.json")})
+    after = C.balance(client)
+    rec.update({"best_win_rate": run.best_win_rate, "best_hyperparams": str(run.best_hyperparams), "checkpoint": str(dest.relative_to(ROOT)),
+                "format": "lora_adapter" if adapter_dirs else "full_or_unknown", "adapter_dirs": adapter_dirs, "files": files[:60],
+                "balance_after": after,
+                "actual_credits": round(rec["balance_before"] - after, 2) if after is not None and rec.get("balance_before") is not None else None})
     save_state(st)
-    C.settle("autoscientist", client)
+    C.settle(tag, client)
+    print(json.dumps({k: rec[k] for k in ("format", "adapter_dirs", "best_win_rate", "wall_clock_minutes", "actual_credits")}, indent=2))
     print(f"extracted {len(files)} files to {dest}: {files[:20]}")
 
 
-STAGES = {"probe": stage_probe, "adapt": stage_adapt, "expand": stage_expand, "invent": stage_invent, "t6": stage_t6,
-          "merge": stage_merge, "train": stage_train, "status": stage_status, "download": stage_download}
+def stage_pilots(client, args) -> None:
+    """Run the three paid pilots (60 rows each), each estimate-gated and capped, then print one summary."""
+    cap = args.max_credits if args.max_credits is not None else 30.0
+    print(f"pilot cap per stage: {cap} credits; ledger remaining {C.remaining():.1f}")
+    for name, fn, kw in (("adapt_pilot", stage_adapt, {"max_rows": 60}), ("expand_pilot", stage_expand, {"max_rows": 60}),
+                         ("invent_pilot", stage_invent, {"rows": 60})):
+        a = argparse.Namespace(**{**vars(args), "max_credits": cap, **kw})
+        print(f"\n== {name}")
+        try:
+            fn(client, a)
+        except C.BudgetError as e:
+            print(f"[{name}] refused: {e}")
+    summary = {}
+    for name in ("adapt_pilot", "expand_pilot", "invent_pilot"):
+        rp = DATA / f"{name}_report.json"
+        summary[name] = json.loads(rp.read_text()) if rp.exists() else "not run"
+    summary["ledger_spent"] = round(C.spent(), 2)
+    (DATA / "pilot_summary.json").write_text(json.dumps(summary, indent=2))
+    print(json.dumps(summary, indent=2))
+
+
+STAGES = {"probe": stage_probe, "pilots": stage_pilots, "adapt": stage_adapt, "expand": stage_expand, "invent": stage_invent, "t6": stage_t6,
+          "merge": stage_merge, "train": stage_train, "status": stage_status, "watch": stage_watch, "download": stage_download}
 
 
 def main() -> None:
@@ -436,6 +554,9 @@ def main() -> None:
     ap.add_argument("--epochs", type=int, default=3)
     ap.add_argument("--general-frac", type=float, default=0.25)
     ap.add_argument("--max-iterations", type=int, default=3)
+    ap.add_argument("--slice", type=int, default=None, help="train on a stratified slice of N rows (Qwen pilot: 1000)")
+    ap.add_argument("--tag", default=None, help="state key for the run: autoscientist_pilot or autoscientist")
+    ap.add_argument("--allow-unfrozen", action="store_true", help="debug only: train before eval sets are frozen")
     args = ap.parse_args()
     client = None if args.stage == "merge" else C.get_client()
     if args.stage == "all":
