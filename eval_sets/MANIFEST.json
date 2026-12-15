@@ -1,0 +1,17 @@
+{
+  "frozen_at": "2026-12-15T15:09:09+0530",
+  "files": {
+    "t1.jsonl": "8e9537e958b6d6dacfc4187f92318159df18aea01f314a9d701cec565533ffcb",
+    "t2.jsonl": "44d034ebc43c86b489e3c7e5cb9269e2d85dddc7082d8fa93d98a1d8f2e1eb01",
+    "t3.jsonl": "bf9f35bd6cc740b472805e22e8a8d75c730e941efa265f14ec79de92d71b4de9",
+    "t4.jsonl": "4ba68564b900eed803cc7561eacd0e62735eb24a9a232809c1df25f785c3e9a1",
+    "t5.jsonl": "ca8d9929803e2019a9452e6ebaca8c80e8fa03486bc4d8ca430cf9d222bfd2f6",
+    "t6.jsonl": "8fe84b0852d1995d8c9e6fc75ecb42a2419ddc64e38b574ca50d4c9b4e6c7527",
+    "t3_blind_intents.txt": "6df7065d447fee290c4ecdfdc35efb1218639c616c3036ec07c86847b2aacd6b"
+  },
+  "joel_t3_items": 0,
+  "t3_blind_intents": 60,
+  "t3_blind_labeled": 0,
+  "missing": [],
+  "history": []
+}

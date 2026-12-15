@@ -453,7 +453,8 @@ def stage_merge(client, args) -> None:
             present[k] = len(got)
             rows += got
     tests = [x for f in sorted(EVAL.glob("t*.jsonl")) if f.name not in ("t6_source.jsonl", "t3_joel.jsonl") for x in read_jsonl(f)]
-    idx = OverlapIndex(x["prompt"] for x in tests if x["input_form"] == "intent")
+    blind = freeze.blind_lines()  # independently written T3 prompts count as test prompts even before they are labeled
+    idx = OverlapIndex([x["prompt"] for x in tests if x["input_form"] == "intent"] + blind)
     test_ids = {x["gold_ir"]["ir_id"] for x in tests if x["gold_ir"]}
     final, drop = [], collections.Counter()
     seen = set()
@@ -539,7 +540,8 @@ def stage_train(client, args) -> None:
     if hasattr(hp, "model_dump"):
         hp = hp.model_dump(exclude_none=True)
     hp = {k: v for k, v in (hp.items() if isinstance(hp, dict) else []) if v is not None}
-    hp["n_epochs"] = args.epochs
+    if args.epochs is not None:
+        hp["n_epochs"] = args.epochs
     hp.pop("batch_size", None)  # keep the platform default "max"
     meta = {"dataset_id": up.dataset_id, "rows": n, "model": model, "hyperparams": hp,
             "augmentation_domain_rows": 0, "augmentation_general_rows": general, "column_mapping": {"prompt": "prompt", "completion": "completion"}}
@@ -657,7 +659,7 @@ def main() -> None:
     ap.add_argument("--rows", type=int, default=None)
     ap.add_argument("--sample-rate", type=float, default=None)
     ap.add_argument("--model", default="Qwen/Qwen3.5-4B")
-    ap.add_argument("--epochs", type=int, default=3)
+    ap.add_argument("--epochs", type=int, default=None, help="default: what recommend_hyperparams suggests")
     ap.add_argument("--general-frac", type=float, default=0.25)
     ap.add_argument("--max-iterations", type=int, default=3)
     ap.add_argument("--slice", type=int, default=None, help="train on a stratified slice of N rows (Qwen pilot: 1000)")
