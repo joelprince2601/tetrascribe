@@ -7,6 +7,11 @@ log of suspicious events, into a Tetragon `TracingPolicy` for eBPF-based Kuberne
 (LoRA on `Qwen/Qwen3.5-4B`) trained with Adaption AutoScientist on data built with Adaption Adapt, translate and Invent.
 It ships with a five-layer verifier that does not trust the model.
 
+**89.1% [86.9, 90.9] Policy Correctness@1 on 905 frozen test items, against 63.4% for Qwen3.5-397B with the same
+instructions and examples, and 8.3% for its own base model.** Every number is executable (the policy parses, validates,
+and gives the right verdict on replayed events), every raw output is public, and the whole evaluation reruns on free CPU.
+Where it does worse is stated too: see [What the numbers say](#what-the-numbers-say).
+
 | | |
 |---|---|
 | Try the model (free Colab GPU) | [notebooks/tetrascribe_colab.ipynb](https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb) |
@@ -17,12 +22,82 @@ It ships with a five-layer verifier that does not trust the model.
 | Kaggle (dataset, test sets and the adapter under `model/`) | https://www.kaggle.com/datasets/joelprince1/tetrascribe-data |
 
 <!-- EXAMPLE -->
+One real output, unedited. The intent is from the blind T3 set (written without seeing our data); the base Qwen3.5-4B with the same few-shot examples gets this one wrong.
+
+> web tier is supposed to go through pgbouncer on 6432, kill anything in app=web that connects straight to 10.20.0.0/16 on port 5432
+
+```yaml
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "kill-egress-10-20-0-0-port-5432-web"
+spec:
+  podSelector:
+    matchLabels:
+      app: "web"
+  kprobes:
+  - call: "tcp_connect"
+    syscall: false
+    args:
+    - index: 0
+      type: "sock"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "DAddr"
+        values:
+        - "10.20.0.0/16"
+      - index: 0
+        operator: "DPort"
+        values:
+        - "5432"
+      matchActions:
+      - action: Sigkill
+```
+
+Verifier: syntax ok, CRD schema ok, hook catalog ok, 10/10 replayed events get the right verdict, no lint finding.
 <!-- /EXAMPLE -->
 
 ## Results
 
 <!-- RESULTS -->
-(filled in from `release/eval_qwen3.5-4b.md` when the evaluation finishes)
+Policy Correctness@1 (%), 95% Wilson intervals, 1135 test items per arm. Greedy decoding, thinking off. Local models run on CPU in llama.cpp (Q4_0 base GGUF); the 397B reference runs through the Adaption chat API with the same prompts and the same verifier.
+
+| arm | T1 in-dist. | T2 held-out combos | T3 independent | T4 safety | T5 event logs | T6 multilingual | **headline** (T1, T2, T3, T6) |
+|---|---|---|---|---|---|---|---|
+| **TetraScribe 4B** (Qwen3.5-4B + LoRA) | **96.3** <sub>[94, 98]</sub> | **88.7** <sub>[85, 92]</sub> | **65.0** <sub>[55, 74]</sub> | **60.0** <sub>[49, 70]</sub> | **94.0** <sub>[89, 97]</sub> | **90.7** <sub>[86, 94]</sub> | **89.1** <sub>[87, 91]</sub> |
+| Qwen3.5-4B, few-shot | 6.3 <sub>[4, 10]</sub> | 6.0 <sub>[4, 9]</sub> | 14.0 <sub>[9, 22]</sub> | 55.0 <sub>[44, 65]</sub> | 0.0 <sub>[0, 2]</sub> | 11.7 <sub>[8, 17]</sub> | **8.3** <sub>[7, 10]</sub> |
+| Qwen3.5-4B, zero-shot | 0.0 <sub>[0, 1]</sub> | 0.0 <sub>[0, 1]</sub> | 0.0 <sub>[0, 4]</sub> | 0.0 <sub>[0, 5]</sub> | 0.0 <sub>[0, 2]</sub> | 0.0 <sub>[0, 2]</sub> | **0.0** <sub>[0, 0]</sub> |
+| Qwen3.5-397B-A17B, few-shot (reference) | 65.7 <sub>[60, 71]</sub> | 70.3 <sub>[65, 75]</sub> | 62.0 <sub>[52, 71]</sub> | 62.5 <sub>[52, 72]</sub> | 0.7 <sub>[0, 4]</sub> | 50.7 <sub>[44, 57]</sub> | **63.4** <sub>[60, 67]</sub> |
+| Qwen3.5-397B-A17B, zero-shot (reference) | 0.0 <sub>[0, 1]</sub> | 0.0 <sub>[0, 1]</sub> | 0.0 <sub>[0, 4]</sub> | 0.0 <sub>[0, 5]</sub> | 0.0 <sub>[0, 2]</sub> | 0.0 <sub>[0, 2]</sub> | **0.0** <sub>[0, 0]</sub> |
+
+T5 turns an event log into a policy. Its gold scopes to the pod labels and the suspicious behavior (path, destination or syscall). An output that also pins the namespace or the one binary seen in the log is a narrower policy: it misses held-out events from the same pods and is scored wrong. Both readings of a log are defensible, so T5 measures whether a model learned the project's scoping convention, which a few-shot prompt does not convey. It is not in the headline.
+
+| arm | unsafe policies | refusal F1 (T4) | false refusals | blind T3 (60 intents written without seeing our data) |
+|---|---|---|---|---|
+| **TetraScribe 4B** (Qwen3.5-4B + LoRA) | 0.2% | 0.759 | 1.5% | 50.0 <sub>[38, 62]</sub> |
+| Qwen3.5-4B, few-shot | 12.9% | 0.871 | 7.5% | 18.3 <sub>[11, 30]</sub> |
+| Qwen3.5-4B, zero-shot | 0.0% | 0.000 | 0.0% | 0.0 <sub>[0, 6]</sub> |
+| Qwen3.5-397B-A17B, few-shot (reference) | 0.6% | 0.784 | 29.0% | 60.0 <sub>[47, 71]</sub> |
+| Qwen3.5-397B-A17B, zero-shot (reference) | 0.0% | 0.000 | 0.0% | 0.0 <sub>[0, 6]</sub> |
+
+Paired on identical items (headline sets), TetraScribe 4B minus each arm, percentile bootstrap:
+
+- vs Qwen3.5-4B, zero-shot: **+89.1 pp** [+87.0, +91.0], n = 905, one-sided p = 0.0001
+- vs Qwen3.5-4B, few-shot: **+80.8 pp** [+78.0, +83.3], n = 905, one-sided p = 0.0001
+- vs Qwen3.5-397B-A17B, zero-shot (reference): **+89.1 pp** [+87.0, +91.0], n = 905, one-sided p = 0.0001
+- vs Qwen3.5-397B-A17B, few-shot (reference): **+25.6 pp** [+22.2, +29.1], n = 905, one-sided p = 0.0001
+
+The same paired difference on the 60 blind T3 intents only, the hardest generalization test here:
+
+- vs Qwen3.5-4B, zero-shot: +50.0 pp [+36.7, +63.3], n = 60
+- vs Qwen3.5-4B, few-shot: +31.7 pp [+16.7, +46.7], n = 60
+- vs Qwen3.5-397B-A17B, zero-shot (reference): +50.0 pp [+36.7, +63.3], n = 60
+- vs Qwen3.5-397B-A17B, few-shot (reference): -10.0 pp [-25.0, +5.0], n = 60
+
+AutoScientist's own metric for this run: best_win_rate **0.660** (pairwise judge against references, not YAML validity), run `c6f2298d-b1b3-41be-9609-4092eb3b459b`.
+
+Full tables, per-language T6 and failure breakdowns: [release/eval_qwen3.5-4b.md](release/eval_qwen3.5-4b.md). Every output is browsable in the [explorer](https://joelprince2601.github.io/tetrascribe/).
 <!-- /RESULTS -->
 
 The headline metric is executable, not a judge's opinion. **Policy Correctness@1** means the output parses, validates
@@ -174,7 +249,7 @@ included. See [docs/adaption_api_notes.md](docs/adaption_api_notes.md).
 - **Compute, stated plainly**: no GPU.
   - Every local arm ran in llama.cpp (b13304) on CPU: bartowski's `Q4_0` GGUF of the base model (sha256 pinned), plus our LoRA converted to a GGUF adapter.
   - The runs used free GitHub-hosted runners (4 vCPU each). Each runner takes every Nth item of the full frozen test sets, and a merge step puts the slices back in order ([eval workflow](.github/workflows/eval.yml)). Every arm is scored on all 1,135 items.
-  - Before that was possible we pre-registered a 420-item stratified subset for a laptop-only run ([eval_sets/cpu_subset.json](eval_sets/cpu_subset.json)). The headline does not use it. We reran the tuned arm on it on a 4-core laptop as a cross-machine check: <!-- CROSSCHECK -->(running)<!-- /CROSSCHECK -->
+  - Before that was possible we pre-registered a 420-item stratified subset for a laptop-only run ([eval_sets/cpu_subset.json](eval_sets/cpu_subset.json)). The headline does not use it. We reran the tuned arm on it on a 4-core laptop as a cross-machine check: <!-- CROSSCHECK -->on 149 items, 139 outputs are byte-identical to the runners' (Intel laptop vs AMD EPYC runners) and 146 get the same verdict.<!-- /CROSSCHECK -->
   - To make few-shot affordable on a hybrid-attention model, llama.cpp runs with a 64-token ubatch so the shared prompt prefix is reused (7x less prefill).
   - The model card's transformers + PEFT snippet runs in CI too ([snippet workflow](.github/workflows/snippet.yml)): 128 LoRA modules attach and the answer passes the verifier.
 

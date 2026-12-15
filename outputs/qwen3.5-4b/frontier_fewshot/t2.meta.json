@@ -5,8 +5,9 @@
   "api_model": "qwen3.5-397b",
   "adapter": null,
   "set": "t2",
-  "n": 60,
-  "subset": "eval_sets/cpu_subset.json",
+  "n": 300,
+  "subset": null,
+  "shard": null,
   "decoding": {
     "greedy": true,
     "max_new_tokens": 700
@@ -14,5 +15,5 @@
   "thinking": false,
   "backend": "adaption",
   "backend_note": "Adaption chat API, qwen3.5-397b, reasoning_effort=none, temperature 0",
-  "wall_seconds_this_session": 0.0
+  "wall_seconds_this_session": 1076.2
 }

@@ -6,7 +6,8 @@
   "adapter": null,
   "set": "t3",
   "n": 100,
-  "subset": "eval_sets/cpu_subset.json",
+  "subset": null,
+  "shard": null,
   "decoding": {
     "greedy": true,
     "max_new_tokens": 700

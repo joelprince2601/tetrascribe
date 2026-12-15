@@ -74,7 +74,7 @@ def main() -> None:
                 sc = score_item(it, out)
                 scores[a][s].append(sc)
                 r = verify_text(out) if gold_refuse else verify_text(out, gold_ir=it["gold_ir"], traces=it["traces"], gold_verdicts=it["gold_verdicts"])
-                row["arms"][a] = {"o": out[:1800], "ok": sc["correct"], "f": sc["failure_type"], "ref": bool(r.refusal),
+                row["arms"][a] = {"o": out[:600 if a.endswith("_zero") else 1800], "ok": sc["correct"], "f": sc["failure_type"], "ref": bool(r.refusal),
                                   "c": [r.syntax_ok, r.schema_ok, r.catalog_ok, None if gold_refuse else bool(r.behavior_ok),
                                         (r.lint_ok if r.parsed else None)],
                                   "lint": r.lint_findings[:4], "pv": r.verdicts or []}
