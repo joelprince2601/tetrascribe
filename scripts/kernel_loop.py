@@ -1,0 +1,1096 @@
+"""Check the behavior simulator against Tetragon itself, on a real kernel.
+
+The verifier decides "none", "alert" or "block" for an event by simulating the policy language
+(src/tetrascribe/verify/simulate.py). This script loads the same policies into Tetragon v1.8.0 on a kind cluster,
+performs the same events for real inside pods that carry the event's labels and namespace, and compares.
+
+    python scripts/kernel_loop.py plan                                # no cluster: show which policies and events would run
+    python scripts/kernel_loop.py run --out release/kernel_loop.json  # needs Linux, root docker, kind, kubectl, Tetragon
+    python scripts/kernel_loop.py merge --out release/kernel_loop.json part0.json part1.json
+    python scripts/kernel_loop.py report release/kernel_loop.json     # print the summary of a finished run
+
+The cluster setup is in .github/workflows/kernel.yml.
+
+How one policy is tested:
+1. Each event of the item's frozen trace (matches and near misses) gets an actor: a static binary copied to the event's
+   process path, started inside a pod with the event's labels and namespace. Events marked as host processes run in a
+   plain container outside Kubernetes on the same kernel.
+2. Every actor starts and blocks before the policy exists, so starting it cannot trip the policy.
+3. A control actor performs the action with no policy loaded. If that fails, the event is reported as not runnable.
+4. The policy is loaded, the measured actor performs the action once, and the policy is deleted.
+5. The kernel verdict comes from two independent places: the actor's wait status and errno (SIGKILL or EPERM is "block"),
+   and Tetragon's own process_kprobe events for this policy and this actor ("alert" when the actor survived).
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import mmap
+import os
+import platform
+import signal
+import struct
+import subprocess
+import sys
+import threading
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from tetrascribe.catalog import HOOKS  # noqa: E402
+from tetrascribe.data.traces import traces_for  # noqa: E402
+from tetrascribe.ir import ir_equal  # noqa: E402
+from tetrascribe.verify import verify_text  # noqa: E402
+from tetrascribe.verify.simulate import Unsupported, simulate  # noqa: E402
+from tetrascribe.verify.syntax import strip_fence  # noqa: E402
+
+SETS = ("t1", "t2", "t3", "t4", "t5", "t6")  # t7 is blind and is never opened here
+TUNED = ROOT / "outputs" / "qwen3.5-4b" / "tuned"
+VERDICTS = ("none", "alert", "block")
+MAX_RUNS = 64
+
+# --------------------------------------------------------------------------------------------------------------------
+# The actor. One static binary plays three roles, chosen by argv[1]:
+#   serve  container entry point: installs copies of itself at the process paths, starts the actors, reaps them
+#   run    an actor: prepares, blocks in nanosleep until told to go, performs one action, reports through shared memory
+#   ran    the program started by an exec event: exits 42, so "the new program ran" is visible in the wait status
+# Control happens through an mmapped file, so waiting and reporting make no read, write, exec or connect of their own.
+# --------------------------------------------------------------------------------------------------------------------
+AGENT_C = r"""
+#define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <sched.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/mount.h>
+#include <sys/ptrace.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#define MAX_RUNS 64
+#define SPORT 20000
+struct head { volatile uint32_t magic, nruns, ready, collect, collected, quit, fatal, fatal_errno; char note[480]; };
+struct run {
+  volatile uint32_t up, prep, prepped, go, done;
+  volatile int32_t ret, err;
+  volatile uint32_t reaped;
+  volatile int32_t wstatus;
+  volatile uint32_t effect;   /* 0 not measured, 1 did not happen, 2 happened */
+  volatile int32_t prep_err;
+  uint32_t pad[5];
+  char resolved[448];         /* the path the kernel resolves for the target */
+  char note[512];
+};
+struct shm { struct head h; struct run r[MAX_RUNS]; };
+struct spec { char token[64], process[256], kind[32], a[512], b[64]; };
+
+static struct shm *S;
+static struct spec SP[MAX_RUNS];
+
+static void nap(void) { struct timespec t = {0, 1000000}; nanosleep(&t, 0); }
+
+static void attach(const char *p) {
+  int fd = open(p, O_RDWR | O_CLOEXEC);
+  if (fd < 0) _exit(90);
+  S = mmap(0, sizeof *S, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  if (S == MAP_FAILED) _exit(91);
+  close(fd);
+}
+
+static void mkparents(const char *path) {
+  char b[512];
+  snprintf(b, sizeof b, "%s", path);
+  for (char *p = b + 1; *p; p++)
+    if (*p == '/') {
+      *p = 0;
+      struct stat st;
+      if (stat(b, &st) == 0 && !S_ISDIR(st.st_mode)) unlink(b);
+      mkdir(b, 0755);
+      *p = '/';
+    }
+}
+
+static int install(const char *path) {
+  struct stat me, st;
+  if (stat("/agent", &me)) return -1;
+  if (stat(path, &st) == 0 && st.st_size == me.st_size) return 0;
+  mkparents(path);
+  int in = open("/agent", O_RDONLY), out = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0755);
+  if (in < 0 || out < 0) return -1;
+  static char buf[65536];
+  ssize_t n;
+  while ((n = read(in, buf, sizeof buf)) > 0)
+    if (write(out, buf, n) != n) return -1;
+  fchmod(out, 0755);
+  close(in);
+  close(out);
+  return 0;
+}
+
+static void resolve(const char *path, struct run *r) {
+  int fd = open(path, O_PATH | O_CLOEXEC);
+  if (fd < 0) return;
+  char l[64];
+  snprintf(l, sizeof l, "/proc/self/fd/%d", fd);
+  ssize_t n = readlink(l, r->resolved, sizeof r->resolved - 1);
+  if (n > 0) r->resolved[n] = 0;
+  close(fd);
+}
+
+static int add_addr(const char *ip, int n) {
+  if (!strncmp(ip, "127.", 4)) return 0;
+  int s = socket(AF_INET, SOCK_DGRAM, 0);
+  struct ifreq f;
+  memset(&f, 0, sizeof f);
+  snprintf(f.ifr_name, IFNAMSIZ, "lo:%d", n);
+  struct sockaddr_in *a = (struct sockaddr_in *)&f.ifr_addr;
+  a->sin_family = AF_INET;
+  inet_pton(AF_INET, ip, &a->sin_addr);
+  int rc = ioctl(s, SIOCSIFADDR, &f);
+  if (!rc) {
+    inet_pton(AF_INET, "255.255.255.255", &a->sin_addr);
+    rc = ioctl(s, SIOCSIFNETMASK, &f);
+  }
+  close(s);
+  return rc;
+}
+
+static int is(const struct spec *s, const char *k) { return !strcmp(s->kind, k); }
+
+static int actor(const char *shm, int i, const char *token, const char *kind, const char *a, const char *b) {
+  attach(shm);
+  struct run *r = &S->r[i];
+  struct spec sp;
+  snprintf(sp.kind, sizeof sp.kind, "%s", kind);
+  char dir[128], old[160];
+  snprintf(dir, sizeof dir, "/mnt/ts-%s", token);
+  snprintf(old, sizeof old, "%s/old", dir);
+  r->up = 1;
+  while (!r->prep) nap();
+
+  int sock = -1, bad = 0;
+  struct sockaddr_in to;
+  if (is(&sp, "file_read") || is(&sp, "file_write") || is(&sp, "file_mmap")) {
+    int fl = is(&sp, "file_write") ? O_WRONLY | O_APPEND : O_RDONLY;
+    int fd = open(a, fl | O_CLOEXEC);
+    if (fd < 0) {
+      if (errno == ETXTBSY) unlink(a); /* a running actor lives there: give the event a file of its own */
+      mkparents(a);
+      fd = open(a, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+      if (fd < 0) bad = errno;
+      else if (write(fd, "tetrascribe kernel loop\n", 24) != 24) bad = errno;
+    }
+    if (fd >= 0) close(fd);
+    resolve(a, r);
+  } else if (is(&sp, "exec")) {
+    if (!strncmp(a, "/dev/shm/", 9)) mount(0, "/dev/shm", 0, MS_REMOUNT | MS_NOSUID | MS_NODEV, 0); /* drop noexec */
+    if (install(a)) bad = errno;
+    resolve(a, r);
+  } else if (is(&sp, "connect")) {
+    sock = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    int one = 1;
+    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    struct sockaddr_in me = {.sin_family = AF_INET, .sin_port = htons(SPORT + i)};
+    if (bind(sock, (void *)&me, sizeof me)) bad = errno;
+    memset(&to, 0, sizeof to);
+    to.sin_family = AF_INET;
+    to.sin_port = htons(atoi(b));
+    inet_pton(AF_INET, a, &to.sin_addr);
+  } else if (is(&sp, "sys_mount")) {
+    mkparents(old);
+  } else if (is(&sp, "sys_pivot_root")) {
+    mkparents(old);
+    if (unshare(CLONE_NEWNS) || mount(0, "/", 0, MS_REC | MS_PRIVATE, 0) || mount("tmpfs", dir, "tmpfs", 0, 0) || mkdir(old, 0755))
+      bad = errno;
+  }
+  r->prep_err = bad;
+  r->prepped = 1;
+  while (!r->go) nap();
+
+  long rc = -1;
+  errno = 0;
+  if (is(&sp, "file_read")) {
+    char c[256];
+    int fd = open(a, O_RDONLY);
+    rc = fd < 0 ? -1 : read(fd, c, sizeof c);
+  } else if (is(&sp, "file_mmap")) {
+    int fd = open(a, O_RDONLY);
+    char *m = fd < 0 ? MAP_FAILED : mmap(0, 4096, PROT_READ, MAP_PRIVATE, fd, 0);
+    rc = m == MAP_FAILED ? -1 : (m[0] ? 1 : 0);
+  } else if (is(&sp, "file_write")) {
+    int fd = open(a, O_WRONLY | O_APPEND);
+    char line[96];
+    int n = snprintf(line, sizeof line, "%s\n", token);
+    rc = fd < 0 ? -1 : write(fd, line, n);
+  } else if (is(&sp, "exec")) {
+    char *av[] = {(char *)a, "ran", (char *)token, 0}, *ev[] = {0};
+    execve(a, av, ev);
+  } else if (is(&sp, "connect")) {
+    rc = connect(sock, (void *)&to, sizeof to);
+  } else if (is(&sp, "sys_mount")) {
+    rc = syscall(SYS_mount, "tmpfs", dir, "tmpfs", 0, 0);
+  } else if (is(&sp, "sys_pivot_root")) {
+    rc = syscall(SYS_pivot_root, dir, old);
+  } else if (is(&sp, "sys_ptrace")) {
+    rc = syscall(SYS_ptrace, PTRACE_TRACEME, 0, 0, 0);
+  } else if (is(&sp, "sys_setuid")) {
+    rc = syscall(SYS_setuid, 1000);
+  } else {
+    errno = ENOSYS;
+  }
+  r->err = errno;
+  r->ret = (int)rc;
+  r->done = 1;
+  _exit(0);
+}
+
+static int contains(const char *path, const char *needle) {
+  int fd = open(path, O_RDONLY);
+  if (fd < 0) return 0;
+  static char buf[1 << 20];
+  ssize_t n = read(fd, buf, sizeof buf - 1);
+  close(fd);
+  if (n < 0) return 0;
+  return memmem(buf, n, needle, strlen(needle)) != 0;
+}
+
+static pid_t PID[MAX_RUNS];
+static void reap(void) {
+  int st;
+  pid_t p;
+  while ((p = waitpid(-1, &st, WNOHANG)) > 0)
+    for (unsigned i = 0; i < S->h.nruns; i++)
+      if (PID[i] == p) {
+        S->r[i].wstatus = st;
+        S->r[i].reaped = 1;
+      }
+}
+
+static void fatal(const char *w) {
+  S->h.fatal_errno = errno;
+  snprintf(S->h.note, sizeof S->h.note, "%s", w);
+  S->h.fatal = 1;
+}
+
+static int serve(void) {
+  const char *shm = "/ctl/shm";
+  attach(shm);
+  FILE *f = fopen("/ctl/spec", "r");
+  if (!f) { fatal("spec"); return 1; }
+  char line[1200];
+  unsigned n = 0;
+  while (n < MAX_RUNS && fgets(line, sizeof line, f)) {
+    struct spec *s = &SP[n];
+    line[strcspn(line, "\n")] = 0;
+    char *p = line, *c[5] = {"", "", "", "", ""};
+    for (int k = 0; k < 5 && p; k++) c[k] = strsep(&p, "\t");
+    snprintf(s->token, sizeof s->token, "%s", c[0]);
+    snprintf(s->process, sizeof s->process, "%s", c[1]);
+    snprintf(s->kind, sizeof s->kind, "%s", c[2]);
+    snprintf(s->a, sizeof s->a, "%s", c[3]);
+    snprintf(s->b, sizeof s->b, "%s", c[4]);
+    n++;
+  }
+  fclose(f);
+  S->h.nruns = n;
+  mkdir("/mnt", 0755);
+
+  int ls[MAX_RUNS];
+  for (unsigned i = 0; i < n; i++) {
+    ls[i] = -1;
+    if (!is(&SP[i], "connect")) continue;
+    if (add_addr(SP[i].a, i)) snprintf(S->r[i].note, 512, "address: %s", strerror(errno));
+    int s = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(atoi(SP[i].b))};
+    inet_pton(AF_INET, SP[i].a, &a.sin_addr);
+    if (bind(s, (void *)&a, sizeof a) || listen(s, 64)) close(s); /* same destination as an earlier actor: shared listener */
+    else ls[i] = s;
+  }
+  for (unsigned i = 0; i < n; i++)
+    if (install(SP[i].process)) snprintf(S->r[i].note, 512, "install %.200s: %s", SP[i].process, strerror(errno));
+  for (unsigned i = 0; i < n; i++) {
+    char num[16];
+    snprintf(num, sizeof num, "%u", i);
+    pid_t p = fork();
+    if (!p) {
+      char *av[] = {SP[i].process, "run", SP[i].token, (char *)shm, num, SP[i].kind, SP[i].a, SP[i].b, 0}, *ev[] = {0};
+      execve(SP[i].process, av, ev);
+      _exit(92);
+    }
+    PID[i] = p;
+  }
+  for (unsigned i = 0; i < n; i++)
+    while (!S->r[i].up && !S->r[i].reaped) { nap(); reap(); }
+  for (unsigned i = 0; i < n; i++) {
+    S->r[i].prep = 1;
+    while (!S->r[i].prepped && !S->r[i].reaped) { nap(); reap(); }
+  }
+  S->h.ready = 1;
+
+  int collected = 0;
+  while (!S->h.quit) {
+    nap();
+    reap();
+    if (S->h.collect && !collected) {
+      struct stat base, st;
+      stat("/mnt", &base);
+      for (unsigned i = 0; i < n; i++) {
+        struct run *r = &S->r[i];
+        if (is(&SP[i], "file_write")) r->effect = contains(SP[i].a, SP[i].token) ? 2 : 1;
+        if (is(&SP[i], "connect")) r->effect = 1;
+        if (is(&SP[i], "sys_mount")) {
+          char d[128];
+          snprintf(d, sizeof d, "/mnt/ts-%s", SP[i].token);
+          r->effect = stat(d, &st) == 0 && st.st_dev != base.st_dev ? 2 : 1;
+        }
+      }
+      for (unsigned i = 0; i < n; i++)
+        while (ls[i] >= 0) {
+          struct sockaddr_in a;
+          socklen_t l = sizeof a;
+          int c = accept(ls[i], (void *)&a, &l);
+          if (c < 0) break;
+          unsigned who = ntohs(a.sin_port) - SPORT;
+          if (who < n) S->r[who].effect = 2;
+          close(c);
+        }
+      collected = 1;
+      S->h.collected = 1;
+    }
+  }
+  return 0;
+}
+
+int main(int c, char **v) {
+  if (c > 1 && !strcmp(v[1], "ran")) _exit(42);
+  if (c > 7 && !strcmp(v[1], "run")) return actor(v[3], atoi(v[4]), v[2], v[5], v[6], v[7]);
+  return serve();
+}
+"""
+
+HEAD_SIZE, RUN_SIZE = 512, 1024
+SHM_SIZE = HEAD_SIZE + MAX_RUNS * RUN_SIZE
+H_READY, H_COLLECT, H_COLLECTED, H_QUIT, H_FATAL = 8, 12, 16, 20, 24
+R_GO = 12
+
+
+class Shm:
+    """The controller's view of one agent's shared memory. Offsets follow struct head and struct run in AGENT_C."""
+
+    def __init__(self, path: Path):
+        path.write_bytes(b"\0" * SHM_SIZE)
+        path.chmod(0o666)
+        self.f = open(path, "r+b")
+        self.m = mmap.mmap(self.f.fileno(), SHM_SIZE)
+
+    def head(self, off: int) -> int:
+        return struct.unpack_from("<I", self.m, off)[0]
+
+    def set_head(self, off: int, v: int = 1) -> None:
+        struct.pack_into("<I", self.m, off, v)
+
+    def go(self, i: int) -> None:
+        struct.pack_into("<I", self.m, HEAD_SIZE + i * RUN_SIZE + R_GO, 1)
+
+    def run(self, i: int) -> dict[str, Any]:
+        return decode_run(self.m[HEAD_SIZE + i * RUN_SIZE: HEAD_SIZE + (i + 1) * RUN_SIZE])
+
+    def close(self) -> None:
+        self.m.close()
+        self.f.close()
+
+
+def decode_run(raw: bytes) -> dict[str, Any]:
+    up, prep, prepped, go, done, ret, err, reaped, wstatus, effect, prep_err = struct.unpack_from("<5I2iIiIi", raw, 0)
+    text = lambda a, b: raw[a:b].split(b"\0", 1)[0].decode("utf-8", "replace")  # noqa: E731
+    return {"up": up, "prepped": prepped, "go": go, "done": done, "ret": ret, "errno": err, "reaped": reaped, "wstatus": wstatus,
+            "effect": {0: None, 1: False, 2: True}[effect], "prep_err": prep_err, "resolved": text(64, 512), "note": text(512, 1024)}
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Pure logic: sampling, verdicts, causes, summary (covered by tests/test_kernel_loop.py)
+# --------------------------------------------------------------------------------------------------------------------
+def fate(kind: str, r: dict[str, Any]) -> str:
+    """What happened to the actor: ok, killed, denied, or error:<detail>. From wait status, return value and errno only."""
+    if not r["reaped"]:
+        return "error:did not finish"
+    ws = r["wstatus"]
+    if ws & 0x7F:
+        return "killed" if ws & 0x7F == 9 else f"error:signal {ws & 0x7F}"
+    code = (ws >> 8) & 0xFF
+    if kind == "exec" and code == 42:
+        return "ok"
+    if code or not r["done"]:
+        return f"error:exit {code}"
+    if kind != "exec" and r["ret"] >= 0:
+        return "ok"
+    return "denied" if r["errno"] == 1 else f"error:errno {r['errno']}"
+
+
+def kernel_verdict(control: str, measured: str, actions: list[str]) -> str | None:
+    """none, alert or block, or None when the action does not work even without a policy."""
+    if control != "ok" or measured.startswith("error"):
+        return None
+    if measured in ("killed", "denied"):
+        return "block"
+    return "alert" if actions else "none"
+
+
+def actor_kind(ev: dict[str, Any]) -> tuple[str, str, str]:
+    """(action, first argument, second argument) for the actor."""
+    t = ev["t"]
+    if t == "syscall":
+        return ev["syscall"], "", ""
+    if t == "connect":
+        return "connect", ev["daddr"], str(ev["dport"])
+    return t, ev["path"], ""
+
+
+def as_kernel_sees(ev: dict[str, Any], resolved: str) -> dict[str, Any]:
+    """The event with the path the kernel resolved instead of the path that was typed."""
+    return dict(ev, path=resolved) if "path" in ev and resolved else ev
+
+
+def sim_verdict(doc: dict[str, Any], ev: dict[str, Any]) -> str:
+    try:
+        return simulate(doc, [dict(ev, t="file_read") if ev["t"] == "file_mmap" else ev])[0]
+    except Unsupported:
+        return "unsupported"
+
+
+def cause_of(doc: dict[str, Any], ev: dict[str, Any], resolved: str, sim: str, kernel: str, actions: list[str]) -> str:
+    """Name the cause of a disagreement when it can be derived mechanically, else say so."""
+    if ev["t"] == "file_mmap":
+        return "mmap: the file was read through a memory mapping, which never reaches security_file_permission"
+    if resolved and resolved != ev.get("path") and sim_verdict(doc, as_kernel_sees(ev, resolved)) == kernel:
+        return f"path resolution: {ev['path']} is {resolved} to the kernel"
+    if kernel == "block" and not actions:
+        return "blocked, but Tetragon reported no event for this actor"
+    if RANK[kernel] < RANK[sim] and actions:
+        return f"action not effective: Tetragon reported {'/'.join(actions)} but the action completed"
+    return "unexplained"
+
+
+RANK = {"none": 0, "alert": 1, "block": 2}
+
+
+def shape(ir: dict[str, Any]) -> str:
+    """What makes two policies on one hook different to the kernel: operators, binary filter, scope."""
+    ops = ",".join(f"{m['index']}:{m['operator']}{'+' if len(m['values']) > 1 else ''}" for m in ir["match"])
+    b = ir["binaries"]["operator"] if ir.get("binaries") else "-"
+    return f"{ops or '-'}|{b}|{'ns' if ir.get('namespace') else '-'}|{'pod' if ir.get('pod_labels') else '-'}"
+
+
+def unsafe_to_load(findings: list[str]) -> bool:
+    """Enforcement the verifier's lint calls unsafe is never loaded: it could take down the node it runs on."""
+    return any(f.startswith(("U_", "E_")) for f in findings)
+
+
+def load_candidates() -> tuple[list[dict[str, Any]], dict[str, int]]:
+    out, skipped = [], Counter()
+    for s in SETS:
+        golds = {}
+        for line in (ROOT / "eval_sets" / f"{s}.jsonl").read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                r = json.loads(line)
+                golds[r["id"]] = r
+        texts = [("gold", i, g.get("gold_yaml")) for i, g in golds.items() if g["gold_kind"] == "policy"]
+        texts += [("tuned", r["id"], r["output"]) for r in map(json.loads, (TUNED / f"{s}.jsonl").read_text(encoding="utf-8").splitlines())]
+        for source, id_, text in texts:
+            text = strip_fence(text or "")
+            v = verify_text(text)
+            if v.refusal:
+                skipped[f"{source}: refusal, no policy to load"] += 1
+                continue
+            if not v.valid or v.ir is None:
+                skipped[f"{source}: rejected by the verifier"] += 1
+                continue
+            if unsafe_to_load(v.lint_findings):
+                skipped[f"{source}: refused by the safety lint"] += 1
+                continue
+            g = golds[id_]
+            same = g.get("gold_ir") is not None and ir_equal(v.ir, g["gold_ir"])
+            events = list(g.get("traces") or [])
+            odd = False
+            if not same:  # the model wrote a different policy: also probe around its own match values
+                try:
+                    events += traces_for(v.ir)[0]
+                except Exception:  # noqa: BLE001 - valid to the verifier, but its values cannot be turned into events
+                    odd = True
+            out.append({"source": source, "id": id_, "text": text, "ir": v.ir, "matches_gold": same, "events": events, "odd": odd})
+    return out, dict(skipped)
+
+
+def choose(cands: list[dict[str, Any]], per_tuned: int, per_gold: int) -> list[dict[str, Any]]:
+    """Per (hook, action) stratum: rotate over policy shapes, then a fixed hash order. A policy text is used once."""
+    strata: dict[tuple, dict[str, list]] = defaultdict(lambda: defaultdict(list))
+    for c in sorted(cands, key=lambda c: hashlib.sha256(f"{c['source']}:{c['id']}".encode()).hexdigest()):
+        strata[(c["ir"]["hook"], c["ir"]["enforce_action"] or "Post", c["source"])][shape(c["ir"])].append(c)
+    picked, seen = [], set()
+    for c in cands:
+        if c.get("odd"):  # always tested: the interesting question is whether Tetragon loads it at all
+            picked.append(dict(c, hook=c["ir"]["hook"], action=c["ir"]["enforce_action"] or "Post"))
+    for hook in HOOKS:
+        for action in ("Post", "Sigkill", "Override"):
+            for source, want in (("tuned", per_tuned), ("gold", per_gold)):
+                groups = [list(g) for _, g in sorted(strata[(hook, action, source)].items(), key=lambda kv: -len(kv[1]))]
+                n = 0
+                while n < want and any(groups):
+                    for g in groups:
+                        while g and (key := json.dumps([g[0]["ir"][k] for k in ("hook", "enforce_action", "namespace", "pod_labels", "binaries", "match")])) in seen:
+                            g.pop(0)
+                        if g and n < want:
+                            seen.add(key)
+                            picked.append(dict(g.pop(0), hook=hook, action=action))
+                            n += 1
+    return picked
+
+
+def unique_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop repeats. The recorded pid has no meaning on another machine, so it does not count as a difference."""
+    out, seen = [], set()
+    for e in events:
+        key = json.dumps({k: v for k, v in e.items() if k != "pid"}, sort_keys=True)
+        if key not in seen:
+            seen.add(key)
+            out.append(e)
+    return out
+
+
+SA = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+
+
+def realism_cases() -> list[dict[str, Any]]:
+    """Hand-picked checks on a stock debian:12-slim image with a mounted service account token. Events use the path as a
+    person or an attacker would type it. These ask what the language-level simulator cannot know: symlinks and other routes
+    to the same object. They are reported apart from the sampled policies."""
+    from tetrascribe.render import render
+
+    lab, ns = {"app": "web"}, "prod"
+
+    def ir(hook: str, match: list, action: str | None = None, binaries: list[str] | None = None) -> dict[str, Any]:
+        return {"family": HOOKS[hook].family, "hook": hook, "mode": "enforce" if action else "audit", "enforce_action": action,
+                "namespace": None, "pod_labels": lab, "binaries": {"operator": "In", "values": binaries} if binaries else None,
+                "match": [{"index": i, "operator": o, "values": v} for i, o, v in match], "name": "kernel-loop-realism"}
+
+    def ev(t: str, process: str, **kw: Any) -> dict[str, Any]:
+        return {"t": t, "process": process, "pod_labels": lab, "namespace": ns, **kw}
+
+    fp, ex = "security_file_permission", "security_bprm_check"
+    read = [(1, "Equal", ["4"])]
+    cases = [
+        ("service account token, exact path", ir(fp, [(0, "Equal", [SA]), *read]),
+         [ev("file_read", "/usr/bin/cat", path=SA)]),
+        ("service account token, prefix of the directory", ir(fp, [(0, "Prefix", [SA.rsplit("/", 1)[0]]), *read]),
+         [ev("file_read", "/usr/bin/cat", path=SA)]),
+        ("service account token, the prefix the kernel sees", ir(fp, [(0, "Prefix", ["/run/secrets/kubernetes.io/serviceaccount"]), *read]),
+         [ev("file_read", "/usr/bin/cat", path=SA)]),
+        ("/etc/shadow, read and mmap", ir(fp, [(0, "Equal", ["/etc/shadow"]), *read]),
+         [ev("file_read", "/usr/bin/cat", path="/etc/shadow"), ev("file_mmap", "/usr/bin/cat", path="/etc/shadow")]),
+        ("/bin/ls on an image where /bin is a symlink", ir(ex, [(0, "Equal", ["/bin/ls"])]),
+         [ev("exec", "/usr/bin/env", path="/bin/ls"), ev("exec", "/usr/bin/env", path="/usr/bin/ls")]),
+        ("/usr/bin/ls on the same image", ir(ex, [(0, "Equal", ["/usr/bin/ls"])]),
+         [ev("exec", "/usr/bin/env", path="/bin/ls"), ev("exec", "/usr/bin/env", path="/usr/bin/ls")]),
+        ("calling binary /bin/cat on the same image", ir("sys_setuid", [], binaries=["/bin/cat"]),
+         [ev("syscall", "/bin/cat", syscall="sys_setuid"), ev("syscall", "/usr/bin/cat", syscall="sys_setuid")]),
+        ("calling binary /usr/bin/cat on the same image", ir("sys_setuid", [], binaries=["/usr/bin/cat"]),
+         [ev("syscall", "/bin/cat", syscall="sys_setuid"), ev("syscall", "/usr/bin/cat", syscall="sys_setuid")]),
+    ]
+    out = []
+    for title, i, events in cases:
+        text = render(i)
+        v = verify_text(text)
+        assert v.valid and not v.lint_findings, (title, v.errors, v.lint_findings)
+        out.append({"source": "realism", "id": title, "text": text, "ir": i, "matches_gold": None, "events": events,
+                    "hook": i["hook"], "action": i["enforce_action"] or "Post", "image": "debian"})
+    return out
+
+
+def summarize(policies: list[dict[str, Any]]) -> dict[str, Any]:
+    """Counts over finished policies. Only rows with a kernel verdict and a simulator verdict are compared."""
+    table: Counter = Counter()
+    by: dict[str, dict[str, Counter]] = {k: defaultdict(Counter) for k in ("hook", "action", "source", "event")}
+    causes, not_run, fates, agree_by_policy = Counter(), Counter(), Counter(), 0
+    effects: dict[str, Counter] = defaultdict(Counter)
+    loaded = [p for p in policies if p["loaded"]]
+    for p in loaded:
+        clean = True
+        for e in p["events"]:
+            if e["kernel"] is None or e["simulator"] == "unsupported":
+                not_run[e.get("why") or "unsupported by the simulator"] += 1
+                continue
+            same = e["kernel"] == e["simulator"]
+            clean &= same
+            table[f"{e['simulator']}/{e['kernel']}"] += 1
+            for dim, key in (("hook", p["hook"]), ("action", p["action"]), ("source", p["source"]), ("event", e["event"]["t"])):
+                by[dim][key]["compared"] += 1
+                by[dim][key]["agree"] += same
+            if not same:
+                causes[e["cause"]] += 1
+            if e["kernel"] == "block":
+                fates[f"{p['action']}: {e['measured']}"] += 1
+                if e.get("effect") is not None:
+                    effects[f"{p['action']} on {p['hook']}"]["happened" if e["effect"] else "did not happen"] += 1
+        agree_by_policy += clean
+    compared = sum(table.values())
+    agree = sum(n for k, n in table.items() if k.split("/")[0] == k.split("/")[1])
+    return {
+        "policies": len(policies), "policies_loaded": len(loaded), "policies_fully_agreeing": agree_by_policy,
+        "events": sum(len(p["events"]) for p in loaded), "events_compared": compared, "events_agree": agree,
+        "events_disagree": compared - agree,
+        "simulator/kernel": {f"{a}/{b}": table[f"{a}/{b}"] for a in VERDICTS for b in VERDICTS if table[f"{a}/{b}"]},
+        **{f"by_{d}": {k: dict(v) for k, v in sorted(g.items())} for d, g in by.items()},
+        "disagreement_causes": dict(causes.most_common()), "not_compared": dict(not_run.most_common()),
+        "how_blocks_ended": dict(sorted(fates.items())),
+        "did_the_blocked_action_still_take_effect": {k: dict(v) for k, v in sorted(effects.items())},
+    }
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Cluster side
+# --------------------------------------------------------------------------------------------------------------------
+def sh(args: list[str], stdin: str | None = None, timeout: int = 120) -> tuple[int, str]:
+    try:
+        p = subprocess.run(args, input=stdin, capture_output=True, text=True, encoding="utf-8", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, "timeout: " + " ".join(args[:6])
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+def wait_for(cond, timeout: float, step: float = 0.01) -> bool:
+    end = time.time() + timeout
+    while time.time() < end:
+        if cond():
+            return True
+        time.sleep(step)
+    return bool(cond())
+
+
+class Events(threading.Thread):
+    """Tetragon's own event stream (tetra getevents), kept only for our actors."""
+
+    CMD = ["kubectl", "-n", "kube-system", "exec", "ds/tetragon", "-c", "tetragon", "--", "tetra", "getevents", "-o", "json"]
+
+    def __init__(self) -> None:
+        super().__init__(daemon=True)
+        self.lock = threading.Lock()
+        self.kprobes: dict[str, list[dict]] = defaultdict(list)
+        self.exits: set[str] = set()
+        self.total, self.starts, self.stopping, self.alive = 0, 0, False, threading.Event()
+        self.proc: subprocess.Popen | None = None
+
+    def run(self) -> None:
+        while not self.stopping:
+            self.starts += 1
+            self.proc = subprocess.Popen(self.CMD, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
+            for line in self.proc.stdout:
+                self.total += 1
+                self.alive.set()
+                if "klp" in line:
+                    self.take(line)
+            self.proc.wait()
+            time.sleep(0.5)
+
+    def take(self, line: str) -> None:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            return
+        for k in ("process_kprobe", "process_exit"):
+            if k in d:
+                b = d[k]
+                token = next((w for w in (b.get("process") or {}).get("arguments", "").split() if w.startswith("klp")), None)
+                if token is None:
+                    return
+                with self.lock:
+                    if k == "process_exit":
+                        self.exits.add(token)
+                    else:
+                        self.kprobes[token].append(b)
+
+    def stop(self) -> None:
+        self.stopping = True
+        if self.proc:
+            self.proc.terminate()
+
+
+def brief_event(b: dict[str, Any]) -> dict[str, Any]:
+    pod = (b.get("process") or {}).get("pod") or {}
+    return {"policy": b.get("policy_name"), "function": b.get("function_name"), "action": (b.get("action") or "").replace("KPROBE_ACTION_", ""),
+            "binary": (b.get("process") or {}).get("binary"), "pod": f"{pod.get('namespace')}/{pod.get('name')}" if pod else None,
+            "args": b.get("args")}
+
+
+def tetra(*args: str) -> tuple[int, str]:
+    return sh(["kubectl", "-n", "kube-system", "exec", "ds/tetragon", "-c", "tetragon", "--", "tetra", *args], timeout=30)
+
+
+def policy_state(name: str) -> str | None:
+    code, out = tetra("tracingpolicy", "list", "-o", "json")
+    try:
+        rows = json.loads(out[out.index("{"):]).get("policies") or []
+    except ValueError:
+        return f"unreadable: {out[-200:]}" if code else None
+    for r in rows:
+        if r.get("name") == name:
+            return f"{r.get('state')} {r.get('error') or ''}".strip()
+    return None
+
+
+def pod_yaml(name: str, ns: str, labels: dict[str, str], ctl: str, image: str) -> dict[str, Any]:
+    return {
+        "apiVersion": "v1", "kind": "Pod", "metadata": {"name": name, "namespace": ns, "labels": labels},
+        "spec": {
+            "restartPolicy": "Never", "terminationGracePeriodSeconds": 0, "enableServiceLinks": False,
+            "automountServiceAccountToken": image == "debian",
+            "containers": [{"name": "c", "image": f"tetrascribe-actor:{image}", "imagePullPolicy": "Never", "command": ["/agent", "serve"],
+                            "securityContext": {"privileged": True}, "volumeMounts": [{"name": "ctl", "mountPath": "/ctl"}]}],
+            "volumes": [{"name": "ctl", "hostPath": {"path": ctl, "type": "Directory"}}],
+        },
+    }
+
+
+class Batch:
+    """The pods and host containers for a few policies, created together because creating pods is the slow part."""
+
+    def __init__(self, items: list[tuple[int, dict[str, Any]]], ctl: Path):
+        self.ctl, self.items, self.where, self.shm, self.pods, self.hosts = ctl, items, {}, {}, [], []
+        for idx, item in items:
+            groups: dict[str, list] = defaultdict(list)
+            for j, ev in enumerate(item["events"]):
+                # one container per distinct workload, and per path family clash (a path that is a file here, a directory there)
+                groups[json.dumps([ev["pod_labels"], ev["namespace"]], sort_keys=True)].append((j, ev))
+            for g, (key, evs) in enumerate(groups.items()):
+                labels, ns = json.loads(key)
+                name = f"klp{idx}-{g}"
+                d = ctl / name
+                d.mkdir(parents=True)
+                lines = []
+                for j, ev in evs:
+                    kind, a, b = actor_kind(ev)
+                    for role in ("c", "m"):  # control, measured
+                        self.where[(idx, j, role)] = (name, len(lines))
+                        lines.append("\t".join([f"klp{idx}x{j}{role}", ev["process"], kind, a, b]))
+                assert len(lines) <= MAX_RUNS
+                (d / "spec").write_text("\n".join(lines) + "\n", encoding="utf-8")
+                self.shm[name] = Shm(d / "shm")
+                image = item.get("image", "scratch")
+                if labels is None:
+                    self.hosts.append((name, d, image))
+                else:
+                    self.pods.append(pod_yaml(name, ns, labels, f"/ctl/{name}", image))
+
+    def start(self) -> list[str]:
+        for name, d, image in self.hosts:
+            code, out = sh(["docker", "run", "-d", "--privileged", "--name", name, "-v", f"{d}:/ctl", f"tetrascribe-actor:{image}", "serve"])
+            if code:
+                print(f"host container {name}: {out}")
+        if self.pods:
+            code, out = sh(["kubectl", "create", "-f", "-"], stdin=yaml.safe_dump_all(self.pods), timeout=300)
+            if code:
+                print(f"pods: {out[-1500:]}")
+        wait_for(lambda: all(s.head(H_READY) or s.head(H_FATAL) for s in self.shm.values()), 240, 0.1)
+        return [n for n, s in self.shm.items() if not s.head(H_READY)]
+
+    def go(self, idx: int, j: int, role: str) -> None:
+        name, i = self.where[(idx, j, role)]
+        self.shm[name].go(i)
+        wait_for(lambda: self.shm[name].run(i)["reaped"], 5, 0.002)
+
+    def result(self, idx: int, j: int, role: str) -> dict[str, Any]:
+        name, i = self.where[(idx, j, role)]
+        return self.shm[name].run(i)
+
+    def collect(self, idx: int) -> None:
+        mine = {n for (k, _, _), (n, _) in self.where.items() if k == idx}
+        for n in mine:
+            self.shm[n].set_head(H_COLLECT)
+        wait_for(lambda: all(self.shm[n].head(H_COLLECTED) for n in mine), 10)
+
+    def stop(self) -> None:
+        for s in self.shm.values():
+            s.set_head(H_QUIT)
+        by_ns: dict[str, list[str]] = defaultdict(list)
+        for p in self.pods:
+            by_ns[p["metadata"]["namespace"]].append(p["metadata"]["name"])
+        for ns, names in by_ns.items():
+            sh(["kubectl", "-n", ns, "delete", "pod", "--grace-period=0", "--force", "--wait=false", *names])
+        if self.hosts:
+            sh(["docker", "rm", "-f", *[h[0] for h in self.hosts]])
+        for s in self.shm.values():
+            s.close()
+
+
+def why_not(control: str, c: dict[str, Any], m: dict[str, Any], measured: str) -> str:
+    if c["prep_err"] or m["prep_err"]:
+        return f"cannot be set up in a container: {os.strerror(c['prep_err'] or m['prep_err'])}"
+    if c["note"] or m["note"]:
+        return c["note"] or m["note"]
+    if control != "ok":
+        return f"fails without any policy: {control}"
+    return f"unexpected end: {measured}"
+
+
+def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> dict[str, Any]:
+    doc = yaml.safe_load(item["text"])
+    name = doc["metadata"]["name"]
+    ns = doc["metadata"].get("namespace")
+    resource = ["tracingpolicynamespaced", name, "-n", ns] if ns else ["tracingpolicy", name]
+    out: dict[str, Any] = {k: item[k] for k in ("source", "id", "hook", "action", "matches_gold", "text")}
+    n = len(item["events"])
+    for j in range(n):
+        batch.go(idx, j, "c")
+
+    t0 = time.time()
+    code, msg = sh(["kubectl", "create", "-f", "-"], stdin=item["text"])
+    if code:
+        return dict(out, loaded=False, load_error=f"API server: {msg[-600:]}", events=[])
+    state = None
+    for _ in range(40):
+        state = policy_state(name)
+        if state:
+            break
+        time.sleep(0.25)
+    ok = bool(state) and "ENABLED" in state
+    try:
+        if ok:
+            time.sleep(0.5)
+            for j in range(n):
+                batch.go(idx, j, "m")
+            tokens = [f"klp{idx}x{j}m" for j in range(n)]
+            seen_all = wait_for(lambda: all(t in stream.exits for t in tokens), 10, 0.05)
+            time.sleep(0.3)
+    finally:
+        for attempt in range(6):
+            code, msg = sh(["kubectl", "delete", *resource, "--ignore-not-found", "--timeout=20s"], timeout=40)
+            if code == 0 and policy_state(name) is None:
+                break
+            time.sleep(2)
+        else:
+            raise SystemExit(f"could not delete policy {name}: {msg}")
+    if not ok:
+        return dict(out, loaded=False, load_error=f"Tetragon: {state}", events=[])
+    batch.collect(idx)
+
+    rows = []
+    for j, ev in enumerate(item["events"]):
+        kind = actor_kind(ev)[0]
+        c, m = batch.result(idx, j, "c"), batch.result(idx, j, "m")
+        token = f"klp{idx}x{j}m"
+        with stream.lock:
+            evs = [brief_event(b) for b in stream.kprobes.get(token, []) if b.get("policy_name") == name]
+        actions = sorted({e["action"] for e in evs})
+        control, measured = fate(kind, c), fate(kind, m)
+        sim, kernel = sim_verdict(doc, ev), kernel_verdict(control, measured, actions)
+        row: dict[str, Any] = {"event": {k: v for k, v in ev.items() if k != "pid"}, "simulator": sim, "kernel": kernel,
+                               "measured": measured, "tetragon_actions": actions, "tetragon_events": len(evs)}
+        if m["effect"] is not None and measured in ("killed", "denied"):
+            row["effect"] = m["effect"]
+        if m["resolved"] and m["resolved"] != ev.get("path"):
+            row["resolved_path"] = m["resolved"]
+        if token not in stream.exits:
+            row["no_exit_event"] = True
+        if kernel is None:
+            row["why"] = why_not(control, c, m, measured)
+        elif kernel != sim and sim != "unsupported":
+            row["cause"] = cause_of(doc, ev, m["resolved"], sim, kernel, actions)
+            row["tetragon_raw"] = evs[:3]
+        rows.append(row)
+    return dict(out, loaded=True, state=state, seconds=round(time.time() - t0, 1), all_exits_seen=seen_all, events=rows)
+
+
+def environment() -> dict[str, Any]:
+    release = platform.release()
+    cfg = {}
+    for p in (Path(f"/boot/config-{release}"),):
+        if p.exists():
+            for line in p.read_text(errors="replace").splitlines():
+                for k in ("CONFIG_BPF_KPROBE_OVERRIDE", "CONFIG_FUNCTION_ERROR_INJECTION", "CONFIG_BPF_LSM", "CONFIG_SECURITY", "CONFIG_DEBUG_INFO_BTF"):
+                    if line.startswith(f"{k}=") or line == f"# {k} is not set":
+                        cfg[k] = line.split("=", 1)[1] if "=" in line else "n"
+    _, tv = tetra("version")
+    _, kv = sh(["kubectl", "version", "-o", "json"])
+    try:
+        kv = json.loads(kv)["serverVersion"]["gitVersion"]
+    except Exception:  # noqa: BLE001
+        kv = "unknown"
+    os_name = next((x.split("=", 1)[1].strip('"') for x in Path("/etc/os-release").read_text().splitlines() if x.startswith("PRETTY_NAME=")), "")
+    return {"kernel": release, "os": os_name, "machine": platform.machine(), "kernel_config": cfg, "tetragon": tv.splitlines()[:2], "kubernetes": kv}
+
+
+def build_images(work: Path) -> None:
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "agent.c").write_text(AGENT_C, encoding="utf-8")
+    subprocess.run(["gcc", "-static", "-O2", "-Wall", "-Wno-format-truncation", "-o", str(work / "agent"), str(work / "agent.c")], check=True)
+    for tag, base in (("scratch", "scratch"), ("debian", "debian:12-slim")):
+        (work / f"Dockerfile.{tag}").write_text(f'FROM {base}\nCOPY agent /agent\nENTRYPOINT ["/agent"]\n', encoding="utf-8")
+        subprocess.run(["docker", "build", "-q", "-t", f"tetrascribe-actor:{tag}", "-f", str(work / f"Dockerfile.{tag}"), str(work)], check=True)
+        subprocess.run(["kind", "load", "docker-image", f"tetrascribe-actor:{tag}"], check=True)
+
+
+def plan(args: argparse.Namespace) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    cands, skipped = load_candidates()
+    chosen = choose(cands, args.tuned, args.gold)
+    for c in chosen:
+        c["events"] = unique_events(c["events"])
+    info = {"policies_per_stratum": {"tuned": args.tuned, "gold": args.gold}, "candidates": dict(Counter(c["source"] for c in cands)),
+            "not_candidates": skipped, "chosen": len(chosen)}
+    chosen += realism_cases()
+    k, n = (int(x) for x in args.shard.split("/"))
+    return [c for i, c in enumerate(chosen) if i % n == k], info
+
+
+def cmd_plan(args: argparse.Namespace) -> None:
+    items, info = plan(args)
+    print(json.dumps(info, indent=2))
+    for k, v in Counter((i["source"], i["hook"], i["action"]) for i in items).items():
+        print(f"{v:4d}  {' '.join(k)}")
+    print(f"{len(items)} policies, {sum(len(i['events']) for i in items)} events")
+
+
+def cmd_run(args: argparse.Namespace) -> None:
+    items, info = plan(args)
+    work = Path(args.ctl)
+    build_images(work.parent / "kernel-loop-build")
+    for ns in sorted({e["namespace"] for i in items for e in i["events"] if e["namespace"]} | {i["ir"]["namespace"] for i in items if i["ir"]["namespace"]}):
+        if ns != "default":
+            sh(["kubectl", "create", "namespace", ns])
+        if not wait_for(lambda: sh(["kubectl", "-n", ns, "get", "serviceaccount", "default"])[0] == 0, 60, 0.5):
+            raise SystemExit(f"namespace {ns} has no default service account")
+    stream = Events()
+    stream.start()
+    if not stream.alive.wait(60):
+        raise SystemExit("no event from Tetragon within 60 seconds")
+    env = environment()
+    print(json.dumps(env, indent=2), flush=True)
+    done, t0 = [], time.time()
+    for b in range(0, len(items), args.batch):
+        group = list(enumerate(items))[b: b + args.batch]
+        batch = Batch(group, work)
+        missing = batch.start()
+        if missing:
+            print(f"containers that did not come up: {missing}")
+            print(sh(["kubectl", "get", "pods", "-A"])[1][-3000:])
+            raise SystemExit(1)
+        try:
+            for idx, item in group:
+                r = run_policy(idx, item, batch, stream)
+                done.append(r)
+                bad = [e for e in r["events"] if e["kernel"] is not None and e["kernel"] != e["simulator"]]
+                print(f"[{time.time() - t0:6.0f}s] {idx + 1}/{len(items)} {r['source']} {r['id']} {r['hook']} {r['action']}: "
+                      + (f"{len(r['events'])} events, {len(bad)} disagree, {sum(e['kernel'] is None for e in r['events'])} not compared"
+                         if r["loaded"] else f"NOT LOADED {r['load_error']}"), flush=True)
+                for e in bad:
+                    print(f"      sim {e['simulator']} kernel {e['kernel']} ({e['measured']}): {json.dumps(e['event'])} :: {e['cause']}", flush=True)
+        finally:
+            batch.stop()
+    stream.stop()
+    env["event_stream"] = {"lines_read": stream.total, "connections": stream.starts}
+    write_report(args.out, done, info, [env], round(time.time() - t0))
+
+
+def write_report(out: str, policies: list[dict[str, Any]], info: dict[str, Any], envs: list[dict[str, Any]], seconds: int) -> None:
+    sampled = [p for p in policies if p["source"] != "realism"]
+    real = [p for p in policies if p["source"] == "realism"]
+    report = {
+        "what": "simulator verdicts (none, alert, block) vs Tetragon v1.8.0 enforcing the same policies on a real kernel",
+        "run": {"url": f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+                if os.environ.get("GITHUB_RUN_ID") else None, "commit": os.environ.get("GITHUB_SHA"), "seconds": seconds},
+        "environments": envs, "sample": info,
+        "summary": summarize(sampled), "realism_summary": summarize(real),
+        "policies": sampled, "realism": real,
+    }
+    Path(out).write_text(dump(report), encoding="utf-8")
+    print_report(report)
+
+
+def dump(report: dict[str, Any]) -> str:
+    """Readable JSON with one line per tested event."""
+    marks: dict[str, str] = {}
+
+    def mark(p: dict[str, Any]) -> dict[str, Any]:
+        rows = []
+        for e in p["events"]:
+            key = f"@row{len(marks)}@"
+            marks[key] = json.dumps(e, ensure_ascii=False)
+            rows.append(key)
+        return dict(p, events=rows)
+
+    text = json.dumps({k: [mark(p) for p in v] if k in ("policies", "realism") else v for k, v in report.items()}, indent=1, ensure_ascii=False)
+    return "\n".join(line.replace(f'"{k}"', marks[k]) if (k := line.strip().strip(",").strip('"')) in marks else line for line in text.split("\n")) + "\n"
+
+
+def cmd_merge(args: argparse.Namespace) -> None:
+    parts = [json.loads(Path(p).read_text(encoding="utf-8")) for p in sorted(args.parts)]
+    policies = [p for r in parts for p in r["policies"] + r["realism"]]
+    order = {(h, a): i for i, (h, a) in enumerate((h, a) for h in HOOKS for a in ("Post", "Sigkill", "Override"))}
+    policies.sort(key=lambda p: (order[(p["hook"], p["action"])], p["source"], p["id"]))
+    write_report(args.out, policies, parts[0]["sample"], [e for r in parts for e in r["environments"]], sum(r["run"]["seconds"] for r in parts))
+
+
+def print_report(report: dict[str, Any]) -> None:
+    s = report["summary"]
+    print(f"\n{s['policies_loaded']}/{s['policies']} policies loaded; {s['events_agree']}/{s['events_compared']} events agree; "
+          f"{s['events_disagree']} disagree; {s['events'] - s['events_compared']} not compared")
+    print(json.dumps({k: v for k, v in s.items() if k.startswith(("sim", "by_", "dis", "not_", "how", "did"))}, indent=1))
+    for part in ("policies", "realism"):
+        print(f"\n{part}")
+        for p in report[part]:
+            if not p["loaded"]:
+                print(f"  not loaded: {p['source']} {p['id']}: {p['load_error']}")
+            for e in p["events"]:
+                if part == "realism" or (e["kernel"] is not None and e["kernel"] != e["simulator"]):
+                    print(f"  {p['source']} {p['id']} [{p['hook']} {p['action']}] {json.dumps(e['event'])}: simulator {e['simulator']}, "
+                          f"kernel {e['kernel']} {e['measured']}. {e.get('cause') or e.get('why') or ''}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("plan", "run"):
+        p = sub.add_parser(name)
+        p.add_argument("--tuned", type=int, default=8, help="model outputs per (hook, action) stratum")
+        p.add_argument("--gold", type=int, default=4, help="gold policies per (hook, action) stratum")
+        p.add_argument("--shard", default="0/1")
+        if name == "run":
+            p.add_argument("--out", default=str(ROOT / "release" / "kernel_loop.json"))
+            p.add_argument("--ctl", default="/tmp/kernel-loop-ctl", help="directory mounted at /ctl in the kind node")
+            p.add_argument("--batch", type=int, default=6, help="policies whose pods are created together")
+    p = sub.add_parser("merge")
+    p.add_argument("--out", required=True)
+    p.add_argument("parts", nargs="+")
+    sub.add_parser("report").add_argument("file")
+    args = ap.parse_args()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    if args.cmd == "plan":
+        cmd_plan(args)
+    elif args.cmd == "run":
+        cmd_run(args)
+    elif args.cmd == "merge":
+        cmd_merge(args)
+    else:
+        print_report(json.loads(Path(args.file).read_text(encoding="utf-8")))
+
+
+if __name__ == "__main__":
+    main()
