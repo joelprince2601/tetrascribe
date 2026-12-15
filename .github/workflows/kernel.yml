@@ -66,9 +66,15 @@ jobs:
         run: |
           # no stdout or file export of events: a policy that audits writes under /var/log must not audit Tetragon's own log
           helm repo add cilium https://helm.cilium.io
-          helm install tetragon cilium/tetragon --version 1.8.0 -n kube-system \
-            --set tetragon.hostProcPath=/procHost --set export.mode= \
-            --set-string tetragon.exportAllowList='{"namespace":["nothing-is-exported"]}'
+          cat > /tmp/tetragon.yaml <<'EOF'
+          tetragon:
+            hostProcPath: /procHost
+            exportAllowList: |-
+              {"namespace":["nothing-is-exported"]}
+          export:
+            mode: ""
+          EOF
+          helm install tetragon cilium/tetragon --version 1.8.0 -n kube-system -f /tmp/tetragon.yaml
           kubectl -n kube-system rollout status ds/tetragon --timeout=240s
           kubectl -n kube-system rollout status deploy/tetragon-operator --timeout=240s
           kubectl wait --for condition=established --timeout=120s crd/tracingpolicies.cilium.io crd/tracingpoliciesnamespaced.cilium.io
