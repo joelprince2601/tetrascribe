@@ -121,6 +121,13 @@ def main() -> None:
     for item, (ok, msg) in zip(items, verdicts):
         item["server_ok"] = ok
         item["server_message"] = msg
+        if ok and not item["ours_ok"]:
+            # what the server would actually store, to show what our stricter rule protects against
+            code, out = kubectl(["create", "--dry-run=server", "--validate=strict", "-o", "json", "-f", "-"], item["text"])
+            try:
+                item["server_stored_namespace"] = json.loads(out)["metadata"].get("namespace") if code == 0 else None
+            except Exception:  # noqa: BLE001
+                item["server_stored_namespace"] = None
 
     table: dict[str, Counter] = defaultdict(Counter)
     for i in items:
@@ -129,8 +136,11 @@ def main() -> None:
         table["all"][cell] += 1
 
     def brief(i: dict) -> dict:
-        return {"source": i["source"], "id": i["id"], "ours_errors": i["ours_errors"],
-                "server_message": i["server_message"][-600:], "text": i["text"]}
+        out = {"source": i["source"], "id": i["id"], "ours_errors": i["ours_errors"],
+               "server_message": i["server_message"][-600:], "text": i["text"]}
+        if "server_stored_namespace" in i:
+            out["server_stored_namespace"] = i["server_stored_namespace"]
+        return out
 
     report = {
         "what": "verifier syntax+schema layers vs `kubectl create --dry-run=server --validate=strict` with the pinned Tetragon v1.8.0 CRDs",
@@ -146,6 +156,10 @@ def main() -> None:
     Path(args.out).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({k: report[k] for k in ("kubernetes", "documents", "agree", "table")}, indent=2))
     print(f"we reject, server accepts: {len(report['we_reject_server_accepts'])}")
+    dropped = [i for i in report["we_reject_server_accepts"]
+               if any("must not set metadata.namespace" in e for e in i["ours_errors"])]
+    print(f"  of which cluster-scoped with a namespace: {len(dropped)}; namespace the server stored: "
+          f"{dict(Counter(str(i.get('server_stored_namespace')) for i in dropped))}")
     print(f"we accept, server rejects: {len(report['we_accept_server_rejects'])}")
 
 
