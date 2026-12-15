@@ -14,5 +14,5 @@
   "thinking": false,
   "backend": "adaption",
   "backend_note": "Adaption chat API, qwen3.5-397b, reasoning_effort=none, temperature 0",
-  "wall_seconds_this_session": 270.7
+  "wall_seconds_this_session": 0.0
 }

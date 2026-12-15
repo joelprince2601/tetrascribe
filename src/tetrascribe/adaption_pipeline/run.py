@@ -517,6 +517,14 @@ def _stratified_slice(rows: list[dict], n: int, seed: int = 31) -> list[dict]:
     return out[:n]
 
 
+def csv_record_count(path: Path) -> int:
+    """Records in a CSV, counted by a CSV parser. Not lines: completions are multi-line YAML inside quoted fields."""
+    import csv
+
+    with path.open(encoding="utf-8", newline="") as fh:
+        return max(0, sum(1 for _ in csv.reader(fh)) - 1)
+
+
 def stage_train(client, args) -> None:
     probs = freeze.problems()
     if probs and not args.allow_unfrozen:
@@ -531,6 +539,8 @@ def stage_train(client, args) -> None:
     # count rows, not lines: completions are multi-line YAML inside quoted CSV fields (a line count made the first
     # pilot ask for 6,348 general rows on top of 998 of ours)
     n = len(rows)
+    if csv_record_count(path) != n:  # guard: the paid launch below sizes augmentation from n
+        raise SystemExit(f"{path} has {csv_record_count(path)} records but {n} rows were written")
     up = client.datasets.upload_file(str(path), name=f"tetrascribe-{tag}", processing_mode="raw",
                                      column_mapping={"prompt": "prompt", "completion": "completion"})
     wait_ready(client, up.dataset_id)

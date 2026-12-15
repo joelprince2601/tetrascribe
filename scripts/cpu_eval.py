@@ -48,13 +48,17 @@ def main() -> None:
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--ctx", type=int, default=16384)
     ap.add_argument("--port", type=int, default=8080)
+    ap.add_argument("--ubatch", type=int, default=64)
     ap.add_argument("--note", default=None, help="recorded in meta files, e.g. 'llama.cpp b13304, Q8_0'")
     args = ap.parse_args()
 
     bin_dir = Path(os.environ.get("LLAMA_BIN", ROOT.parent / "tools" / "llama.cpp" / "bin"))
     exe = bin_dir / ("llama-server.exe" if os.name == "nt" else "llama-server")
     cmd = [str(exe), "-m", args.gguf, "-c", str(args.ctx), "-np", str(args.parallel), "-t", str(args.threads),
-           "--port", str(args.port), "--reasoning", "off", "--no-webui", "--temp", "0", "--top-k", "1", "--seed", "0"]
+           "--port", str(args.port), "--reasoning", "off", "--no-webui", "--temp", "0", "--top-k", "1", "--seed", "0",
+           # hybrid (linear + full attention) models only reuse a cached prefix up to a context checkpoint, which llama.cpp
+           # places one ubatch before the end of each prompt: a 64-token ubatch lets the shared few-shot prefix be reused
+           "-ub", str(args.ubatch), "-cms", "32"]
     if args.lora:
         cmd += ["--lora", args.lora]
     log = open(ROOT / "outputs" / f"llama_server_{int(time.time())}.log", "w", encoding="utf-8")

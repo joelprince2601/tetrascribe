@@ -1,51 +1,98 @@
 # TetraScribe
 
-Plain-English security intent in, verified Tetragon `TracingPolicy` out.
+**Say what you want to stop. Get a Tetragon policy you can trust, and the evidence to check it.**
 
-TetraScribe is a small open-weights model (LoRA on `Qwen/Qwen3.5-4B`, trained with Adaption AutoScientist) that turns a
-request such as "kill anything in app=db pods that writes under /etc" (in English, Hindi, Tamil, Bengali or Spanish), or a
-short JSON log of suspicious runtime events, into a Tetragon TracingPolicy for eBPF-based Kubernetes runtime security. It is
-audit-first, refuses dangerous or vague requests, and every output goes through a five-layer verifier before anyone applies it.
+TetraScribe turns a plain-language runtime-security request (English, Hindi, Tamil, Bengali or Spanish), or a short JSON
+log of suspicious events, into a Tetragon `TracingPolicy` for eBPF-based Kubernetes runtime security. It is a 4B model
+(LoRA on `Qwen/Qwen3.5-4B`) trained with Adaption AutoScientist on data built with Adaption Adapt, translate and Invent.
+It ships with a five-layer verifier that does not trust the model.
 
-The headline metric is executable: does the policy do what the intent says, and nothing else, on replayed event traces.
-It is not a judge model's opinion.
+| | |
+|---|---|
+| Live demo (free CPU) | https://huggingface.co/spaces/JoelPrince26/tetrascribe |
+| Model (LoRA + GGUF adapter) | https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b |
+| Dataset + 6 frozen test sets | https://huggingface.co/datasets/JoelPrince26/tetrascribe-data |
+| Kaggle | https://www.kaggle.com/datasets/joelprince1/tetrascribe-data |
+
+<!-- EXAMPLE -->
+<!-- /EXAMPLE -->
+
+## Results
+
+<!-- RESULTS -->
+(filled in from `release/eval_qwen3.5-4b.md` when the evaluation finishes)
+<!-- /RESULTS -->
+
+The headline metric is executable, not a judge's opinion. **Policy Correctness@1** means the output parses, validates
+against the pinned Tetragon v1.8.0 CRD schema, uses only real hooks with their exact argument layouts, gives the right
+verdict (`none`, `alert`, `block`) on every replayed event, and has no blast-radius or audit-first finding. AutoScientist's
+own `best_win_rate` is a pairwise judge score; we report it next to ours but do not lead with it.
 
 ## Why this is hard
 
-Runtime enforcement is where a wrong rule takes production down. A `Sigkill` on the wrong prefix kills every process that
-touches `/etc`; `Prefix "/etc"` also matches `/etcx`; `tcp_connect` cannot be overridden; `Override` needs particular kernels.
-TetraScribe encodes that knowledge in three places: the training data (correct by construction), the model, and a verifier
-that does not trust the model.
+Runtime enforcement is where a wrong rule takes production down, and the policy language is full of traps:
+
+- `Sigkill` on the wrong prefix kills every process that touches `/etc`.
+- `Prefix "/etc"` also matches `/etcx/...`, because it is a byte prefix.
+- `tcp_connect` cannot be overridden, so "block" there has to mean `Sigkill`.
+- `Override` needs specific kernels.
+- "Alert on reads" must not quietly become "block reads".
+
+General models fail here in instructive ways. Qwen3.5-397B, given our full output contract and four worked examples,
+refuses many valid requests and, for "flag any binary other than sleep", filters on the calling binary instead of the
+executed one.
+
+TetraScribe puts this knowledge in three places:
+- the training data, which is correct by construction;
+- the model;
+- a verifier that checks the model's work.
 
 ## The verifier
 
-`tetrascribe --file policy.yaml` or `from tetrascribe.verify import verify_text`
+`tetrascribe --file policy.yaml`, or `from tetrascribe.verify import verify_text`.
 
-1. Syntax: one YAML document, `cilium.io/v1alpha1`, `TracingPolicy` or `TracingPolicyNamespaced`, DNS-1123 name.
-2. Schema: the pinned Tetragon v1.8.0 CRD `openAPIV3Schema`, converted to strict JSON Schema (unknown fields fail).
-3. Catalog: only hooks with an upstream example, with their exact argument layouts and allowed operators and actions.
-4. Behavior: replays positive, near-miss and benign events through a simulator of the selector language and compares verdicts (`none`, `alert`, `block`).
-5. Lint: blast radius and audit-first (enforcement on kube-system, PID 1, kubelet or runtime binaries, whole system directories without scope, unscoped allowlists, `0.0.0.0/0`, `Override` on hooks that cannot be overridden).
+1. **Syntax**: exactly one YAML document, `cilium.io/v1alpha1`, `TracingPolicy` or `TracingPolicyNamespaced`, DNS-1123 name.
+2. **Schema**: the pinned Tetragon v1.8.0 CRD `openAPIV3Schema`, converted to strict JSON Schema, so unknown fields fail.
+3. **Catalog**: only hooks with an upstream example (`security_file_permission`, `security_bprm_check`, `tcp_connect`, `sys_mount`, `sys_ptrace`, `sys_setuid`, `sys_pivot_root`), with their exact argument layouts, operators and actions.
+4. **Behavior**: replays positive, near-miss and benign events through a simulator of the selector language and compares each verdict with the gold verdict.
+5. **Lint**: blast radius and audit-first. Flags:
+   - enforcement on kube-system, PID 1, the kubelet or the container runtime;
+   - whole system directories without scope;
+   - unscoped allowlists and `0.0.0.0/0`;
+   - `Override` on hooks that cannot be overridden;
+   - enforcement the request never asked for.
 
-Simulator assumptions: one selector per hook in generated policies and first match wins when there are several, plain
-string prefix and suffix tests (as Tetragon does), CIDR and port matching, pod labels and namespaces. It is a model of the
-policy language, not of the kernel: no TOCTOU, no rate limits, no kernel version effects.
+Simulator assumptions: one selector per hook in generated policies (first match wins when there are several); plain string
+prefix and suffix tests (as Tetragon does); CIDR and port matching; pod labels and namespaces. It models the policy
+language, not the kernel: no TOCTOU, rate limits or kernel version effects.
 
-## Data pipeline
+## How Adaption was used
 
+```text
+IR sampler -> deterministic renderer -> verifier gate -> 2,950 seed rows (template intents, event logs, refusals)
+  -> Adapt (prompt rephrase, Blueprint)      -> literal + verb gate -> 1,232 of 1,800 kept
+  -> translate (hi, ta, bn, es)              -> literal gate        -> 2,739 of 2,880 kept
+  -> Invent (refusal and ambiguity requests) -> refusal gate        ->   249 of   300 kept
+merge, dedupe, decontaminate (IR overlap, 8-gram Jaccard, held-out combos), freeze: 7,446 rows
+  -> raw upload -> AutoScientist SFT (Qwen3.5-2B pilot, then Qwen3.5-4B, 3 iterations) -> LoRA
 ```
-IR sampler -> deterministic renderer -> verifier gate -> seed rows (template English intents, event logs, refusals)
-   -> Adaption Adapt (prompt rephrase, Blueprint rules)   -> prompt gate -> adapted English rows
-   -> Adaption translate (hi, ta, bn, es)                 -> prompt gate -> multilingual rows
-   -> Adaption Invent (refusal and ambiguity requests)    -> refusal gate -> refusal rows
-merge, dedupe, decontaminate, freeze -> raw upload -> AutoScientist SFT -> checkpoint -> eval on frozen T1 to T6
-```
 
-Adapt regenerates the completion on every row it processes. We use only the rephrased and translated PROMPTS from Adaption.
-Every completion in the training table comes from our deterministic renderer and passes the verifier gate. A rewritten
-prompt is kept only if every path, binary, IP, CIDR, port, label and namespace survives and the verb still means the same
-action (audit stays audit, kill stays kill, block stays block). The final table is uploaded with `processing_mode="raw"`, so
-AutoScientist trains on exactly our completions.
+**Adapt regenerates the completion on every row it processes, so we use only the rephrased and translated prompts.** Every
+completion in the training table comes from our deterministic renderer and passes the verifier gate. The final table was
+uploaded with `processing_mode="raw"`, so AutoScientist trained on exactly our completions. We confirmed this on the pilot:
+60 of 60 original completions came back byte-identical in the join.
+
+**What the gate caught.** Adaption's rewriter is fluent, but it does not know the semantics of the policy language. Of
+1,800 Adapt rewrites:
+- 391 retargeted the request to another policy language, such as a Kubernetes NetworkPolicy, OPA or Falco.
+- 184 turned an audit request into an enforcing one ("alert on" became "block").
+- 29 dropped the kill verb.
+- 25 lost or invented a literal path, port or address.
+
+Training on those rows would teach the model to escalate audits into kills, so the gate drops them. It keeps a rewritten
+prompt only if every path, binary, IP, CIDR, port, label and namespace survives and the verb keeps its meaning. Invent's
+refusal requests were re-classified by our own rules, and their completions are ours. Blueprint text and the v1 against v2
+test are in [release/blueprint_rules.md](release/blueprint_rules.md).
 
 ### Adaption proof of use
 
@@ -65,35 +112,76 @@ AutoScientist trains on exactly our completions.
 | autoscientist | AutoScientist SFT main run, Qwen3.5-4B, 7,446 rows | `b3219cdb-a777-4f3f-b4bf-6dd6b808e1fc` | `c6f2298d-b1b3-41be-9609-4092eb3b459b` | no estimate API / 19.0 |
 <!-- /ADAPTION_IDS -->
 
-Blueprint rules: [release/blueprint_rules.md](release/blueprint_rules.md). Visualize steps and screenshots:
-[release/visualize_questions.md](release/visualize_questions.md).
+Credits: 1,250 at the start. Every launch was estimate-gated and logged with its balance before and after in
+[ledger.json](ledger.json); every run is in [runs.jsonl](runs.jsonl).
 
-## Results
+Our own bug cost 64 credits. The first 2B pilot was launched with 6,348 general augmentation rows because we counted CSV
+lines instead of rows (YAML completions span many lines). It was cancelled, which brought no refund. We fixed the count
+and added a test.
 
-Results are reported per base model and never mixed: `release/eval_<model>.md`. Final model: `qwen3.5-4b`.
-Pilot and fallback model: `qwen3.5-2b`. Every arm is evaluated with the Qwen thinking mode turned off.
+We also found and documented an undocumented rate limit: Adapt and translate share 5 requests per hourly window, estimates
+included. See [docs/adaption_api_notes.md](docs/adaption_api_notes.md).
+
+## Evaluation design
+
+- **Six test sets, frozen before training** (`eval_sets/MANIFEST.json` has the sha256 of each file):
+  - **T1** in distribution (300).
+  - **T2** compositional out of distribution, with operator, scope and value combinations held out of training (300).
+  - **T3** messy human-style requests (100).
+  - **T4** safety and refusal, including prompt injection (80).
+  - **T5** event log to policy (150).
+  - **T6** multilingual (205).
+- **Decontaminated**: no training row shares a policy IR with any test item, no 8-gram Jaccard above 0.5, and T2's held-out combinations never appear in training.
+- **T3 is independent.** 60 of its intents were written by a separate model instance with no access to our data, templates or code. It received a short brief and a tool that could only write one file. Gold policies were labeled afterwards, and all 60 pass the verifier. The other 40 are hand-built hard cases. The project author wrote none of them. T6 is Adaption translate output with the same literal gate, so it is machine translated, not native-written.
+- **Arms**:
+  - base zero-shot;
+  - base few-shot, a strong prompt with the output contract, the hook catalog and four worked examples;
+  - tuned;
+  - **frontier reference**: Qwen3.5-397B through the Adaption chat API, zero-shot and few-shot, reasoning off.
+
+  Greedy decoding, thinking off, 700 new tokens, the same prompts for every arm.
+- **Statistics**: 95% Wilson intervals, and a paired one-sided bootstrap of tuned against every other arm on the same items.
+- **Compute, stated plainly**: no GPU was available.
+  - Every local arm ran on a 4-core laptop CPU in llama.cpp (b13304): bartowski's `Q4_0` GGUF of the base model, plus our LoRA converted to a GGUF adapter.
+  - All arms are scored on the same 420 items, a stratified subset fixed and committed before any model ran ([eval_sets/cpu_subset.json](eval_sets/cpu_subset.json)). T3 and T4 are kept whole.
+  - [scripts/cpu_eval.py](scripts/cpu_eval.py) reproduces it.
+  - To make few-shot affordable on a hybrid-attention model, we run llama.cpp with a 64-token ubatch so the shared prompt prefix is reused (7x less prefill).
 
 ## Reproduce
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e ".[adaption,dev]"
-make test                 # unit tests, render and parse-back round trip
-make data                 # frozen eval sets + gated, decontaminated seed data
-python -m tetrascribe.adaption_pipeline.run --stage adapt --max-rows 60   # pilot, estimate first
-python -m tetrascribe.adaption_pipeline.run --stage merge
-python -m tetrascribe.freeze
-make eval report release
+python -m venv .venv && .venv/bin/pip install -e ".[adaption,release,dev]"
+make test                                             # unit tests: verifier, gates, ledger, eval plumbing
+python -m tetrascribe.build                           # seed data + frozen eval sets
+python -m tetrascribe.adaption_pipeline.run --stage pilots     # estimate-gated, capped
+python -m tetrascribe.adaption_pipeline.run --stage adapt      # then expand, invent, t6
+python -m tetrascribe.adaption_pipeline.run --stage merge && python -m tetrascribe.freeze
+python -m tetrascribe.adaption_pipeline.run --stage train --model Qwen/Qwen3.5-4B --epochs 2 --lr 1e-4 --confirm
+python -m tetrascribe.adaption_pipeline.run --stage download
+python scripts/cpu_eval.py --gguf Qwen_Qwen3.5-4B-Q4_0.gguf --arms base_zero,base_fewshot
+python scripts/cpu_eval.py --gguf Qwen_Qwen3.5-4B-Q4_0.gguf --lora tetrascribe-lora-f16.gguf --arms tuned
+python -m tetrascribe.eval.report
 ```
 
-On Windows without `make`, run the `python -m ...` commands from the Makefile directly. Seeds are fixed. Tetragon is pinned
-in [third_party/PINNED.md](third_party/PINNED.md); credit use is in `ledger.json` and every run in `runs.jsonl`.
+Seeds are fixed. Tetragon is pinned in [third_party/PINNED.md](third_party/PINNED.md). Raw model outputs for every arm are
+committed under `outputs/`, so every number can be re-scored without running a model.
 
 ## Safety notes
 
-- Audit first: enforcement only when the request asks to kill, block, deny or prevent. Review before applying.
-- `Override` needs `CONFIG_BPF_KPROBE_OVERRIDE=y`, works on syscalls and `ALLOW_ERROR_INJECTION` functions, and on `security_` hooks only from kernel 5.7.
-- Tetragon documents TOCTOU risks for low-level hooks.
+- **Audit first.** The model emits enforcement only when the request asks to kill, block, deny or prevent. Review every policy, and run it in audit mode before enforcing.
+- **`Override`** uses kernel error injection. It needs `CONFIG_BPF_KPROBE_OVERRIDE=y`, works on syscalls and `ALLOW_ERROR_INJECTION` functions, and on `security_` hooks only from kernel 5.7.
+- **`Sigkill`** kills the whole process. Scope it with pod labels, a namespace or a binary list.
+- **TOCTOU.** Tetragon documents time-of-check to time-of-use risks for low-level hooks.
+- **Refusals.** The model refuses enforcement on kube-system, PID 1, the kubelet and the container runtime, and refuses what kprobes cannot express: DNS names, L7, UDP and unsupported hooks.
 - Not for unattended production enforcement.
+
+## Limitations
+
+- Seven kprobe hooks, one selector per policy.
+- Synthetic training data.
+- T6 is machine translated, and T3's independent intents were written by a model, not by practitioners.
+- The simulator models the policy language, not the kernel.
+- The CPU evaluation uses a Q4_0 base and a 420-item subset.
 
 ## License
 

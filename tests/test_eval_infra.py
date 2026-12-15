@@ -89,3 +89,16 @@ def test_syscall_policy_without_binaries_needs_scope_only_when_enforcing():
     assert validate_ir(mk("sys_mount", "enforce", "Override", ns="tenant-a")) == []  # scoped by namespace
     errs = validate_ir(mk("sys_mount", "enforce", "Override"))
     assert any("binaries filter or a workload scope" in e for e in errs)
+
+
+def test_csv_record_count_is_rows_not_lines(tmp_path):
+    from tetrascribe.adaption_pipeline.run import csv_record_count
+    from tetrascribe.adaption_pipeline.run import write_csv
+
+    rows = [{"prompt": f"p{i}", "completion": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: x\n"}
+            for i in range(25)]
+    path = tmp_path / "train.csv"
+    write_csv(path, rows, ["prompt", "completion"])
+    lines = len(path.read_text(encoding="utf-8").splitlines()) - 1
+    assert lines > 25            # the line count that once sized a paid run (6,348 general rows for 998 real ones)
+    assert csv_record_count(path) == 25
