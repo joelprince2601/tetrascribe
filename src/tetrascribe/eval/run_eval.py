@@ -58,12 +58,15 @@ class HFGenerator:
             from transformers import BitsAndBytesConfig
 
             kw["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.bfloat16)
-        try:
-            self.model = AutoModelForCausalLM.from_pretrained(model, **kw)
-        except (ValueError, KeyError):
-            from transformers import AutoModelForImageTextToText
+        # Qwen3.5 checkpoints are image-text-to-text. AutoModelForCausalLM loads them as the text-only class, whose
+        # module names (model.layers) do not match the adapter's (model.language_model.layers), so PEFT would leave
+        # the LoRA weights at their initial values. Load the full class first; fall back for text-only models.
+        from transformers import AutoModelForImageTextToText
 
+        try:
             self.model = AutoModelForImageTextToText.from_pretrained(model, **kw)
+        except (ValueError, KeyError):
+            self.model = AutoModelForCausalLM.from_pretrained(model, **kw)
         if adapter:
             from peft import PeftModel
 

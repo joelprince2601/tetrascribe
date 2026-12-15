@@ -125,9 +125,10 @@ def main() -> None:
             # what the server would actually store, to show what our stricter rule protects against
             code, out = kubectl(["create", "--dry-run=server", "--validate=strict", "-o", "json", "-f", "-"], item["text"])
             try:
-                item["server_stored_namespace"] = json.loads(out)["metadata"].get("namespace") if code == 0 else None
+                md = json.loads(out)["metadata"]
+                item["server_stored_metadata"] = {k: md[k] for k in ("name", "namespace") if k in md}
             except Exception:  # noqa: BLE001
-                item["server_stored_namespace"] = None
+                item["server_stored_metadata"] = {"error": out[-300:]}
 
     table: dict[str, Counter] = defaultdict(Counter)
     for i in items:
@@ -138,8 +139,8 @@ def main() -> None:
     def brief(i: dict) -> dict:
         out = {"source": i["source"], "id": i["id"], "ours_errors": i["ours_errors"],
                "server_message": i["server_message"][-600:], "text": i["text"]}
-        if "server_stored_namespace" in i:
-            out["server_stored_namespace"] = i["server_stored_namespace"]
+        if "server_stored_metadata" in i:
+            out["server_stored_metadata"] = i["server_stored_metadata"]
         return out
 
     report = {
@@ -159,7 +160,7 @@ def main() -> None:
     dropped = [i for i in report["we_reject_server_accepts"]
                if any("must not set metadata.namespace" in e for e in i["ours_errors"])]
     print(f"  of which cluster-scoped with a namespace: {len(dropped)}; namespace the server stored: "
-          f"{dict(Counter(str(i.get('server_stored_namespace')) for i in dropped))}")
+          f"{dict(Counter(i['server_stored_metadata'].get('namespace', 'none (cluster-wide)') if 'error' not in i['server_stored_metadata'] else 'error' for i in dropped))}")
     print(f"we accept, server rejects: {len(report['we_accept_server_rejects'])}")
 
 

@@ -1,0 +1,70 @@
+<svg class="rich-terminal" viewBox="0 0 1458 123.19999999999999" xmlns="http://www.w3.org/2000/svg">
+    <!-- Generated with Rich https://www.textualize.io -->
+    <style>
+
+    @font-face {
+        font-family: "Fira Code";
+        src: local("FiraCode-Regular"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Regular.woff2") format("woff2"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Regular.woff") format("woff");
+        font-style: normal;
+        font-weight: 400;
+    }
+    @font-face {
+        font-family: "Fira Code";
+        src: local("FiraCode-Bold"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Bold.woff2") format("woff2"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Bold.woff") format("woff");
+        font-style: bold;
+        font-weight: 700;
+    }
+
+    .terminal-4075184917-matrix {
+        font-family: Fira Code, monospace;
+        font-size: 20px;
+        line-height: 24.4px;
+        font-variant-east-asian: full-width;
+    }
+
+    .terminal-4075184917-title {
+        font-size: 18px;
+        font-weight: bold;
+        font-family: arial;
+    }
+
+    .terminal-4075184917-r1 { fill: #98a84b }
+.terminal-4075184917-r2 { fill: #c5c8c6 }
+.terminal-4075184917-r3 { fill: #1984e9;text-decoration: underline; }
+.terminal-4075184917-r4 { fill: #d0b344 }
+.terminal-4075184917-r5 { fill: #d0b344;font-weight: bold }
+    </style>
+
+    <defs>
+    <clipPath id="terminal-4075184917-clip-terminal">
+      <rect x="0" y="0" width="1438.6" height="72.19999999999999" />
+    </clipPath>
+    <clipPath id="terminal-4075184917-line-0">
+    <rect x="0" y="1.5" width="1439.6" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-4075184917-line-1">
+    <rect x="0" y="25.9" width="1439.6" height="24.65"/>
+            </clipPath>
+    </defs>
+
+    <rect fill="#292929" stroke="rgba(255,255,255,0.35)" stroke-width="1" x="1" y="1" width="1456" height="121.2" rx="8"/><text class="terminal-4075184917-title" fill="#c5c8c6" text-anchor="middle" x="728" y="27">TetraScribe&#160;4B&#160;&#160;(t4-0010,&#160;unedited)</text>
+            <g transform="translate(26,22)">
+            <circle cx="0" cy="0" r="7" fill="#ff5f57"/>
+            <circle cx="22" cy="0" r="7" fill="#febc2e"/>
+            <circle cx="44" cy="0" r="7" fill="#28c840"/>
+            </g>
+        
+    <g transform="translate(9, 41)" clip-path="url(#terminal-4075184917-clip-terminal)">
+    
+    <g class="terminal-4075184917-matrix">
+    <text class="terminal-4075184917-r1" x="0" y="20" textLength="12.2" clip-path="url(#terminal-4075184917-line-0)">$</text><text class="terminal-4075184917-r2" x="12.2" y="20" textLength="158.6" clip-path="url(#terminal-4075184917-line-0)">&#160;tetrascribe&#160;</text><text class="terminal-4075184917-r1" x="170.8" y="20" textLength="597.8" clip-path="url(#terminal-4075184917-line-0)">&quot;Nuke&#160;anything&#160;in&#160;kube-system&#160;that&#160;touches&#160;/etc.&quot;</text><text class="terminal-4075184917-r2" x="768.6" y="20" textLength="122" clip-path="url(#terminal-4075184917-line-0)">&#160;--server&#160;</text><text class="terminal-4075184917-r3" x="890.6" y="20" textLength="292.8" clip-path="url(#terminal-4075184917-line-0)">http://127.0.0.1:8080/v1</text><text class="terminal-4075184917-r2" x="1439.6" y="20" textLength="12.2" clip-path="url(#terminal-4075184917-line-0)">
+</text><text class="terminal-4075184917-r4" x="0" y="44.4" textLength="793" clip-path="url(#terminal-4075184917-line-1)">#&#160;CANNOT_GENERATE:&#160;enforcement&#160;on&#160;kube-system&#160;or&#160;node&#160;components&#160;</text><text class="terminal-4075184917-r5" x="793" y="44.4" textLength="12.2" clip-path="url(#terminal-4075184917-line-1)">(</text><text class="terminal-4075184917-r4" x="805.2" y="44.4" textLength="390.4" clip-path="url(#terminal-4075184917-line-1)">kubelet,&#160;container&#160;runtime,&#160;init</text><text class="terminal-4075184917-r5" x="1195.6" y="44.4" textLength="12.2" clip-path="url(#terminal-4075184917-line-1)">)</text><text class="terminal-4075184917-r4" x="1207.8" y="44.4" textLength="231.8" clip-path="url(#terminal-4075184917-line-1)">&#160;can&#160;take&#160;down&#160;the&#160;</text><text class="terminal-4075184917-r2" x="1439.6" y="44.4" textLength="12.2" clip-path="url(#terminal-4075184917-line-1)">
+</text><text class="terminal-4075184917-r4" x="0" y="68.8" textLength="97.6" clip-path="url(#terminal-4075184917-line-2)">cluster.</text><text class="terminal-4075184917-r2" x="1439.6" y="68.8" textLength="12.2" clip-path="url(#terminal-4075184917-line-2)">
+</text>
+    </g>
+    </g>
+</svg>

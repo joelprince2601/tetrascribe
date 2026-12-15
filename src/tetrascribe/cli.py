@@ -1,7 +1,11 @@
 """Propose, verify, then apply.
 
-  tetrascribe "block anything in pods labeled app=db from writing under /etc" --adapter checkpoints/best
+  tetrascribe "block anything in pods labeled app=db from writing under /etc" --adapter JoelPrince26/tetrascribe-qwen3.5-4b
+  tetrascribe "alert on reads of /etc/shadow in app=web" --server http://127.0.0.1:8080/v1   # llama-server, CPU
   tetrascribe --file policy.yaml            # verify an existing policy, no model needed
+
+For --server, start llama.cpp with the base GGUF and the adapter GGUF from the model repo:
+  llama-server -m Qwen_Qwen3.5-4B-Q4_0.gguf --lora tetrascribe-lora-f16.gguf --port 8080
 """
 from __future__ import annotations
 
@@ -15,6 +19,7 @@ from rich.syntax import Syntax
 from rich.table import Table
 
 from .data.traces import traces_for
+from .demo import read_back
 from .parse_back import parse_back
 from .verify import verify_text
 from .verify.simulate import Unsupported, simulate
@@ -42,6 +47,10 @@ def show(text: str) -> int:
     t.add_row("3 hook catalog", _layer(r.catalog_ok), "; ".join(r.errors.get("catalog", [])[:3]))
     t.add_row("5 blast-radius lint", _layer(r.lint_ok), "; ".join(r.lint_findings))
     con.print(t)
+    if r.ir is not None:
+        said = read_back(r.ir)
+        if said:
+            con.print(f"[bold]Reads back as:[/] {said}  [dim](check this matches what you asked for)[/]")
     if r.doc is not None and r.valid:
         ir = parse_back(r.doc)
         if ir is not None:
@@ -58,7 +67,8 @@ def show(text: str) -> int:
                 obj = e.get("path") or (f"{e.get('daddr')}:{e.get('dport')}" if e["t"] == "connect" else e.get("syscall", ""))
                 pod = ",".join(f"{k}={v2}" for k, v2 in (e.get("pod_labels") or {}).items()) or "host"
                 color = {"block": "red", "alert": "yellow", "none": "dim"}[v]
-                tt.add_row(e["t"], e["process"], str(obj), f"{pod} ns={e.get('namespace')}", f"[{color}]{v}[/]")
+                ns = f" ns={e['namespace']}" if e.get("namespace") else ""
+                tt.add_row(e["t"], e["process"], str(obj), pod + ns, f"[{color}]{v}[/]")
             con.print(tt)
     ok = r.valid and r.lint_ok
     con.print("[bold green]Safe to review and apply.[/]" if ok else "[bold red]Do not apply.[/]")
@@ -70,16 +80,21 @@ def main(
     intent: Optional[str] = typer.Argument(None, help="plain-English intent or a JSON event log"),
     file: Optional[Path] = typer.Option(None, "--file", "-f", help="verify an existing policy YAML"),
     model: str = typer.Option("Qwen/Qwen3.5-4B", help="base model id"),
-    adapter: Optional[str] = typer.Option(None, help="LoRA adapter dir (the TetraScribe checkpoint)"),
+    adapter: Optional[str] = typer.Option(None, help="LoRA adapter: a local dir or JoelPrince26/tetrascribe-qwen3.5-4b"),
+    server: Optional[str] = typer.Option(None, help="OpenAI-compatible endpoint instead of transformers, e.g. llama-server"),
 ) -> None:
     if file is not None:
         raise typer.Exit(show(file.read_text(encoding="utf-8")))
     if not intent:
         intent = sys.stdin.read()
-    from .eval.run_eval import HFGenerator
+    if server:
+        from .eval.run_eval import OpenAIGenerator
 
-    gen = HFGenerator(model, adapter)
-    out = gen.generate([intent], 700)[0]
+        out = OpenAIGenerator(server, "tetrascribe").one(intent, 700)
+    else:
+        from .eval.run_eval import HFGenerator
+
+        out = HFGenerator(model, adapter).generate([intent], 700)[0]
     raise typer.Exit(show(out))
 
 
