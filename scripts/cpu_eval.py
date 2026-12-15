@@ -52,7 +52,9 @@ def main() -> None:
     ap.add_argument("--arms", required=True)
     ap.add_argument("--model", default="Qwen/Qwen3.5-4B", help="base model id: decides outputs/<tag>/")
     ap.add_argument("--sets", default="t3,t4,t1,t2,t5,t6", help="order matters: T3 and T4 first")
-    ap.add_argument("--subset", default=str(ROOT / "eval_sets" / "cpu_subset.json"))
+    ap.add_argument("--subset", default=str(ROOT / "eval_sets" / "cpu_subset.json"), help="'' for the full test sets")
+    ap.add_argument("--shard", default=None, help="K/N, passed to run_eval: this runner's slice of every set")
+    ap.add_argument("--out-dir", default=None, help="passed to run_eval (default outputs/)")
     ap.add_argument("--parallel", type=int, default=4)
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--ctx", type=int, default=16384)
@@ -70,6 +72,7 @@ def main() -> None:
            "-ub", str(args.ubatch), "-cms", "32"]
     if args.lora:
         cmd += ["--lora", args.lora]
+    (ROOT / "outputs").mkdir(exist_ok=True)
     log = open(ROOT / "outputs" / f"llama_server_{int(time.time())}.log", "w", encoding="utf-8")
     print(" ".join(cmd), flush=True)
     proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
@@ -78,10 +81,16 @@ def main() -> None:
         wait_healthy(url, proc)
         note = args.note or f"llama.cpp, {Path(args.gguf).name}" + (f" + LoRA {Path(args.lora).name}" if args.lora else "")
         for arm in args.arms.split(","):
-            rc = subprocess.call([sys.executable, "-m", "tetrascribe.eval.run_eval", "--arm", arm, "--model", args.model,
-                                  "--backend", "openai", "--base-url", url + "/v1", "--api-model", "tetrascribe",
-                                  "--sets", args.sets, "--subset", args.subset, "--concurrency", str(args.parallel),
-                                  "--backend-note", note], cwd=ROOT)
+            run = [sys.executable, "-m", "tetrascribe.eval.run_eval", "--arm", arm, "--model", args.model,
+                   "--backend", "openai", "--base-url", url + "/v1", "--api-model", "tetrascribe",
+                   "--sets", args.sets, "--concurrency", str(args.parallel), "--backend-note", note]
+            if args.subset:
+                run += ["--subset", args.subset]
+            if args.shard:
+                run += ["--shard", args.shard]
+            if args.out_dir:
+                run += ["--out-dir", args.out_dir]
+            rc = subprocess.call(run, cwd=ROOT)
             if rc != 0:
                 raise SystemExit(f"arm {arm} failed with code {rc}")
     finally:

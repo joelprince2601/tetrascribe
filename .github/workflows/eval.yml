@@ -1,0 +1,156 @@
+name: eval
+
+# Reproduce the CPU evaluation on GitHub-hosted runners: no GPU, no API key, nothing private.
+# Every runner starts llama.cpp on the same Q4_0 base GGUF (sha256 pinned below), optionally with the TetraScribe LoRA,
+# runs one arm on its slice of the frozen test sets (item i goes to runner i mod N), and uploads what it generated.
+# The merge job puts the slices back in eval-set order. Score locally:
+#   gh run download <run-id> -n eval-merged -D outputs && python -m tetrascribe.eval.report
+
+on:
+  workflow_dispatch:
+    inputs:
+      arms:
+        description: "comma-separated arms: tuned, base_fewshot, base_zero"
+        default: "tuned,base_fewshot"
+      shards:
+        description: "runners per arm"
+        default: "10"
+      subset:
+        description: "pre-registered subset file, empty for the full test sets"
+        default: ""
+      sets:
+        description: "test sets, in run order"
+        default: "t3,t4,t1,t2,t5,t6"
+      lora_revision:
+        description: "revision of the LoRA GGUF in the Hugging Face model repo (commit hash for an exact rerun)"
+        default: "main"
+
+permissions:
+  contents: read
+
+env:
+  LLAMA_BUILD: b13304
+  BASE_REPO: bartowski/Qwen_Qwen3.5-4B-GGUF
+  BASE_FILE: Qwen_Qwen3.5-4B-Q4_0.gguf
+  BASE_SHA256: 3e977de32dfb9377ff827f210091cce5d3c05c7b0f0b9b0c8005df7c0677a49b
+  LORA_REPO: JoelPrince26/tetrascribe-qwen3.5-4b
+  LORA_FILE: gguf/tetrascribe-lora-f16.gguf
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          ARMS: ${{ inputs.arms }}
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json, os
+          arms = [a.strip() for a in os.environ["ARMS"].split(",") if a.strip()]
+          ok = {"tuned", "base_fewshot", "base_zero"}
+          assert arms and set(arms) <= ok, f"arms must be from {sorted(ok)}"
+          n = int(os.environ["SHARDS"])
+          assert 1 <= n <= 30
+          print("matrix=" + json.dumps({"include": [{"arm": a, "k": k} for a in arms for k in range(n)]}))
+          EOF
+
+  run:
+    needs: plan
+    name: ${{ matrix.arm }} ${{ matrix.k }}/${{ inputs.shards }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e . httpx huggingface_hub
+      - name: llama.cpp ${{ env.LLAMA_BUILD }}
+        run: |
+          curl -sSfL -o /tmp/llama.tgz "https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_BUILD}/llama-${LLAMA_BUILD}-bin-ubuntu-x64.tar.gz"
+          mkdir -p /tmp/llama && tar -xzf /tmp/llama.tgz -C /tmp/llama
+          echo "LLAMA_BIN=$(dirname "$(find /tmp/llama -name llama-server -type f | head -1)")" >> "$GITHUB_ENV"
+      - name: Models
+        env:
+          ARM: ${{ matrix.arm }}
+          LORA_REV: ${{ inputs.lora_revision }}
+        run: |
+          python - <<'EOF'
+          import hashlib, os, shutil
+          from huggingface_hub import hf_hub_download
+          os.makedirs("models", exist_ok=True)
+          p = hf_hub_download(os.environ["BASE_REPO"], os.environ["BASE_FILE"], local_dir="models")
+          h = hashlib.sha256()
+          with open(p, "rb") as f:
+              for b in iter(lambda: f.read(1 << 24), b""):
+                  h.update(b)
+          assert h.hexdigest() == os.environ["BASE_SHA256"], "base GGUF checksum mismatch"
+          if os.environ["ARM"] == "tuned":
+              q = hf_hub_download(os.environ["LORA_REPO"], os.environ["LORA_FILE"], revision=os.environ["LORA_REV"], local_dir="models")
+              print("lora", q, os.path.getsize(q))
+          EOF
+          echo "cpus: $(nproc)"; lscpu | grep -E "Model name|Flags" | cut -c1-200
+      - name: Generate (stops itself before the job limit; every finished item is kept)
+        env:
+          ARM: ${{ matrix.arm }}
+          SHARD: ${{ matrix.k }}/${{ inputs.shards }}
+          SUBSET: ${{ inputs.subset }}
+          SETS: ${{ inputs.sets }}
+          LORA_REV: ${{ inputs.lora_revision }}
+        run: |
+          NOTE="llama.cpp ${LLAMA_BUILD}, ${BASE_FILE}, GitHub Actions $(nproc) vCPU"
+          LORA=()
+          if [ "$ARM" = "tuned" ]; then
+            LORA=(--lora "models/${LORA_FILE}")
+            NOTE="${NOTE}, LoRA ${LORA_REPO}@${LORA_REV}"
+          fi
+          timeout --signal=INT --kill-after=2m 325m python scripts/cpu_eval.py --gguf "models/${BASE_FILE}" "${LORA[@]}" \
+            --arms "$ARM" --sets "$SETS" --subset "$SUBSET" --shard "$SHARD" --threads "$(nproc)" --parallel 4 --note "$NOTE" \
+            || echo "generation stopped early: the partial slice is uploaded and the merge keeps it"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: eval-${{ matrix.arm }}-${{ matrix.k }}
+          path: |
+            outputs/**/t*.jsonl
+            outputs/**/t*.meta.json
+            outputs/llama_server_*.log
+          if-no-files-found: warn
+          retention-days: 30
+
+  merge:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: eval-*
+          path: ci_artifacts
+      - name: Merge slices
+        env:
+          SUBSET: ${{ inputs.subset }}
+        run: |
+          rm -f ci_artifacts/*/llama_server_*.log
+          mkdir -p merged
+          python scripts/merge_shards.py ci_artifacts --out merged --subset "$SUBSET" | tee merged/SUMMARY.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: eval-merged
+          path: merged
+          retention-days: 90

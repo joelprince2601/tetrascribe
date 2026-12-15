@@ -105,3 +105,46 @@ def test_csv_record_count_is_rows_not_lines(tmp_path):
     lines = len(path.read_text(encoding="utf-8").splitlines()) - 1
     assert lines > 25            # the line count that once sized a paid run (6,348 general rows for 998 real ones)
     assert csv_record_count(path) == 25
+
+
+def test_shards_partition_every_set_exactly_once():
+    from tetrascribe.eval.run_eval import shard_items
+
+    items = _items(23)
+    parts = [shard_items(items, f"{k}/5") for k in range(5)]
+    ids = [x["id"] for p in parts for x in p]
+    assert sorted(ids) == sorted(x["id"] for x in items) and len(ids) == len(set(ids))
+    assert shard_items(items, None) == items
+    with pytest.raises(SystemExit):
+        shard_items(items, "5/5")
+
+
+def test_merge_shards_restores_order_and_keeps_partials(tmp_path):
+    import importlib.util
+    import sys
+
+    from tetrascribe.build import EVAL, ROOT, read_jsonl
+
+    spec = importlib.util.spec_from_file_location("merge_shards", ROOT / "scripts" / "merge_shards.py")
+    ms = importlib.util.module_from_spec(spec)
+    sys.modules["merge_shards"] = ms
+    spec.loader.exec_module(ms)
+    order = [x["id"] for x in read_jsonl(EVAL / "t4.jsonl")]
+    src, out = tmp_path / "art", tmp_path / "out"
+    for k in range(3):  # runner 2 was stopped by the timeout: its slice is a partial and misses its last item
+        d = src / f"eval-tuned-{k}" / "m" / "tuned"
+        d.mkdir(parents=True)
+        mine = order[k::3][:-1] if k == 2 else order[k::3]
+        name = "t4.partial.jsonl" if k == 2 else "t4.jsonl"
+        (d / name).write_text("".join(json.dumps({"id": i, "output": "o"}) + "\n" for i in mine))
+    s = ms.merge(src, out, None)
+    assert s["m/tuned"]["t4"] == {"have": len(order) - 1, "want": len(order), "complete": False}
+    part = out / "m" / "tuned" / "t4.partial.jsonl"
+    assert [r["id"] for r in read_jsonl(part)] == [i for i in order if i != order[2::3][-1]]
+    # a later run supplies the missing item: the set completes, in eval order, and the partial is removed
+    d = src / "eval-tuned-2" / "m" / "tuned"
+    (d / "t4.partial.jsonl").unlink()
+    (d / "t4.jsonl").write_text(json.dumps({"id": order[2::3][-1], "output": "o"}) + "\n")
+    s = ms.merge(src, out, None)
+    assert s["m/tuned"]["t4"]["complete"] and not part.exists()
+    assert [r["id"] for r in read_jsonl(out / "m" / "tuned" / "t4.jsonl")] == order

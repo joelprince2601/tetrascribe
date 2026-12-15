@@ -153,6 +153,16 @@ class AdaptionChatGenerator:
         return f"# API_ERROR: {type(last).__name__}"
 
 
+def shard_items(items: list[dict], shard: str | None) -> list[dict]:
+    """Deterministic split for parallel runners: item i goes to shard i mod N. The union of all N shards is the full list."""
+    if not shard:
+        return items
+    k, n = (int(x) for x in shard.split("/"))
+    if not 0 <= k < n:
+        raise SystemExit(f"bad --shard {shard}: need 0 <= K < N")
+    return [it for i, it in enumerate(items) if i % n == k]
+
+
 def load_subset(path: str | None) -> dict[str, set[str]] | None:
     if not path:
         return None
@@ -232,6 +242,7 @@ def main() -> None:
     ap.add_argument("--backend-note", default=None, help="free text recorded in the meta file (quantization, server build)")
     ap.add_argument("--load-4bit", action="store_true")
     ap.add_argument("--out-dir", default=str(OUT))
+    ap.add_argument("--shard", default=None, help="K/N: run only items whose position (after --subset) is K mod N")
     args = ap.parse_args()
 
     gen = None
@@ -249,6 +260,7 @@ def main() -> None:
         items = load_set(s, args.limit)
         if subset is not None:
             items = [it for it in items if it["id"] in subset.get(s, set())]
+        items = shard_items(items, args.shard)
         if not items:
             continue
         tag = "_reference" if args.arm == "gold" else (args.out_tag or model_tag(args.model))
@@ -257,7 +269,7 @@ def main() -> None:
         t0 = time.time()
         rows = run_set(gen, args.arm, items, out_path, args.batch_size, args.concurrency, args.max_new_tokens)
         meta = {"arm": args.arm, "model_tag": tag, "model": args.model, "api_model": args.api_model, "adapter": args.adapter,
-                "set": s, "n": len(rows), "subset": args.subset, "decoding": {"greedy": True, "max_new_tokens": args.max_new_tokens},
+                "set": s, "n": len(rows), "subset": args.subset, "shard": args.shard, "decoding": {"greedy": True, "max_new_tokens": args.max_new_tokens},
                 "thinking": False, "backend": args.backend, "backend_note": args.backend_note,
                 "wall_seconds_this_session": round(time.time() - t0, 1)}
         (out_path.parent / f"{s}.meta.json").write_text(json.dumps(meta, indent=2))
