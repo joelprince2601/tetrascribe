@@ -2,7 +2,7 @@
 
 Plain-English security intent in, verified Tetragon `TracingPolicy` out.
 
-TetraScribe is a small open-weights model (LoRA on `google/gemma-3-4b-it`, trained with Adaption AutoScientist) that turns a
+TetraScribe is a small open-weights model (LoRA on `Qwen/Qwen3.5-4B`, trained with Adaption AutoScientist) that turns a
 request such as "kill anything in app=db pods that writes under /etc" (in English, Hindi, Tamil, Bengali or Spanish), or a
 short JSON log of suspicious runtime events, into a Tetragon TracingPolicy for eBPF-based Kubernetes runtime security. It is
 audit-first, refuses dangerous or vague requests, and every output goes through a five-layer verifier before anyone applies it.
@@ -60,8 +60,8 @@ Blueprint rules: [release/blueprint_rules.md](release/blueprint_rules.md). Visua
 
 ## Results
 
-Results are reported per base model and never mixed: `release/eval_<model>.md`. Final model: `gemma-3-4b-it`.
-Pilot model: `qwen3.5-0.8b`.
+Results are reported per base model and never mixed: `release/eval_<model>.md`. Final model: `qwen3.5-4b`.
+Pilot and fallback model: `qwen3.5-2b`. Every arm is evaluated with the Qwen thinking mode turned off.
 
 ## Reproduce
 
@@ -87,5 +87,5 @@ in [third_party/PINNED.md](third_party/PINNED.md); credit use is in `ledger.json
 
 ## License
 
-Code: Apache-2.0. Data: synthetic, CC-BY-4.0. Tetragon CRDs and examples in `third_party/` are Apache-2.0. The released
-adapter is a modification of Gemma and is subject to the Gemma Terms of Use (https://ai.google.dev/gemma/terms).
+Code: Apache-2.0. Data: synthetic, CC-BY-4.0. Tetragon CRDs and examples in `third_party/` are Apache-2.0. The base model
+`Qwen/Qwen3.5-4B` and the released adapter are Apache-2.0.

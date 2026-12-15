@@ -13,8 +13,12 @@ KINDS = ("TracingPolicy", "TracingPolicyNamespaced")
 FENCE = re.compile(r"^\s*```[a-zA-Z]*\s*\n(.*?)\n\s*```\s*$", re.S)
 
 
+THINK = re.compile(r"^\s*<think>.*?</think>\s*", re.S)
+
+
 def strip_fence(text: str) -> str:
-    """Remove one surrounding markdown code fence, if present (applied to every eval arm)."""
+    """Remove a leading empty or filled <think> block and one surrounding markdown code fence (applied to every eval arm)."""
+    text = THINK.sub("", text, count=1)
     m = FENCE.match(text.strip())
     return (m.group(1) if m else text).strip() + "\n"
 

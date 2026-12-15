@@ -1,9 +1,9 @@
 # Kaggle GPU eval for TetraScribe. Runs every arm on the frozen eval sets and writes outputs/ to /kaggle/working.
-# Needs: internet on, GPU T4 x2 or P100, and (for gated base models) a Kaggle secret named HF_TOKEN.
+# Needs: internet on and a GPU (T4 x2 or P100). Qwen3.5 base models are not gated, so no HF_TOKEN secret is needed.
 import os, subprocess, sys
 
 REPO = os.environ.get("TETRASCRIBE_REPO", "https://github.com/<github-user>/tetrascribe.git")
-BASE = os.environ.get("TETRASCRIBE_BASE", "google/gemma-3-4b-it")
+BASE = os.environ.get("TETRASCRIBE_BASE", "Qwen/Qwen3.5-4B")
 ADAPTER_DATASET = "/kaggle/input/tetrascribe-checkpoint"  # attach the checkpoint as a Kaggle dataset
 
 try:

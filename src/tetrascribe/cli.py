@@ -69,7 +69,7 @@ def show(text: str) -> int:
 def main(
     intent: Optional[str] = typer.Argument(None, help="plain-English intent or a JSON event log"),
     file: Optional[Path] = typer.Option(None, "--file", "-f", help="verify an existing policy YAML"),
-    model: str = typer.Option("google/gemma-3-4b-it", help="base model id"),
+    model: str = typer.Option("Qwen/Qwen3.5-4B", help="base model id"),
     adapter: Optional[str] = typer.Option(None, help="LoRA adapter dir (the TetraScribe checkpoint)"),
 ) -> None:
     if file is not None:

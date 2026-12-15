@@ -16,7 +16,7 @@ from dotenv import load_dotenv, set_key
 
 ROOT = Path(__file__).resolve().parents[2]
 ENV = ROOT / ".env"
-GATED_BASE = "google/gemma-3-4b-it"
+GATED_BASE = "Qwen/Qwen3.5-4B"
 
 
 def _val(name: str) -> str | None:

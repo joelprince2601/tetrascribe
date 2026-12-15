@@ -8,8 +8,8 @@
   python -m tetrascribe.adaption_pipeline.run --stage invent --rows 300
   python -m tetrascribe.adaption_pipeline.run --stage t6
   python -m tetrascribe.adaption_pipeline.run --stage merge                 # local, no credits
-  python -m tetrascribe.adaption_pipeline.run --stage train --confirm --model Qwen/Qwen3.5-0.8B --slice 1000   # pilot run
-  python -m tetrascribe.adaption_pipeline.run --stage train --confirm --model google/gemma-3-4b-it            # main run
+  python -m tetrascribe.adaption_pipeline.run --stage train --confirm --model Qwen/Qwen3.5-2B --slice 1000   # pilot run
+  python -m tetrascribe.adaption_pipeline.run --stage train --confirm --model Qwen/Qwen3.5-4B              # main run
   python -m tetrascribe.adaption_pipeline.run --stage status|watch|download [--slice 1000]
 Add --estimate-only to any stage to spend nothing.
 """
@@ -550,7 +550,7 @@ def main() -> None:
     ap.add_argument("--max-credits", type=float, default=None, help="refuse if the estimate is above this")
     ap.add_argument("--rows", type=int, default=None)
     ap.add_argument("--sample-rate", type=float, default=None)
-    ap.add_argument("--model", default="google/gemma-3-4b-it")
+    ap.add_argument("--model", default="Qwen/Qwen3.5-4B")
     ap.add_argument("--epochs", type=int, default=3)
     ap.add_argument("--general-frac", type=float, default=0.25)
     ap.add_argument("--max-iterations", type=int, default=3)

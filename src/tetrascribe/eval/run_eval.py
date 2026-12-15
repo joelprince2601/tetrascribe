@@ -1,7 +1,7 @@
 """Generate outputs for an arm on the frozen eval sets. Greedy, max_new_tokens 700, same prompts for every arm.
 
-  python -m tetrascribe.eval.run_eval --arm base_zero --model google/gemma-3-4b-it --sets t1,t2,t3,t4,t5,t6
-  python -m tetrascribe.eval.run_eval --arm tuned --model google/gemma-3-4b-it --adapter checkpoints/best
+  python -m tetrascribe.eval.run_eval --arm base_zero --model Qwen/Qwen3.5-4B --sets t1,t2,t3,t4,t5,t6
+  python -m tetrascribe.eval.run_eval --arm tuned --model Qwen/Qwen3.5-4B --adapter checkpoints/autoscientist
   python -m tetrascribe.eval.run_eval --arm gold --sets t1      # writes gold outputs: sanity check for metrics
 Outputs: outputs/<model_tag>/<arm>/<set>.jsonl with {"id", "prompt", "output", "gen_seconds"}.
 model_tag is derived from the base model id, so numbers from different base models never mix.
@@ -49,7 +49,12 @@ class HFGenerator:
             from transformers import BitsAndBytesConfig
 
             kw["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.bfloat16)
-        self.model = AutoModelForCausalLM.from_pretrained(model, **kw)
+        try:
+            self.model = AutoModelForCausalLM.from_pretrained(model, **kw)
+        except (ValueError, KeyError):
+            from transformers import AutoModelForImageTextToText
+
+            self.model = AutoModelForImageTextToText.from_pretrained(model, **kw)
         if adapter:
             from peft import PeftModel
 
@@ -59,7 +64,7 @@ class HFGenerator:
 
     def chat(self, text: str) -> str:
         msgs = [{"role": "user", "content": text}]
-        return self.tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+        return self.tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True, enable_thinking=False)
 
     def generate(self, prompts: list[str], max_new_tokens: int) -> list[str]:
         enc = self.tok([self.chat(p) for p in prompts], return_tensors="pt", padding=True, add_special_tokens=False).to(self.model.device)
@@ -82,14 +87,14 @@ class VLLMGenerator:
     def generate(self, prompts: list[str], max_new_tokens: int) -> list[str]:
         self.sp.max_tokens = max_new_tokens
         msgs = [[{"role": "user", "content": p}] for p in prompts]
-        res = self.llm.chat(msgs, self.sp, lora_request=self.lora)
+        res = self.llm.chat(msgs, self.sp, lora_request=self.lora, chat_template_kwargs={"enable_thinking": False})
         return [r.outputs[0].text.strip() for r in res]
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", required=True, choices=["base_zero", "base_fewshot", "tuned", "tuned_v0", "gold"])
-    ap.add_argument("--model", default="google/gemma-3-4b-it")
+    ap.add_argument("--model", default="Qwen/Qwen3.5-4B")
     ap.add_argument("--adapter", default=None)
     ap.add_argument("--sets", default=",".join(ALL_SETS))
     ap.add_argument("--limit", type=int, default=None)

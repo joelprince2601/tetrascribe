@@ -1,6 +1,6 @@
 """`make release`: fill the model and dataset cards from recorded state. Uploads nothing.
 
-  python -m tetrascribe.release --model google/gemma-3-4b-it
+  python -m tetrascribe.release --model Qwen/Qwen3.5-4B
 Writes release/model_card_<model_tag>.md, release/dataset_card.md and the proof-of-use table in README.md.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ GEMMA_TERMS = (
     "https://ai.google.dev/gemma/prohibited_use_policy. Use of this adapter must comply with those terms. "
     "TetraScribe's own code is Apache-2.0."
 )
-QWEN_TERMS = "Base model Qwen3.5-0.8B is Apache-2.0. The adapter and TetraScribe's code are Apache-2.0."
+QWEN_TERMS = "The base model ({base}) is Apache-2.0. The adapter and TetraScribe's code are Apache-2.0."
 
 
 def _load(path, default):
@@ -75,7 +75,7 @@ def eval_tables(tag: str) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="google/gemma-3-4b-it")
+    ap.add_argument("--model", default="Qwen/Qwen3.5-4B")
     ap.add_argument("--hf-model", default="<hf-user>/tetrascribe")
     ap.add_argument("--hf-dataset", default="<hf-user>/tetrascribe-data")
     ap.add_argument("--github", default="https://github.com/joelprince2601/tetrascribe")
@@ -90,7 +90,7 @@ def main() -> None:
         "as_run_id": run.get("run_id", "not run yet"), "best_win_rate": run.get("best_win_rate", "n/a"),
         "hf_model": args.hf_model, "hf_dataset": args.hf_dataset, "github_url": args.github,
         "eval_tables": eval_tables(tag), "data_summary": data_summary(), "adaption_ids": adaption_table(),
-        "license_text": GEMMA_TERMS if gemma else QWEN_TERMS,
+        "license_text": GEMMA_TERMS if gemma else QWEN_TERMS.format(base=args.model),
     }
     card = (REL / "templates" / "model_card.md").read_text(encoding="utf-8").format(**fill)
     (REL / f"model_card_{tag}.md").write_text(card, encoding="utf-8")

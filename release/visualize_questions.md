@@ -17,7 +17,7 @@ Save as `viz_after_*.png` with the same suffixes.
 
 ## 3. `viz/eval_failures_<model_tag>.csv` (one row per failed test item)
 
-Use the file for the released model (for example `eval_failures_gemma-3-4b-it.csv`).
+Use the file for the released model (for example `eval_failures_qwen3.5-4b.csv`).
 - "Which failure types are most common for the tuned arm, by family and language?" -> `viz_fail_types.png`
 - "Show the rows where the model blocked something it should only audit." -> `viz_fail_overblock.png`
 - "Which path groups have the highest failure rate?" -> `viz_fail_path_groups.png`
