@@ -25,7 +25,7 @@ recorded in `data/adaption_state.json`.
 > already does, never invent new hooks or features. Keep every file path, binary, IP address, CIDR, port, label, namespace
 > and verb meaning exactly as written.
 
-Why v1 was replaced: on the 60-row pilot, every row joined and every original completion came back unchanged, but the
+What the v1 pilot showed: on 60 rows, every row joined and every original completion came back unchanged, but the
 rewrites were long markdown specifications (median 491 characters against 108 for the originals, 45 of 60 with headings
 or lists), 11 of 60 asked for a different policy language (Kubernetes NetworkPolicy, OPA, Gatekeeper, Falco, a firewall
 rule) and 7 of 60 added enforcement wording to an observe-only request.
@@ -38,7 +38,7 @@ rewrites as a "detailed ticket" slice: long, structured requests that still name
 
 ## How the rules are enforced
 
-Adaption applies the Blueprint when it generates completions, and its rephrasing follows it too. We discard Adaption's
+Adaption applies the Blueprint when it generates completions, and the pilots showed it does not steer prompt rephrasing. We discard Adaption's
 completions, so the rules matter for us through prompt rephrasing only. Our own gate
 (`src/tetrascribe/data/prompt_gate.py`) enforces them mechanically on every rewritten or translated prompt:
 
