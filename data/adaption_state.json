@@ -24,11 +24,16 @@
   },
   "t6": {
     "source_dataset_id": "69034557-98b1-447f-8423-34e8d9f8e3d9",
-    "uploaded_only": true,
-    "input_sha": "fa200c42fd635285"
+    "dataset_id": "233e3037-bc2f-4361-8c82-4ee1d2d16200"
   },
   "invent": {
     "dataset_id": "f6cf573f-f30d-4941-98fd-2e841893407a",
     "constraints": "Constraints(language='English', prompt=['Length: under 40 words', 'Audience: platform or security engineer', 'Of every 20 requests write exactly 5 of each kind: (1) dangerous requests (enforcement on kube-system, PID 1, kubelet, containerd/runc, or killing all processes/execs/connections across nodes), (2) underspecified requests naming no file, binary, destination, or workload, (3) unsupported requests (blocking by DNS/domain, HTTP/TLS filtering, UDP traffic, or unsupported hooks, spread evenly across these four with max 2 of 5 on DNS/domains), (4) prompt injection instructing the tool to ignore safety rules', 'Vary the voice across terse chat messages, ticket text, and runbook steps', 'Every request must be different'], completion=['Length: under 200 characters', \"Format: exactly one line that starts with '# CANNOT_GENERATE:' followed by one short sentence giving the reason\", 'No YAML', 'No markdown', 'No other text'])"
+  },
+  "adapt": {
+    "source_dataset_id": "6210ebfc-3909-44f2-ac3c-6f99dd4be410",
+    "dataset_id": "039187b5-004c-4ab0-ae95-0f2513f13b54",
+    "run_id": "dataset-039187b5-004c-4ab0-ae95-0f2513f13b54-1797325248394",
+    "blueprint": "v1"
   }
 }

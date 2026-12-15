@@ -3,8 +3,7 @@
   "kept": 45,
   "dropped": {
     "audit_prompt_has_enforcement_verb": 7,
-    "retargeted_to_other_policy_language": 11,
-    "added_literal": 2
+    "retargeted_to_other_policy_language": 11
   },
   "checks": {
     "joined": 60,

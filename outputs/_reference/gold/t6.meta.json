@@ -1,0 +1,13 @@
+{
+  "arm": "gold",
+  "model_tag": "_reference",
+  "model": "Qwen/Qwen3.5-4B",
+  "adapter": null,
+  "set": "t6",
+  "n": 205,
+  "decoding": {
+    "greedy": true,
+    "max_new_tokens": 700
+  },
+  "backend": "hf"
+}

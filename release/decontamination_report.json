@@ -1,6 +1,6 @@
 {
-  "train_rows": 2950,
-  "test_items": 870,
+  "train_rows": 7454,
+  "test_items": 1075,
   "ir_hash_overlap": [],
   "ngram": {
     "n": 8,
