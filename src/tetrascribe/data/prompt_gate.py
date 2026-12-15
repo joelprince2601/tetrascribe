@@ -7,7 +7,9 @@ A rewritten prompt is kept only if:
   and the verb still picks the same action (kill -> Sigkill, block/deny/prevent -> Override)
 - the target artifact survives: the rewrite does not ask for a different policy language (Kubernetes
   NetworkPolicy, OPA/Gatekeeper, Falco, a firewall rule...) that the original did not name
-- it stays a request a person would type: at most 3x the original's length (and never over 900 characters)
+- it adds no literal value (IP, path, port, label) that is in neither the original nor the IR
+- it fits a sane prompt budget: at most 1,500 characters. Adapt's prompt_rephrase turns requests into structured
+  task specs (headings, lists) whatever the Blueprint says, so long specs are allowed; they read like tickets.
 """
 from __future__ import annotations
 
@@ -76,6 +78,27 @@ def mode_problems(text: str, ir: IR) -> list[str]:
     return []
 
 
+_IP = re.compile(r"(?<!\d)(?<!\d\.)(\d{1,3}(?:\.\d{1,3}){3})(?:/\d{1,2})?(?!\d|\.\d)", re.ASCII)  # a sentence-final period is fine
+_PATH = re.compile(r"(?<![\w.])/(?:[\w.\-]+/?)+", re.ASCII)
+_PORT = re.compile(r"\bports?\s*:?\s*`?(\d{2,5})", re.I | re.ASCII)
+_LABEL = re.compile(r"\b([a-z][\w.\-]*)=([\w.\-]*\w)", re.ASCII)  # ASCII: Indic case suffixes are not part of a literal
+MAX_PROMPT_CHARS = 1500
+
+
+def _literals(t: str) -> set[tuple[str, str]]:
+    return ({("ip", x) for x in _IP.findall(t)} | {("path", x.rstrip("/.-")) for x in _PATH.findall(t)} |
+            {("port", x) for x in _PORT.findall(t)} | {("label", f"{k}={v}") for k, v in _LABEL.findall(t)})
+
+
+def added_literals(text: str, ir: IR, original: str) -> list[str]:
+    """Literal values in the rewrite that appear in neither the original prompt nor the IR (hallucinated targets)."""
+    allowed = _literals(original) | {("path", v.rstrip("/")) for m in ir["match"] for v in m["values"]}
+    allowed |= {("path", b) for b in (ir.get("binaries") or {}).get("values", [])}
+    allowed |= {("label", f"{k}={v}") for k, v in (ir.get("pod_labels") or {}).items()}
+    allowed |= {("ip", v.split("/")[0]) for m in ir["match"] for v in m["values"] if _IP.fullmatch(v)}
+    return sorted(f"{k}={v}" for k, v in _literals(text) - allowed)
+
+
 def foreign_targets(text: str, original: str | None) -> list[str]:
     """Other policy languages named by the rewrite but not by the original."""
     had = {m.group(1).lower().replace(" ", "") for m in FOREIGN.finditer(original or "")}
@@ -92,7 +115,8 @@ def check_rewritten_prompt(text: str, ir: IR, english: bool = True, original: st
         probs.append("prompt_contains_yaml")
     if foreign_targets(text, original):
         probs.append("retargeted_to_other_policy_language")
-    limit = min(900, 3 * len(original)) if original else 900
-    if len(text.strip()) > max(limit, 240):
+    if original and added_literals(text, ir, original):
+        probs.append("added_literal")
+    if len(text.strip()) > MAX_PROMPT_CHARS:
         probs.append("too_long")
     return probs

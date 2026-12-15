@@ -40,8 +40,9 @@ STATE = DATA / "adaption_state.json"
 RAW = DATA / "adaption_raw"
 LANGS = ["hi", "ta", "bn", "es"]
 
-# v1 was used for adapt_pilot (2026-12-15 12:37). It produced long markdown specifications (median 4.5x the original)
-# and 11 of 60 rewrites asked for a different policy language, so v2 pins the register and the target artifact.
+# Blueprint v1 ran on adapt_pilot and v2 on adapt_pilot2 (same 60 rows). Neither changed how prompt_rephrase writes:
+# both produced structured task specs (median about 500 characters) and about 1 in 5 asked for another policy language.
+# v1 kept 45 of 60 under the final gate and v2 kept 42, so the full run uses v1 with "concise".
 BLUEPRINT_V1 = (
     "You are rewriting requests that platform engineers send to a runtime-security policy generator. "
     "Tone: terse and technical, like an SRE, compliance officer or incident responder. "
@@ -49,8 +50,7 @@ BLUEPRINT_V1 = (
     "PID 1, the kubelet or the container runtime unless the request already does, never invent new hooks or features. "
     "Keep every file path, binary, IP address, CIDR, port, label, namespace and verb meaning exactly as written."
 )
-BLUEPRINT_VERSION = "v2"
-BLUEPRINT = (
+BLUEPRINT_V2 = (
     "Rewrite each request the way a platform engineer would type it into a chat box or a ticket: one or two plain "
     "sentences, under 60 words. No markdown, no headings, no bullet or numbered lists, no 'Act as' or role-play preamble, "
     "and do not turn the request into a requirements specification. Vary wording, word order and tone (terse SRE, "
@@ -62,6 +62,9 @@ BLUEPRINT = (
     "request already does, and never invent new hooks or features. Keep every file path, binary, IP address, CIDR, port, "
     "label, namespace and verb meaning exactly as written."
 )
+BLUEPRINT_VERSION = "v1"
+BLUEPRINT = BLUEPRINT_V1
+BLUEPRINT_LENGTH = "concise"
 
 REFUSAL_SPEC = (
     "Requests that a platform or security engineer might type into a tool that generates Tetragon TracingPolicy YAML "
@@ -195,7 +198,7 @@ def stage_adapt(client, args) -> None:
     kw = dict(
         column_mapping={"prompt": "prompt", "completion": "completion"},
         recipe_specification={"recipes": {"prompt_rephrase": True, "deduplication": True, "reasoning_traces": False}},
-        brand_controls={"blueprint": BLUEPRINT, "length": "minimal"},
+        brand_controls={"blueprint": BLUEPRINT, "length": BLUEPRINT_LENGTH},
         job_specification={"max_rows": len(rows), "idempotency_key": f"tetrascribe-{tag}-{up.dataset_id}"},
     )
     res = C.guarded(tag, lambda: _lc(client).datasets.adapt(up.dataset_id, estimate=True, **kw),
