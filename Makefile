@@ -1,24 +1,35 @@
 PY ?= python
+BASE_GGUF ?= Qwen_Qwen3.5-4B-Q4_0.gguf
+LORA_GGUF ?= tetrascribe-qwen3.5-4b-lora-f16.gguf
 
-.PHONY: data test eval-debug eval report adaption-pilot release
+.PHONY: data test adaption-pilot eval-cpu eval-frontier report explorer release space
 
 data:            ## freeze eval sets, build gated + decontaminated seed data
 	$(PY) -m tetrascribe.build
 
-test:            ## unit tests, round-trip test
+test:            ## unit tests: verifier, gates, ledger, eval plumbing
 	$(PY) -m pytest -q
-
-eval-debug:      ## 20-item CPU smoke eval of the rule-free baselines (needs a small HF model)
-	$(PY) -m tetrascribe.eval.run_eval --arm base_zero --sets t1 --limit 20 --model Qwen/Qwen2.5-0.5B-Instruct
-
-eval:            ## full eval of every arm with saved outputs (GPU)
-	$(PY) -m tetrascribe.eval.run_eval --all
-
-report:          ## metrics tables, CIs and charts from saved outputs
-	$(PY) -m tetrascribe.eval.report
 
 adaption-pilot:  ## estimate-only pilot of every Adaption stage (spends 0 credits)
 	$(PY) -m tetrascribe.adaption_pipeline.run --stage all --estimate-only
 
-release:         ## build model card, dataset card and upload bundles
+eval-cpu:        ## local arms on a CPU with llama.cpp (set LLAMA_BIN, BASE_GGUF, LORA_GGUF)
+	$(PY) scripts/cpu_eval.py --gguf $(BASE_GGUF) --lora $(LORA_GGUF) --arms tuned
+	$(PY) scripts/cpu_eval.py --gguf $(BASE_GGUF) --arms base_fewshot
+	$(PY) scripts/cpu_eval.py --gguf $(BASE_GGUF) --arms base_zero --subset eval_sets/cpu_subset_small.json
+
+eval-frontier:   ## Qwen3.5-397B reference arms through the Adaption chat API (about 2 credits)
+	$(PY) -m tetrascribe.eval.run_eval --arm frontier_fewshot --backend adaption --api-model qwen3.5-397b --reasoning-effort none --out-tag qwen3.5-4b --subset eval_sets/cpu_subset.json
+	$(PY) -m tetrascribe.eval.run_eval --arm frontier_zero --backend adaption --api-model qwen3.5-397b --reasoning-effort none --out-tag qwen3.5-4b --subset eval_sets/cpu_subset.json
+
+report:          ## metrics tables, CIs, paired tests, charts and the failure CSV from saved outputs
+	$(PY) -m tetrascribe.eval.report
+
+explorer:        ## docs/data.json for the results explorer (docs/index.html)
+	$(PY) scripts/build_explorer.py
+
+release:         ## model card, dataset card and the README proof-of-use table
 	$(PY) -m tetrascribe.release
+
+space:           ## assemble the Hugging Face Space folder
+	$(PY) scripts/build_space.py

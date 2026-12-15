@@ -70,6 +70,24 @@ def stream_model(prompt: str):
                 yield delta
 
 
+VERBS = ("Alert", "Audit", "Log", "Report", "Monitor", "Flag", "Record", "Watch", "Track", "Kill", "Terminate", "SIGKILL",
+         "Block", "Deny", "Prevent", "Reject")
+
+
+def read_back(ir) -> str:
+    """The parsed policy restated in English by the same deterministic grammar that wrote our training intents."""
+    first = ""
+    for seed in range(40):
+        try:
+            text = intent_for(ir, seed=seed)
+        except Exception:  # noqa: BLE001 - shapes outside the template grammar get no read-back
+            return ""
+        first = first or text
+        if text.startswith(VERBS):
+            return text
+    return first
+
+
 def verdict_html(text: str):
     res = verify_text(text)
     if res.refusal:
@@ -93,10 +111,7 @@ def verdict_html(text: str):
         body += "<p>No findings. Still: apply in audit mode first and review before enforcing.</p>"
     replay, readback = None, ""
     if res.ir is not None:
-        try:
-            readback = intent_for(res.ir, seed=0)
-        except Exception:  # noqa: BLE001 - read-back is best effort for shapes outside the template grammar
-            readback = ""
+        readback = read_back(res.ir)
         try:
             events, verdicts = traces_for(res.ir, seed=0)
             rows = []
@@ -125,7 +140,7 @@ def run(prompt: str):
     yield out, body, replay, (f"**Read-back of the generated policy:** {readback}" if readback else ""), stats
 
 
-with gr.Blocks(title="TetraScribe", css=CSS, theme=gr.themes.Soft()) as demo:
+with gr.Blocks(title="TetraScribe") as demo:
     gr.Markdown(
         "# TetraScribe\n"
         "Plain-language runtime-security intent (English, Hindi, Tamil, Bengali, Spanish) or a JSON event log in, "
@@ -152,4 +167,4 @@ with gr.Blocks(title="TetraScribe", css=CSS, theme=gr.themes.Soft()) as demo:
                 "Model: [Hugging Face](https://huggingface.co/JoelPrince26). Base model Qwen/Qwen3.5-4B (Apache-2.0).")
 
 if __name__ == "__main__":
-    demo.queue(default_concurrency_limit=1).launch(server_name="0.0.0.0", server_port=7860)
+    demo.queue(default_concurrency_limit=1).launch(server_name="0.0.0.0", server_port=7860, css=CSS, theme=gr.themes.Soft())
