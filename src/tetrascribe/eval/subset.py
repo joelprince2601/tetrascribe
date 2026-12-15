@@ -38,9 +38,10 @@ def stratified(items: list[dict], n: int, seed: int) -> list[dict]:
     keys = sorted(groups, key=str)
     # largest-remainder proportional allocation, at least one per stratum when possible
     quota = {k: n * len(groups[k]) / len(items) for k in keys}
-    alloc = {k: min(len(groups[k]), max(1, int(quota[k]))) for k in keys}
+    floor = 1 if len(keys) <= n else 0  # more strata than items: some strata get none
+    alloc = {k: min(len(groups[k]), max(floor, int(quota[k]))) for k in keys}
     while sum(alloc.values()) > n:
-        k = max((k for k in keys if alloc[k] > 1), key=lambda k: alloc[k] - quota[k])
+        k = max((k for k in keys if alloc[k] > floor), key=lambda k: alloc[k] - quota[k])
         alloc[k] -= 1
     while sum(alloc.values()) < n:
         k = max((k for k in keys if alloc[k] < len(groups[k])), key=lambda k: quota[k] - alloc[k])
@@ -52,7 +53,30 @@ def stratified(items: list[dict], n: int, seed: int) -> list[dict]:
     return sorted(out, key=lambda it: order[it["id"]])
 
 
+SMALL_PER_SET = 10
+OUT_SMALL = EVAL / "cpu_subset_small.json"
+
+
+def small() -> None:
+    """10 items per set drawn from cpu_subset.json, for the slowest arm (base zero-shot writes ~700 tokens of prose)."""
+    big = json.loads(OUT.read_text())["ids"]
+    ids: dict[str, list[str]] = {}
+    for s, keep in big.items():
+        items = [it for it in read_jsonl(EVAL / f"{s}.jsonl") if it["id"] in set(keep)]
+        ids[s] = [it["id"] for it in stratified(items, SMALL_PER_SET, SEED + 100 + int(s[1:]))]
+    rec = {"seed": SEED, "from": "eval_sets/cpu_subset.json", "sizes": {s: len(v) for s, v in ids.items()},
+           "total": sum(len(v) for v in ids.values()), "ids": ids,
+           "note": "fixed before base_zero was run; used only for that arm, because CPU time is the limit"}
+    OUT_SMALL.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({k: rec[k] for k in ("sizes", "total")}))
+
+
 def main() -> None:
+    import sys
+
+    if "--small" in sys.argv:
+        small()
+        return
     ids: dict[str, list[str]] = {}
     strata: dict[str, dict[str, int]] = {}
     for s, n in SIZES.items():

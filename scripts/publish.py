@@ -124,9 +124,9 @@ def kaggle_dataset() -> None:
     meta = {"title": "TetraScribe: intent to Tetragon policy", "id": f"{user}/{KAGGLE_SLUG}-data", "licenses": [{"name": "CC-BY-4.0"}],
             "subtitle": "Verified Tetragon TracingPolicy pairs in 5 languages, plus 6 frozen test sets",
             "description": (ROOT / "release" / "dataset_card.md").read_text(encoding="utf-8").split("---", 2)[-1].strip(),
-            "keywords": ["security", "kubernetes", "nlp", "multilingual"]}
+            "keywords": ["nlp", "multilingual", "computer science", "text generation"]}
     (d / "dataset-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    rc = kaggle("datasets", "create", "-p", str(d), "-r", "zip", "-q")
+    rc = kaggle("datasets", "create", "-p", str(d), "-r", "zip", "-q", "-u")
     if rc != 0:
         rc = kaggle("datasets", "version", "-p", str(d), "-m", "update", "-r", "zip", "-q")
     shutil.rmtree(d, ignore_errors=True)

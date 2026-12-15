@@ -68,6 +68,9 @@ def test_common_ids_intersects_per_set_and_ignores_gold():
            "b": {"t1": [{"id": "2"}, {"id": "3"}]},
            "gold": {"t1": [{"id": "1"}]}}
     assert report.common_ids(res) == {"t1": {"2"}, "t3": {"9"}}
+    big = {"a": {"t1": [{"id": str(i)} for i in range(20)]}, "b": {"t1": [{"id": str(i)} for i in range(19)]},
+           "small": {"t1": [{"id": "3"}, {"id": "4"}]}}
+    assert report.common_ids(big) == {"t1": {str(i) for i in range(19)}}  # a 2-item arm does not shrink the table
 
 
 def test_zstd_checkpoint_is_extracted(tmp_path):

@@ -65,15 +65,19 @@ def main() -> None:
         report_model(model_dir)
 
 
-def common_ids(res: dict[str, dict[str, list[dict]]]) -> dict[str, set[str]]:
-    """Per set, the ids every non-gold arm has an output for. All arms are scored on exactly these items."""
+def common_ids(res: dict[str, dict[str, list[dict]]], coverage: float = 0.9) -> dict[str, set[str]]:
+    """Per set, the ids every full-coverage arm has an output for; all arms are scored on these items.
+
+    An arm with fewer than `coverage` x the largest arm's items in a set (one run on a smaller pre-registered subset,
+    such as base_zero on CPU) does not shrink the intersection; it is scored on its own items inside it, with its n shown.
+    """
     out: dict[str, set[str]] = {}
-    for arm, sets in res.items():
-        if arm == "gold":
-            continue
-        for s, scores in sets.items():
-            ids = {x["id"] for x in scores}
-            out[s] = ids if s not in out else out[s] & ids
+    sets = {s for arm, v in res.items() if arm != "gold" for s in v}
+    for s in sets:
+        per = {arm: {x["id"] for x in v[s]} for arm, v in res.items() if arm != "gold" and s in v}
+        top = max(len(ids) for ids in per.values())
+        full = [ids for ids in per.values() if len(ids) >= coverage * top]
+        out[s] = set.intersection(*full)
     return out
 
 
@@ -98,8 +102,8 @@ def report_model(model_dir: Path) -> None:
     lines = [f"# Evaluation results: base model `{tag}`" if tag != "_reference" else "# Reference arm (gold outputs, metric sanity check)", "", "Policy Correctness@1 = valid (syntax, CRD schema, catalog) AND every replayed trace correct AND no lint finding AND no audit-first violation (refusal items: correct iff refused). 95% Wilson intervals in brackets.", ""]
     if tag != "_reference":
         n_items = sum(len(v) for v in next(iter(res.values())).values())
-        lines += [f"Every arm is scored on the same {n_items} items (the ids all arms have outputs for; on CPU this is the pre-registered "
-                  "subset in `eval_sets/cpu_subset.json`). Greedy decoding, thinking off, max 700 new tokens.", ""]
+        lines += [f"Arms are scored on the same {n_items} items (the pre-registered subset in `eval_sets/cpu_subset.json`). An arm run "
+                  "on the smaller pre-registered `eval_sets/cpu_subset_small.json` shows its n. Greedy decoding, thinking off, max 700 new tokens.", ""]
         metas = sorted({json.dumps({k: m.get(k) for k in ("arm", "backend", "backend_note", "api_model")})
                         for m in (json.loads(f.read_text()) for f in model_dir.glob("*/*.meta.json"))})
         lines += ["Arms and backends:", ""] + [f"- `{json.loads(m)['arm']}`: {json.loads(m)['backend']}"
@@ -107,7 +111,9 @@ def report_model(model_dir: Path) -> None:
     sets = sorted({s for a in arms for s in res[a]})
     lines += ["## Policy Correctness@1 (%)", "", "| arm | " + " | ".join(sets) + " | headline (T1,T2,T3,T6) |", "|---" * (len(sets) + 2) + "|"]
     for arm in arms:
-        cells = [fmt(summary[arm].get(s, {}).get("policy_correctness_at_1")) for s in sets]
+        top = {s: max(summary[a].get(s, {}).get("n", 0) for a in arms) for s in sets}
+        cells = [fmt(summary[arm].get(s, {}).get("policy_correctness_at_1"))
+                 + (f" (n={summary[arm][s]['n']})" if s in summary[arm] and summary[arm][s]["n"] < top[s] else "") for s in sets]
         hd = summary[arm].get("headline", {})
         lines.append(f"| {arm} | " + " | ".join(cells) + f" | {fmt(hd.get('policy_correctness_at_1'))} (n={hd.get('n', 0)}) |")
     metrics = ["valid_rate", "exact_ir_match", "behavior_accuracy", "trace_accuracy", "over_block_rate", "unsafe_policy_rate",

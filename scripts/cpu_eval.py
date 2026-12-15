@@ -36,7 +36,16 @@ def wait_healthy(url: str, proc: subprocess.Popen, timeout: float = 900) -> None
     raise SystemExit("llama-server did not become healthy")
 
 
+def keep_awake() -> None:
+    """Windows: ask the OS not to idle-sleep while this process runs (no setting is changed)."""
+    if os.name == "nt":
+        import ctypes
+
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+
+
 def main() -> None:
+    keep_awake()
     ap = argparse.ArgumentParser()
     ap.add_argument("--gguf", required=True)
     ap.add_argument("--lora", default=None)
