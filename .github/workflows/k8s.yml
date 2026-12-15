@@ -1,0 +1,41 @@
+name: k8s-dryrun
+
+# Sends every policy in outputs/ (all arms and the golds) that is addressed to the Tetragon CRDs to a real API server
+# (kind, pinned Tetragon v1.8.0 CRDs, `kubectl create --dry-run=server --validate=strict`) and compares the server's
+# verdict with the verifier's syntax + schema layers. The server also enforces the CRDs' CEL rules, which the
+# verifier's JSON Schema conversion does not.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dryrun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e .
+      - name: Cluster with the pinned CRDs
+        run: |
+          if ! command -v kind >/dev/null; then
+            curl -fsSLo /usr/local/bin/kind https://github.com/kubernetes-sigs/kind/releases/latest/download/kind-linux-amd64
+            chmod +x /usr/local/bin/kind
+          fi
+          kind version
+          kind create cluster --wait 180s
+          kubectl version
+          kubectl create -f third_party/schemas/cilium.io_tracingpolicies.yaml -f third_party/schemas/cilium.io_tracingpoliciesnamespaced.yaml
+          kubectl wait --for condition=established --timeout=120s crd/tracingpolicies.cilium.io crd/tracingpoliciesnamespaced.cilium.io
+      - name: Compare
+        run: python scripts/k8s_dryrun.py --out k8s_dryrun.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: k8s-dryrun
+          path: k8s_dryrun.json
