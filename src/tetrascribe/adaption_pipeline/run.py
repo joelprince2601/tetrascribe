@@ -256,7 +256,7 @@ def process_adapt(tag: str, out_rows: list[dict], src_rows: list[dict]) -> None:
             for x in p:
                 probs[x.split(":")[0]] += 1
             continue
-        row = dict(src, prompt=new.strip(), slice="intent_en_adapted", source="adaption_adapt", row_id=src["row_id"] + "a")
+        row = dict(src, prompt=new.strip(), slice="intent_en_adapted", source="adaption_adapt", row_id=src["row_id"] + ("a" if tag == "adapt" else f"a.{tag}"))
         row["completion"] = render(src["gold_ir"])  # re-assert the gold completion
         assert row["completion"] == src["completion"], "gold completion drifted"
         kept.append(row)
@@ -331,6 +331,12 @@ def stage_expand(client, args) -> None:
     got = _translate(client, args, rows, tag, sample_rate=args.sample_rate or 1.0)
     if got is None:
         return
+    process_expand(tag, *got)
+
+
+def process_expand(tag: str, out_rows: list[dict], src_rows: list[dict]) -> None:
+    """Join translations to their source rows and gate them (offline; safe to re-run on the raw download)."""
+    got = (out_rows, src_rows)
     triples, probs = _join_translations(*got)
     kept = []
     for src, text, lang in triples:
@@ -340,7 +346,7 @@ def stage_expand(client, args) -> None:
                 probs[x.split(":")[0]] += 1
             continue
         kept.append(dict(src, prompt=text, language=lang, slice="intent_multilingual", source="adaption_translate",
-                         row_id=f"{src['row_id']}{lang}", completion=render(src["gold_ir"])))
+                         row_id=f"{src['row_id']}{lang}" + ("" if tag == "expand" else f".{tag}"), completion=render(src["gold_ir"])))
     write_jsonl(DATA / f"{tag}_rows.jsonl", kept)
     translated = len(triples)
     rep = {"downloaded": len(got[0]), "translated_rows_joined": translated, "kept": len(kept),
@@ -419,7 +425,7 @@ def process_invent(tag: str, out: list[dict]) -> None:
             continue
         seen.add(p.strip().lower())
         # the completion is ours: the canonical reason for the category, not the reason Adaption wrote
-        kept.append({"row_id": f"inv{len(kept):04d}", "prompt": p.strip(), "completion": refusal_completion(cat), "slice": "refusal_invented",
+        kept.append({"row_id": f"inv{len(kept):04d}" + ("" if tag == "invent" else f".{tag}"), "prompt": p.strip(), "completion": refusal_completion(cat), "slice": "refusal_invented",
                      "language": "en", "source": "adaption_invent", "ir_id": None, "gold_ir": None, "family": "refusal",
                      "hook": None, "mode": "refuse", "action": None, "operator": None, "path_group": "invented", "scoped": False,
                      "refusal_category": cat})
@@ -434,8 +440,11 @@ def process_invent(tag: str, out: list[dict]) -> None:
 
 # ---------------------------------------------------------------- merge (local)
 def stage_merge(client, args) -> None:
+    # pilot outputs are paid for and pass the same gate, so they are used too (duplicate prompts are removed below)
     parts = {"seed": DATA / "seed_train.jsonl", "adapt": DATA / "adapt_rows.jsonl", "expand": DATA / "expand_rows.jsonl",
-             "invent": DATA / "invent_rows.jsonl"}
+             "invent": DATA / "invent_rows.jsonl", "adapt_pilot": DATA / "adapt_pilot_rows.jsonl",
+             "adapt_pilot2": DATA / "adapt_pilot2_rows.jsonl", "expand_pilot": DATA / "expand_pilot_rows.jsonl",
+             "invent_pilot": DATA / "invent_pilot_rows.jsonl"}
     rows: list[dict] = []
     present = {}
     for k, p in parts.items():
