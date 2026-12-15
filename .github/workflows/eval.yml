@@ -94,7 +94,7 @@ jobs:
               for b in iter(lambda: f.read(1 << 24), b""):
                   h.update(b)
           assert h.hexdigest() == os.environ["BASE_SHA256"], "base GGUF checksum mismatch"
-          if os.environ["ARM"] == "tuned":
+          if os.environ["ARM"].startswith("tuned"):
               q = hf_hub_download(os.environ["LORA_REPO"], os.environ["LORA_FILE"], revision=os.environ["LORA_REV"], local_dir="models")
               print("lora", q, os.path.getsize(q))
           EOF
@@ -109,7 +109,7 @@ jobs:
         run: |
           NOTE="llama.cpp ${LLAMA_BUILD}, ${BASE_FILE}, GitHub Actions $(nproc) vCPU"
           LORA=()
-          if [ "$ARM" = "tuned" ]; then
+          if [[ "$ARM" == tuned* ]]; then
             LORA=(--lora "models/${LORA_FILE}")
             NOTE="${NOTE}, LoRA ${LORA_REPO}@${LORA_REV}"
           fi

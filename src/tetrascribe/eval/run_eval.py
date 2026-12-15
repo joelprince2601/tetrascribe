@@ -27,7 +27,7 @@ from ..build import EVAL, ROOT, read_jsonl
 from .prompts import build_prompt
 
 OUT = ROOT / "outputs"
-ALL_SETS = ["t1", "t2", "t3", "t4", "t5", "t6"]
+ALL_SETS = ["t1", "t2", "t3", "t4", "t5", "t6", "t7"]
 
 
 def model_tag(model: str) -> str:
@@ -227,7 +227,7 @@ def run_set(gen, arm: str, items: list[dict], out_path: Path, batch_size: int, c
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arm", required=True, choices=["base_zero", "base_fewshot", "tuned", "tuned_v0", "gold", "frontier_zero", "frontier_fewshot"])
+    ap.add_argument("--arm", required=True, choices=["base_zero", "base_fewshot", "tuned", "tuned_v0", "tuned_v2", "gold", "frontier_zero", "frontier_fewshot"])
     ap.add_argument("--model", default="Qwen/Qwen3.5-4B")
     ap.add_argument("--adapter", default=None)
     ap.add_argument("--sets", default=",".join(ALL_SETS))
