@@ -42,3 +42,13 @@ def test_indic_case_suffix_is_not_a_new_literal():
 
 def test_too_long_is_dropped():
     assert "too_long" in check_rewritten_prompt(ORIG + " x" * 800, IR, original=ORIG)
+
+
+def test_restated_ports_ranges_and_masks_are_not_new():
+    ir = {**IR, "match": [{"index": 0, "operator": "DAddr", "values": ["192.168.0.0/16"]},
+                          {"index": 0, "operator": "DPort", "values": ["8080", "23"]}]}
+    orig = "Observe egress to 192.168.0.0/16 on port 8080 or 23 in tier=edge pods."
+    new = ("Monitor tier=edge egress to `192.168.0.0/16` (192.168.0.0 to 192.168.255.255), a /16 range, "
+           "on port 8080 or port 23.")
+    assert added_literals(new, ir, orig) == []
+    assert added_literals(new + " Also check 10.1.2.3 and port 9999.", ir, orig) == ["ip=10.1.2.3", "port=9999"]

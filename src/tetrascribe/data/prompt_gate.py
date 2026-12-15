@@ -90,13 +90,37 @@ def _literals(t: str) -> set[tuple[str, str]]:
             {("port", x) for x in _PORT.findall(t)} | {("label", f"{k}={v}") for k, v in _LABEL.findall(t)})
 
 
+def _in_networks(ip: str, nets: list[str]) -> bool:
+    import ipaddress
+
+    try:
+        a = ipaddress.ip_address(ip)
+        return any(a in ipaddress.ip_network(n, strict=False) for n in nets)
+    except ValueError:
+        return False
+
+
 def added_literals(text: str, ir: IR, original: str) -> list[str]:
-    """Literal values in the rewrite that appear in neither the original prompt nor the IR (hallucinated targets)."""
+    """Literal values in the rewrite that appear in neither the original prompt nor the IR (hallucinated targets).
+
+    Not counted: any number already in the original ("port 8080 or 23"), an IP inside a requested CIDR (a rewrite
+    that spells out "192.168.0.0 to 192.168.255.255"), and bare CIDR masks such as "/12".
+    """
     allowed = _literals(original) | {("path", v.rstrip("/")) for m in ir["match"] for v in m["values"]}
     allowed |= {("path", b) for b in (ir.get("binaries") or {}).get("values", [])}
     allowed |= {("label", f"{k}={v}") for k, v in (ir.get("pod_labels") or {}).items()}
     allowed |= {("ip", v.split("/")[0]) for m in ir["match"] for v in m["values"] if _IP.fullmatch(v)}
-    return sorted(f"{k}={v}" for k, v in _literals(text) - allowed)
+    allowed |= {("port", n) for n in re.findall(r"(?<![\d.])\d{2,5}(?![\d.])", original, re.ASCII)}
+    allowed |= {("port", v) for m in ir["match"] for v in m["values"] if v.isdigit()}
+    nets = [v for m in ir["match"] for v in m["values"] if _IP.fullmatch(v)] + [m.group(0) for m in _IP.finditer(original)]
+    extra = set()
+    for k, v in _literals(text) - allowed:
+        if k == "path" and re.fullmatch(r"/\d+", v):
+            continue
+        if k == "ip" and _in_networks(v, nets):
+            continue
+        extra.add(f"{k}={v}")
+    return sorted(extra)
 
 
 def foreign_targets(text: str, original: str | None) -> list[str]:
