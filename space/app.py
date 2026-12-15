@@ -14,7 +14,7 @@ import time
 import gradio as gr
 import httpx
 
-from tetrascribe.data.intents import intent_for
+from tetrascribe.demo import read_back
 from tetrascribe.data.traces import traces_for
 from tetrascribe.verify import verify_text
 
@@ -68,24 +68,6 @@ def stream_model(prompt: str):
             delta = json.loads(data)["choices"][0].get("delta", {}).get("content")
             if delta:
                 yield delta
-
-
-VERBS = ("Alert", "Audit", "Log", "Report", "Monitor", "Flag", "Record", "Watch", "Track", "Kill", "Terminate", "SIGKILL",
-         "Block", "Deny", "Prevent", "Reject")
-
-
-def read_back(ir) -> str:
-    """The parsed policy restated in English by the same deterministic grammar that wrote our training intents."""
-    first = ""
-    for seed in range(40):
-        try:
-            text = intent_for(ir, seed=seed)
-        except Exception:  # noqa: BLE001 - shapes outside the template grammar get no read-back
-            return ""
-        first = first or text
-        if text.startswith(VERBS):
-            return text
-    return first
 
 
 def verdict_html(text: str):

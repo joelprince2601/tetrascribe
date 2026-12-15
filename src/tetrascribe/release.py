@@ -74,11 +74,31 @@ def data_summary() -> str:
 
 
 def eval_tables(tag: str) -> str:
-    p = REL / f"eval_{tag}.md"
-    if not p.exists():
-        return f"(no evaluation for {tag} yet)"
+    p, j = REL / f"eval_{tag}.md", REL / f"eval_{tag}.json"
+    if not p.exists() or not j.exists() or "tuned" not in json.loads(j.read_text()):
+        return ("The evaluation of this adapter is running on GitHub Actions (full frozen test sets, every arm). The tables "
+                "land here when it finishes.")
     body = p.read_text(encoding="utf-8").split("\n", 2)[2]
     return body.replace("## ", "### ")
+
+
+def adapter_details(ckpt: Path) -> str:
+    """LoRA shape and training trace, read from the downloaded checkpoint (nothing typed by hand)."""
+    try:
+        c = json.loads((ckpt / "adapter_config.json").read_text())
+        t = json.loads((ckpt / "trainer_state.json").read_text())
+    except FileNotFoundError:
+        return ""
+    logs = [x for x in t.get("log_history", []) if "loss" in x]
+    ev = [x for x in t.get("log_history", []) if "eval_loss" in x]
+    mods = ", ".join(sorted(c.get("target_modules") or []))
+    out = (f"Rank {c.get('r')}, alpha {c.get('lora_alpha')}, dropout {c.get('lora_dropout'):.2f}, on {mods}; "
+           f"{t.get('num_train_epochs')} epochs, {t.get('global_step')} optimizer steps")
+    if logs:
+        out += f", training loss {logs[0]['loss']:.2f} to {logs[-1]['loss']:.2f}"
+    if ev:
+        out += f", final eval loss {ev[-1]['eval_loss']:.2f}"
+    return out + " (`trainer_state.json` in this repo). These are the settings of the checkpoint AutoScientist returned after its iterations."
 
 
 def main() -> None:
@@ -98,7 +118,7 @@ def main() -> None:
         "base_model_note": "Gemma Terms of Use apply" if gemma else "Apache-2.0",
         "as_run_id": run.get("run_id", "not run yet"), "best_win_rate": run.get("best_win_rate", "n/a"),
         "hf_model": args.hf_model, "hf_dataset": args.hf_dataset, "github_url": args.github, "hf_space": args.hf_space,
-        "eval_tables": eval_tables(tag), "data_summary": data_summary(), "adaption_ids": adaption_table(),
+        "eval_tables": eval_tables(tag), "adapter_details": adapter_details(ROOT / "checkpoints" / "autoscientist"), "data_summary": data_summary(), "adaption_ids": adaption_table(),
         "license_text": GEMMA_TERMS if gemma else QWEN_TERMS.format(base=args.model),
     }
     card = (REL / "templates" / "model_card.md").read_text(encoding="utf-8").format(**fill)

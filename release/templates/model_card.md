@@ -16,7 +16,7 @@ refuses dangerous, underspecified or unsupported requests, and ships with a veri
 applies it.
 
 - Base model: `{base_model}` ({base_model_note})
-- Adapter: LoRA, trained with Adaption AutoScientist (run `{as_run_id}`)
+- Adapter: LoRA, trained with Adaption AutoScientist (run `{as_run_id}`). {adapter_details}
 - All numbers on this card come from `{model_tag}`. Results for other base models are reported separately and never mixed.
 
 Live demo (CPU, free tier): https://huggingface.co/spaces/{hf_space}
@@ -46,14 +46,21 @@ tetrascribe --file policy.yaml          # syntax, CRD schema, catalog, lint
 ### transformers + PEFT
 
 ```python
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForImageTextToText, AutoTokenizer
 from peft import PeftModel
+
 tok = AutoTokenizer.from_pretrained("{hf_model}")
-model = PeftModel.from_pretrained(AutoModelForCausalLM.from_pretrained("{base_model}", device_map="auto"), "{hf_model}")
+base = AutoModelForImageTextToText.from_pretrained("{base_model}", dtype="auto", device_map="auto")
+model = PeftModel.from_pretrained(base, "{hf_model}")
 msgs = [{{"role": "user", "content": "Alert on reads of /etc/shadow in pods labeled app=web."}}]
-ids = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt").to(model.device)
-print(tok.decode(model.generate(ids, max_new_tokens=700, do_sample=False)[0, ids.shape[1]:], skip_special_tokens=True))
+enc = tok.apply_chat_template(msgs, add_generation_prompt=True, enable_thinking=False, return_tensors="pt", return_dict=True).to(model.device)
+out = model.generate(**enc, max_new_tokens=700, do_sample=False)
+print(tok.decode(out[0, enc["input_ids"].shape[1]:], skip_special_tokens=True))
 ```
+
+The adapter was trained on the `Qwen3_5ForConditionalGeneration` layout (`model.language_model.layers`), so load the base
+with `AutoModelForImageTextToText`: `AutoModelForCausalLM` builds the text-only layout and the adapter would not attach.
+This exact code runs in CI ([snippet workflow]({github_url}/blob/main/.github/workflows/snippet.yml)).
 
 ## Output contract
 
@@ -79,10 +86,7 @@ Arms:
 - **tuned**: TetraScribe, with only the request.
 - **frontier_zero** and **frontier_fewshot**: `qwen3.5-397b` (about 100 times larger, same model family) through the Adaption chat API, with reasoning off. Same prompts, same verifier. A reference point, not a model we trained.
 
-How it was run: no GPU was available, so every local arm ran on a 4-core laptop CPU in llama.cpp (build b13304). The base is
-bartowski's `Q4_0` GGUF of the base model, and the tuned arm adds our LoRA as an f16 GGUF adapter at runtime. Q8_0 was 2.3
-times slower on this machine. All arms are scored on the same 420 items: a stratified subset fixed before any model ran
-(`eval_sets/cpu_subset.json`), with T3 and T4 kept whole. Reproduce with `scripts/cpu_eval.py`.
+How it was run: no GPU. Every local arm ran in llama.cpp (build b13304) on GitHub-hosted CPU runners (4 vCPU each), each runner taking a deterministic slice of the full frozen test sets; a merge step puts the slices back in order. The base is bartowski's `Q4_0` GGUF of the base model (sha256 pinned in the workflow), and the tuned arm adds our LoRA as an f16 GGUF adapter at runtime. Anyone can rerun it: fork the repo and dispatch [`.github/workflows/eval.yml`]({github_url}/blob/main/.github/workflows/eval.yml). A 420-item stratified subset (`eval_sets/cpu_subset.json`) was fixed before any model ran, as the fallback if only a laptop CPU had been available.
 
 {eval_tables}
 
@@ -128,7 +132,7 @@ port, label and namespace survives and the audit or enforcement verb keeps its m
 - The behavior simulator models the policy language, not the kernel: one selector per hook (first match wins), plain string prefix and suffix matching, CIDR and port matching, pod labels and namespaces, no TOCTOU, rate limits or kernel version effects.
 - Seven hooks, kprobes only. No DNS names, HTTP, TLS or UDP.
 - English plus four languages. Translated intents (training and T6) come from Adaption translate, gated so every literal survives; they are not native-written.
-- CPU evaluation used a Q4_0 base and a 420-item subset; numbers on a GPU with bf16 weights may differ slightly.
+- The evaluation used a Q4_0 base GGUF on CPU; numbers with bf16 weights on a GPU may differ slightly.
 - Synthetic training data; real cluster validation was limited to schema checks.
 
 ## License

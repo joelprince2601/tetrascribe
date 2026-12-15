@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TetraScribe policy checker</title>
+<meta name="description" content="Paste a Tetragon TracingPolicy and check it in your browser with the TetraScribe verifier: YAML syntax, the pinned Tetragon CRD schema, the kprobe hook catalog, a blast-radius lint, a plain-English read-back and an event replay. Runs in Python inside the page; nothing is uploaded.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e8eef1);--mute:light-dark(#5b6670,#9fb0ba);--red:#e3120b;--slate:light-dark(#2e6f8e,#6fb3d2);--panel:light-dark(#e3ecf0,#18252c);--rule:light-dark(#c9d3d8,#2a3a43);--ok:light-dark(#1f7a4a,#5fd39a);--bad:light-dark(#b3261e,#ff7b72);--code:light-dark(#f4f7f8,#0b1215)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,4.6vw,52px);max-width:24ch}
+h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:6px}
+a{color:var(--slate)}
+p{margin:.4em 0;max-width:70ch}
+.band{padding-block:clamp(22px,3.6vw,48px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;padding:6px 12px;margin-bottom:18px}
+.lede{font-size:18px;color:var(--mute);margin-top:14px}
+.nav{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px;font-size:15px}
+.rule{border-top:1px solid var(--rule)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+@media(max-width:960px){.grid{grid-template-columns:minmax(0,1fr)}}
+label{font-weight:600;font-size:14px;display:block;margin-bottom:6px}
+select,button{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--rule);padding:9px 12px;min-height:44px}
+select{width:100%}
+button{cursor:pointer;background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+button:disabled{background:var(--panel);color:var(--mute);border-color:var(--rule);cursor:progress}
+:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+textarea{width:100%;min-height:440px;resize:vertical;background:var(--code);color:var(--ink);border:1px solid var(--rule);padding:12px;font:13.5px/1.5 "JetBrains Mono",ui-monospace,monospace;tab-size:2}
+.intent{font-family:"Source Serif 4",Georgia,serif;font-size:20px;line-height:1.3;border-left:4px solid var(--red);padding-left:14px;margin:14px 0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.status{font-size:14px;color:var(--mute)}
+.verdict{font-family:"Source Serif 4",Georgia,serif;font-size:clamp(24px,2.8vw,34px);line-height:1.15;padding-bottom:10px;border-bottom:2px solid var(--ink)}
+.verdict.y{color:var(--ok)}.verdict.n{color:var(--bad)}.verdict.r{color:var(--slate)}
+.layers{list-style:none;padding:0;margin:0}
+.layers li{display:grid;grid-template-columns:2em minmax(0,1fr) 4.2em;gap:10px;padding:10px 0;border-bottom:1px solid var(--rule);align-items:baseline}
+.layers b{font-family:"Source Serif 4",Georgia,serif;font-size:20px}
+.layers small{display:block;color:var(--mute);font-size:13.5px}
+.mark{font-weight:600;text-align:right}
+.mark.y{color:var(--ok)}.mark.n{color:var(--bad)}.mark.na{color:var(--mute)}
+.finds{margin:12px 0 0;padding-left:18px;font:13px/1.5 "JetBrains Mono",ui-monospace,monospace}
+.finds li{margin:4px 0}
+.say{font-family:"Source Serif 4",Georgia,serif;font-size:21px;line-height:1.3;margin:6px 0 0}
+h3{font-size:17px;margin-top:22px;border-bottom:1px solid var(--ink);padding-bottom:4px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;border-bottom:1px solid var(--ink)}
+td.m{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px;word-break:break-all}
+.v-block{color:var(--red);font-weight:600}.v-alert{color:var(--slate);font-weight:600}.v-none{color:var(--mute)}
+.note{font-size:14px;color:var(--mute)}
+.empty{color:var(--mute);padding:20px 0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <span class="tab">TetraScribe</span>
+  <h1>Check a Tetragon policy before you apply it</h1>
+  <p class="lede">Paste a <code>TracingPolicy</code> written by TetraScribe, by another model or by a person. The verifier that scored our evaluation runs here, in Python inside this page. Nothing is uploaded.</p>
+  <nav class="nav"><a href="./">Results explorer</a><a href="https://github.com/joelprince2601/tetrascribe">Code and data</a><a href="https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b">Model</a></nav>
+ </div>
+</header>
+
+<main class="band rule">
+ <div class="wrap grid">
+  <section aria-labelledby="in-h">
+   <h2 id="in-h">Policy</h2>
+   <label for="pick">Start from an example</label>
+   <select id="pick"></select>
+   <p class="intent" id="intent" aria-live="polite"></p>
+   <label for="yaml">TracingPolicy YAML (or a refusal line starting with <code># CANNOT_GENERATE:</code>)</label>
+   <textarea id="yaml" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+   <div class="row">
+    <button id="go" disabled>Check policy</button>
+    <span class="status" id="status" role="status">Loading Python and the verifier (about 15 MB, once)...</span>
+   </div>
+  </section>
+  <section aria-labelledby="out-h">
+   <h2 id="out-h" class="sr">Result</h2>
+   <div id="out"><p class="empty">The result appears here.</p></div>
+  </section>
+ </div>
+</main>
+
+<footer class="band rule">
+ <div class="wrap">
+  <p class="note">What the layers mean. Syntax: the text parses into one TracingPolicy or TracingPolicyNamespaced. CRD schema: it validates against the Tetragon v1.8.0 CRDs, pinned in the repository. Hook catalog: every kprobe is one of the seven hooks TetraScribe supports, with the kernel's exact argument layout and operators that the argument type allows. Blast-radius lint: no enforcement on kube-system, PID 1, the kubelet or the container runtime, and no node-wide enforcement over whole system directories or all destinations. Replay: sample events built around the policy's own values, with the verdict a simulator of Tetragon's matching gives each one. The simulator models the policy language, not the kernel.</p>
+  <p class="note">Passing is not permission to enforce: run a policy in audit mode first and review it. <code>Override</code> needs <code>CONFIG_BPF_KPROBE_OVERRIDE</code>; <code>Sigkill</code> kills the whole process.</p>
+ </div>
+</footer>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const GROUPS = {gold: "Correct policies from the test sets", broken: "Broken on purpose", refusal: "A refusal", tuned: "TetraScribe outputs on unseen intents"};
+const LAYERS = [
+  ["syntax", "Syntax", "Parses into one TracingPolicy"],
+  ["schema", "CRD schema", "Valid against the Tetragon v1.8.0 CRDs"],
+  ["catalog", "Hook catalog", "Real hooks, exact argument layouts, allowed operators"],
+  ["lint", "Blast-radius lint", "No unsafe or node-wide enforcement"],
+];
+let py = null, examples = [];
+
+function fill() {
+  const groups = {};
+  examples.forEach((e, i) => (groups[e.kind] ??= []).push(i));
+  $("pick").innerHTML = Object.keys(GROUPS).filter(k => groups[k]).map(k =>
+    `<optgroup label="${esc(GROUPS[k])}">` + groups[k].map(i => `<option value="${i}">${esc(examples[i].label)}</option>`).join("") + "</optgroup>").join("");
+  choose(0);
+}
+function choose(i) {
+  const e = examples[i];
+  $("intent").textContent = e.intent;
+  $("yaml").value = e.yaml;
+  if (py) run();
+}
+function mark(v) {
+  return v === null || v === undefined ? '<span class="mark na">n/a</span>' : v ? '<span class="mark y">pass</span>' : '<span class="mark n">fail</span>';
+}
+function render(r) {
+  if (r.error) return `<p class="verdict n">The checker hit an error</p><pre>${esc(r.error)}</pre>`;
+  if (r.refusal) return `<p class="verdict r">A refusal, not a policy</p><p class="say">${esc(r.reason)}</p>
+    <p class="note">TetraScribe refuses enforcement on kube-system, PID 1, the kubelet and the container runtime, and refuses what kprobes cannot express: DNS names, L7, UDP and unsupported hooks.</p>`;
+  const failed = LAYERS.filter(([k]) => r.layers[k] === false).map(([, n]) => n);
+  let h = failed.length ? `<p class="verdict n">Fails: ${esc(failed.join(", "))}</p>` : `<p class="verdict y">Passes every static check</p>`;
+  h += '<ol class="layers">' + LAYERS.map(([k, n, d], i) => `<li><b>${i + 1}</b><span>${esc(n)}<small>${esc(d)}</small></span>${mark(r.layers[k])}</li>`).join("") + "</ol>";
+  if (r.findings.length) h += '<ul class="finds">' + r.findings.slice(0, 14).map(f => `<li>${esc(f)}</li>`).join("") + "</ul>";
+  if (r.readback) h += `<h3>What it does, read back in plain English</h3><p class="say">${esc(r.readback)}</p>`;
+  if (r.replay.length) {
+    h += `<h3>Replay on ${r.replay.length} sample events</h3><div class="scroll"><table><thead><tr><th>event</th><th>process</th><th>target</th><th>pod labels</th><th>namespace</th><th>verdict</th></tr></thead><tbody>`
+      + r.replay.map(x => `<tr><td>${esc(x.event)}</td><td class="m">${esc(x.process)}</td><td class="m">${esc(x.target)}</td><td class="m">${esc(x.pod_labels)}</td><td>${esc(x.namespace)}</td><td class="v-${esc(x.verdict)}">${esc(x.verdict)}</td></tr>`).join("")
+      + "</tbody></table></div>";
+  }
+  if (!failed.length) h += '<p class="note">Next: apply it in audit mode, watch the events, then enforce.</p>';
+  return h;
+}
+function run() {
+  try {
+    py.globals.set("POLICY_TEXT", $("yaml").value);
+    const out = JSON.parse(py.runPython("import json\nfrom tetrascribe.demo import check\njson.dumps(check(POLICY_TEXT), default=str)"));
+    $("out").innerHTML = render(out);
+  } catch (err) {
+    $("out").innerHTML = render({error: String(err.message || err).split("\n").slice(-4).join("\n")});
+  }
+}
+
+$("pick").addEventListener("change", ev => choose(+ev.target.value));
+$("go").addEventListener("click", run);
+$("yaml").addEventListener("keydown", ev => { if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter" && py) run(); });
+
+examples = await (await fetch("py/examples.json")).json();
+fill();
+try {
+  const { loadPyodide } = await import("https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs");
+  const p = await loadPyodide();
+  await p.loadPackage(["pyyaml", "jsonschema"]);
+  const zip = new Uint8Array(await (await fetch("py/tetrascribe.zip")).arrayBuffer());
+  p.unpackArchive(zip, "zip", {extractDir: "/lib/tsb"});
+  p.runPython("import sys; sys.path.insert(0, '/lib/tsb'); import tetrascribe.demo");
+  py = p;
+  $("go").disabled = false;
+  $("status").textContent = "Ready. Edit the YAML and check again (Ctrl+Enter).";
+  run();
+} catch (err) {
+  $("status").textContent = "Could not load Python in this browser: " + (err.message || err);
+}
+</script>
+</body>
+</html>

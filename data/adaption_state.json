@@ -158,6 +158,31 @@
     "column_mapping": {
       "prompt": "prompt",
       "completion": "completion"
-    }
+    },
+    "ready_at": 1797334475.6574574,
+    "wall_clock_minutes": 103.2,
+    "best_win_rate": 0.66,
+    "best_hyperparams": "BestHyperparams(training_type='lora', n_epochs=4.0, learning_rate=0.00015, batch_size='max', lora_r=32.0, lora_alpha=64.0, lora_dropout=0.05, lora_trainable_modules='k_proj,up_proj,o_proj,q_proj,down_proj,v_proj,gate_proj', lr_scheduler_type='cosine', min_lr_ratio=0.1, scheduler_num_cycles=0.5, warmup_ratio=0.1, max_grad_norm=1.0, weight_decay=0.0, train_on_inputs=False, dpo_beta=None, dpo_normalize_logratios_by_length=None, rpo_alpha=None, simpo_gamma=None)",
+    "checkpoint": "checkpoints\\autoscientist",
+    "format": "lora_adapter",
+    "adapter_dirs": [
+      "checkpoints\\autoscientist"
+    ],
+    "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "chat_template.jinja",
+      "config.json",
+      "preprocessor_config.json",
+      "processor_config.json",
+      "special_tokens_map.json",
+      "tokenizer.json",
+      "tokenizer_config.json",
+      "trainer_state.json"
+    ],
+    "balance_after": 1072.034589,
+    "actual_credits": 20.56,
+    "actual_basis": "balance_diff minus 0.41 launched by 1 overlapping runs"
   }
 }

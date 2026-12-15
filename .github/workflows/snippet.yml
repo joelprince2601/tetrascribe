@@ -1,0 +1,33 @@
+name: model-card-snippet
+
+# Runs the transformers + PEFT snippet from the model card on a CPU runner (bf16, about 9 GB of RAM) and checks the
+# answer with the verifier, so the code people copy is known to work with the published adapter.
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "request to send"
+        default: "Alert on reads of /etc/shadow in pods labeled app=web."
+
+permissions:
+  contents: read
+
+jobs:
+  snippet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e . "transformers>=5" peft accelerate
+          python -c "import transformers, peft, torch; print(transformers.__version__, peft.__version__, torch.__version__)"
+      - name: Run the snippet
+        env:
+          PROMPT: ${{ inputs.prompt }}
+        run: python scripts/snippet_check.py "$PROMPT"

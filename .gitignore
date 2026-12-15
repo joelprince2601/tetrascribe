@@ -14,3 +14,4 @@ logs/
 space/pkg/
 outputs/*.log
 outputs/**/*.partial.jsonl
+outputs_local/**/*.partial.jsonl

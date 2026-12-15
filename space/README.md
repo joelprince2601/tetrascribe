@@ -16,7 +16,7 @@ Type a runtime-security request (English, Hindi, Tamil, Bengali or Spanish) or p
 CPU through llama.cpp. The answer is then checked by the TetraScribe verifier (syntax, pinned Tetragon CRD schema, hook
 catalog, blast-radius lint), read back in plain English, and replayed on sample events.
 
-The Space runs the Q4_K_M base GGUF for speed; the published evaluation used Q8_0. Generation takes about a minute on
+It runs the same Q4_0 base GGUF and LoRA adapter as our CPU evaluation. Generation takes a minute or two on
 the free CPU tier. Audit-first, review before applying, not for unattended production enforcement.
 
 Code, data and evaluation: https://github.com/joelprince2601/tetrascribe

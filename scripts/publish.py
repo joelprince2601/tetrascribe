@@ -82,11 +82,14 @@ def model_files(checkpoint: Path, gguf: Path | None) -> dict[str, Path]:
     files["README.md"] = ROOT / "release" / "model_card_qwen3.5-4b.md"
     if gguf:
         files["gguf/tetrascribe-lora-f16.gguf"] = gguf
+    j = ROOT / "release" / "eval_qwen3.5-4b.json"
+    has_tuned = j.exists() and "tuned" in json.loads(j.read_text())
     for f in ("eval_qwen3.5-4b.md", "eval_qwen3.5-4b.json"):
-        if (ROOT / "release" / f).exists():
+        if has_tuned and (ROOT / "release" / f).exists():
             files[f"eval/{f}"] = ROOT / "release" / f
     for f in (ROOT / "release" / "assets").glob("*qwen3.5-4b*.png"):
-        files[f"eval/{f.name}"] = f
+        if has_tuned:
+            files[f"eval/{f.name}"] = f
     return files
 
 
@@ -156,9 +159,46 @@ def kaggle_model(checkpoint: Path, gguf: Path | None) -> None:
     print(f"https://www.kaggle.com/models/{user}/{KAGGLE_SLUG}" if rc == 0 else "kaggle model upload failed")
 
 
+SITE_README = """---
+title: TetraScribe
+emoji: 🛡️
+colorFrom: red
+colorTo: gray
+sdk: static
+app_file: index.html
+pinned: true
+license: apache-2.0
+short_description: Plain-language requests to verified Tetragon policies
+tags: [security, kubernetes, ebpf, tetragon, text-generation, adaption]
+models: [JoelPrince26/tetrascribe-qwen3.5-4b]
+datasets: [JoelPrince26/tetrascribe-data]
+---
+
+# TetraScribe
+
+Two pages, no server:
+
+- `index.html`: the results explorer. Every test item, every arm's raw output side by side, the verifier's verdict on each.
+- `verify.html`: paste any Tetragon TracingPolicy and check it with the TetraScribe verifier, which runs in Python inside
+  the page (Pyodide). Nothing is uploaded.
+
+Code, data and the full evaluation: https://github.com/joelprince2601/tetrascribe
+"""
+
+
+def site_files() -> dict[str, Path]:
+    docs = ROOT / "docs"
+    files = {f: docs / f for f in ("index.html", "verify.html", "data.json")}
+    files.update({f"py/{p.name}": p for p in (docs / "py").iterdir() if p.is_file()})
+    readme = Path(tempfile.mkdtemp(prefix="tetrascribe_site_")) / "README.md"
+    readme.write_text(SITE_README, encoding="utf-8")
+    files["README.md"] = readme
+    return files
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("what", choices=["hf-dataset", "hf-model", "hf-space", "kaggle-dataset", "kaggle-model"])
+    ap.add_argument("what", choices=["hf-dataset", "hf-model", "hf-space", "hf-site", "kaggle-dataset", "kaggle-model"])
     ap.add_argument("--checkpoint", default=str(ROOT / "checkpoints" / "autoscientist"))
     ap.add_argument("--gguf", default=None)
     a = ap.parse_args()
@@ -167,6 +207,8 @@ def main() -> None:
         hf_upload(HF_DATASET, "dataset", dataset_files(), "TetraScribe dataset and frozen test sets")
     elif a.what == "hf-model":
         hf_upload(HF_MODEL, "model", model_files(Path(a.checkpoint), gguf), "TetraScribe LoRA (Qwen3.5-4B) and GGUF adapter")
+    elif a.what == "hf-site":
+        hf_upload(HF_SPACE, "space", site_files(), "TetraScribe explorer and in-browser policy checker", space_sdk="static")
     elif a.what == "hf-space":
         subprocess.check_call([sys.executable, str(ROOT / "scripts" / "build_space.py"), "--push", HF_SPACE])
     elif a.what == "kaggle-dataset":

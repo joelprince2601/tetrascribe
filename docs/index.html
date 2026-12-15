@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TetraScribe results explorer</title>
 <meta name="claude:search" content="Results explorer for TetraScribe, a 4B model that turns security requests into Tetragon TracingPolicies. Compare the tuned model, its base model and a 397B model item by item, with verifier checks and event-by-event replay. Newspaper-style layout with bar charts, a filterable item list and side-by-side YAML.">
@@ -87,6 +88,7 @@ footer{font-size:14px;color:var(--mute)}
   <span class="tab">TetraScribe</span>
   <h1 id="headline">Security requests in, verified Tetragon policies out</h1>
   <p class="lede" id="lede">Every number on this page is computed from the raw model outputs committed to the repository, scored by the same verifier as the report: syntax, the pinned Tetragon CRD schema, the hook catalog, event-by-event replay and a blast-radius lint.</p>
+  <p class="lede"><a href="verify.html">Check your own policy in the browser</a>: the same verifier, running in Python inside the page.</p>
   <div class="figs" id="figs"></div>
   <p id="load">Loading results...</p>
  </div>

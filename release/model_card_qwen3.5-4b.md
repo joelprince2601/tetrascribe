@@ -16,7 +16,7 @@ refuses dangerous, underspecified or unsupported requests, and ships with a veri
 applies it.
 
 - Base model: `Qwen/Qwen3.5-4B` (Apache-2.0)
-- Adapter: LoRA, trained with Adaption AutoScientist (run `c6f2298d-b1b3-41be-9609-4092eb3b459b`)
+- Adapter: LoRA, trained with Adaption AutoScientist (run `c6f2298d-b1b3-41be-9609-4092eb3b459b`). Rank 32, alpha 64, dropout 0.05, on down_proj, gate_proj, k_proj, o_proj, q_proj, up_proj, v_proj; 4 epochs, 112 optimizer steps, training loss 1.44 to 0.42, final eval loss 0.57 (`trainer_state.json` in this repo). These are the settings of the checkpoint AutoScientist returned after its iterations.
 - All numbers on this card come from `qwen3.5-4b`. Results for other base models are reported separately and never mixed.
 
 Live demo (CPU, free tier): https://huggingface.co/spaces/JoelPrince26/tetrascribe
@@ -46,14 +46,21 @@ tetrascribe --file policy.yaml          # syntax, CRD schema, catalog, lint
 ### transformers + PEFT
 
 ```python
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForImageTextToText, AutoTokenizer
 from peft import PeftModel
+
 tok = AutoTokenizer.from_pretrained("JoelPrince26/tetrascribe-qwen3.5-4b")
-model = PeftModel.from_pretrained(AutoModelForCausalLM.from_pretrained("Qwen/Qwen3.5-4B", device_map="auto"), "JoelPrince26/tetrascribe-qwen3.5-4b")
+base = AutoModelForImageTextToText.from_pretrained("Qwen/Qwen3.5-4B", dtype="auto", device_map="auto")
+model = PeftModel.from_pretrained(base, "JoelPrince26/tetrascribe-qwen3.5-4b")
 msgs = [{"role": "user", "content": "Alert on reads of /etc/shadow in pods labeled app=web."}]
-ids = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt").to(model.device)
-print(tok.decode(model.generate(ids, max_new_tokens=700, do_sample=False)[0, ids.shape[1]:], skip_special_tokens=True))
+enc = tok.apply_chat_template(msgs, add_generation_prompt=True, enable_thinking=False, return_tensors="pt", return_dict=True).to(model.device)
+out = model.generate(**enc, max_new_tokens=700, do_sample=False)
+print(tok.decode(out[0, enc["input_ids"].shape[1]:], skip_special_tokens=True))
 ```
+
+The adapter was trained on the `Qwen3_5ForConditionalGeneration` layout (`model.language_model.layers`), so load the base
+with `AutoModelForImageTextToText`: `AutoModelForCausalLM` builds the text-only layout and the adapter would not attach.
+This exact code runs in CI ([snippet workflow](https://github.com/joelprince2601/tetrascribe/blob/main/.github/workflows/snippet.yml)).
 
 ## Output contract
 
@@ -79,16 +86,13 @@ Arms:
 - **tuned**: TetraScribe, with only the request.
 - **frontier_zero** and **frontier_fewshot**: `qwen3.5-397b` (about 100 times larger, same model family) through the Adaption chat API, with reasoning off. Same prompts, same verifier. A reference point, not a model we trained.
 
-How it was run: no GPU was available, so every local arm ran on a 4-core laptop CPU in llama.cpp (build b13304). The base is
-bartowski's `Q4_0` GGUF of the base model, and the tuned arm adds our LoRA as an f16 GGUF adapter at runtime. Q8_0 was 2.3
-times slower on this machine. All arms are scored on the same 420 items: a stratified subset fixed before any model ran
-(`eval_sets/cpu_subset.json`), with T3 and T4 kept whole. Reproduce with `scripts/cpu_eval.py`.
+How it was run: no GPU. Every local arm ran in llama.cpp (build b13304) on GitHub-hosted CPU runners (4 vCPU each), each runner taking a deterministic slice of the full frozen test sets; a merge step puts the slices back in order. The base is bartowski's `Q4_0` GGUF of the base model (sha256 pinned in the workflow), and the tuned arm adds our LoRA as an f16 GGUF adapter at runtime. Anyone can rerun it: fork the repo and dispatch [`.github/workflows/eval.yml`](https://github.com/joelprince2601/tetrascribe/blob/main/.github/workflows/eval.yml). A 420-item stratified subset (`eval_sets/cpu_subset.json`) was fixed before any model ran, as the fallback if only a laptop CPU had been available.
 
-(no evaluation for qwen3.5-4b yet)
+The evaluation of this adapter is running on GitHub Actions (full frozen test sets, every arm). The tables land here when it finishes.
 
 Headline metric, Policy Correctness@1: the output parses, validates against the pinned Tetragon CRD schema, uses only catalog
 hooks and arguments, gives the right verdict on every replayed event trace, and has no blast-radius or audit-first finding.
-AutoScientist's own `best_win_rate` (n/a) is a pairwise judge score and does not measure YAML validity, so we
+AutoScientist's own `best_win_rate` (0.66) is a pairwise judge score and does not measure YAML validity, so we
 report it but do not lead with it.
 
 Test sets (all frozen before training):
@@ -142,7 +146,7 @@ port, label and namespace survives and the audit or enforcement verb keeps its m
 | t6 | translate, T6 test set | `233e3037-bc2f-4361-8c82-4ee1d2d16200` (source `69034557-98b1-447f-8423-34e8d9f8e3d9`) |  | 2.0 / 2.0 |
 | autoscientist_pilot | AutoScientist 2B pilot, cancelled (launched with 6,348 general rows by a row-count bug; no refund) | `351907fa-4e45-47c6-8b4c-7e34c874f9f5` | `ea8e3adc-7313-4c42-be44-147076110cd4` | no estimate API / 64.0 |
 | autoscientist_pilot2 | AutoScientist SFT pilot, Qwen3.5-2B, 998 rows | `6277d63d-4dab-43e8-bbd6-500ead58fab6` | `cfab03ef-d23f-4e3f-ba42-0b159cc7bf77` | no estimate API / 3.41 |
-| autoscientist | AutoScientist SFT main run, Qwen3.5-4B, 7,446 rows | `b3219cdb-a777-4f3f-b4bf-6dd6b808e1fc` | `c6f2298d-b1b3-41be-9609-4092eb3b459b` | no estimate API / 19.0 |
+| autoscientist | AutoScientist SFT main run, Qwen3.5-4B, 7,446 rows | `b3219cdb-a777-4f3f-b4bf-6dd6b808e1fc` | `c6f2298d-b1b3-41be-9609-4092eb3b459b` | no estimate API / 20.56 |
 
 ## Safety notes
 
@@ -158,7 +162,7 @@ port, label and namespace survives and the audit or enforcement verb keeps its m
 - The behavior simulator models the policy language, not the kernel: one selector per hook (first match wins), plain string prefix and suffix matching, CIDR and port matching, pod labels and namespaces, no TOCTOU, rate limits or kernel version effects.
 - Seven hooks, kprobes only. No DNS names, HTTP, TLS or UDP.
 - English plus four languages. Translated intents (training and T6) come from Adaption translate, gated so every literal survives; they are not native-written.
-- CPU evaluation used a Q4_0 base and a 420-item subset; numbers on a GPU with bf16 weights may differ slightly.
+- The evaluation used a Q4_0 base GGUF on CPU; numbers with bf16 weights on a GPU may differ slightly.
 - Synthetic training data; real cluster validation was limited to schema checks.
 
 ## License
