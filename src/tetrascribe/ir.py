@@ -116,8 +116,9 @@ def validate_ir(ir: IR) -> list[str]:
             errs.append(f"match on undeclared arg index {m['index']}")
         elif m["operator"] not in OPS_BY_TYPE.get(t, ()):
             errs.append(f"operator {m['operator']} not allowed for type {t}")
-    if hook.family == "syscall_by_binary" and not ir.get("binaries"):
-        errs.append("syscall_by_binary requires a binaries filter")
+    if (hook.family == "syscall_by_binary" and ir["mode"] == "enforce" and not ir.get("binaries")
+            and not ir.get("namespace") and not ir.get("pod_labels")):
+        errs.append("syscall enforcement requires a binaries filter or a workload scope")
     if hook.family != "syscall_by_binary" and not ir["match"]:
         errs.append("no matchArgs")
     if not DNS1123.match(ir.get("name", "")) or len(ir.get("name", "")) > 63:

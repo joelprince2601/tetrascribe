@@ -523,11 +523,14 @@ def stage_train(client, args) -> None:
         raise SystemExit("eval sets are not frozen, refusing to train:\n  " + "\n  ".join(probs))
     tag = args.tag or ("autoscientist_pilot" if args.slice else "autoscientist")
     path = DATA / "train.csv"
+    rows = read_jsonl(DATA / "train.jsonl")
     if args.slice:
-        rows = _stratified_slice(read_jsonl(DATA / "train.jsonl"), args.slice)
+        rows = _stratified_slice(rows, args.slice)
         path = DATA / f"train_slice_{args.slice}.csv"
         write_csv(path, rows, ["prompt", "completion"])
-    n = sum(1 for _ in open(path, encoding="utf-8")) - 1
+    # count rows, not lines: completions are multi-line YAML inside quoted CSV fields (a line count made the first
+    # pilot ask for 6,348 general rows on top of 998 of ours)
+    n = len(rows)
     up = client.datasets.upload_file(str(path), name=f"tetrascribe-{tag}", processing_mode="raw",
                                      column_mapping={"prompt": "prompt", "completion": "completion"})
     wait_ready(client, up.dataset_id)
@@ -542,6 +545,8 @@ def stage_train(client, args) -> None:
     hp = {k: v for k, v in (hp.items() if isinstance(hp, dict) else []) if v is not None}
     if args.epochs is not None:
         hp["n_epochs"] = args.epochs
+    if args.lr is not None:
+        hp["learning_rate"] = args.lr
     hp.pop("batch_size", None)  # keep the platform default "max"
     meta = {"dataset_id": up.dataset_id, "rows": n, "model": model, "hyperparams": hp,
             "augmentation_domain_rows": 0, "augmentation_general_rows": general, "column_mapping": {"prompt": "prompt", "completion": "completion"}}
@@ -660,6 +665,7 @@ def main() -> None:
     ap.add_argument("--sample-rate", type=float, default=None)
     ap.add_argument("--model", default="Qwen/Qwen3.5-4B")
     ap.add_argument("--epochs", type=int, default=None, help="default: what recommend_hyperparams suggests")
+    ap.add_argument("--lr", type=float, default=None, help="override the recommended learning rate")
     ap.add_argument("--general-frac", type=float, default=0.25)
     ap.add_argument("--max-iterations", type=int, default=3)
     ap.add_argument("--slice", type=int, default=None, help="train on a stratified slice of N rows (Qwen pilot: 1000)")

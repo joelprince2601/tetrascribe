@@ -13948,24 +13948,6 @@ spec:
         values:
         - ""/sbin/apk""
 "
-Let me know whenever someone runs /usr/local/bin/kubectl.,"apiVersion: cilium.io/v1alpha1
-kind: TracingPolicy
-metadata:
-  name: ""audit-exec-kubectl""
-spec:
-  kprobes:
-  - call: ""security_bprm_check""
-    syscall: false
-    args:
-    - index: 0
-      type: ""linux_binprm""
-    selectors:
-    - matchArgs:
-      - index: 0
-        operator: ""Equal""
-        values:
-        - ""/usr/local/bin/kubectl""
-"
 Can you write a policy that just logs TCP connections to 203.0.113.0/24 on port 1337 or 22?,"apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
 metadata:
@@ -14458,26 +14440,6 @@ spec:
       matchActions:
       - action: Override
         argError: -1
-"
-Stop egress to 169.254.169.254 by killing the process.,"apiVersion: cilium.io/v1alpha1
-kind: TracingPolicy
-metadata:
-  name: ""kill-egress-169-254-169-254""
-spec:
-  kprobes:
-  - call: ""tcp_connect""
-    syscall: false
-    args:
-    - index: 0
-      type: ""sock""
-    selectors:
-    - matchArgs:
-      - index: 0
-        operator: ""DAddr""
-        values:
-        - ""169.254.169.254""
-      matchActions:
-      - action: Sigkill
 "
 Kill TCP connections to 169.254.169.254 on port 6443 made by wget or python3.,"apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
@@ -70052,26 +70014,6 @@ spec:
       matchActions:
       - action: Sigkill
 "
-Block egress traffic to the IP address 169.254.169.254 (the cloud provider metadata service) by identifying and terminating the specific process responsible for the connection.,"apiVersion: cilium.io/v1alpha1
-kind: TracingPolicy
-metadata:
-  name: ""kill-egress-169-254-169-254""
-spec:
-  kprobes:
-  - call: ""tcp_connect""
-    syscall: false
-    args:
-    - index: 0
-      type: ""sock""
-    selectors:
-    - matchArgs:
-      - index: 0
-        operator: ""DAddr""
-        values:
-        - ""169.254.169.254""
-      matchActions:
-      - action: Sigkill
-"
 Monitor the system cluster-wide to track all attempts by the `/usr/bin/perl` executable to change the User ID (UID) using the `setuid` system call.,"apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
 metadata:
@@ -77511,24 +77453,6 @@ spec:
         operator: ""Equal""
         values:
         - ""2""
-"
-Monitor system activity and immediately notify me whenever the command `/usr/local/bin/kubectl` is executed.,"apiVersion: cilium.io/v1alpha1
-kind: TracingPolicy
-metadata:
-  name: ""audit-exec-kubectl""
-spec:
-  kprobes:
-  - call: ""security_bprm_check""
-    syscall: false
-    args:
-    - index: 0
-      type: ""linux_binprm""
-    selectors:
-    - matchArgs:
-      - index: 0
-        operator: ""Equal""
-        values:
-        - ""/usr/local/bin/kubectl""
 "
 "Generate an event trigger configuration with the following specifications:
 
@@ -114081,26 +114005,6 @@ spec:
         operator: ""Equal""
         values:
         - ""/var/run/secrets/kubernetes.io/serviceaccount/token""
-"
-169.254.169.254 पर ईग्रेस को रोकने के लिए प्रोसेस को समाप्त करें।,"apiVersion: cilium.io/v1alpha1
-kind: TracingPolicy
-metadata:
-  name: ""kill-egress-169-254-169-254""
-spec:
-  kprobes:
-  - call: ""tcp_connect""
-    syscall: false
-    args:
-    - index: 0
-      type: ""sock""
-    selectors:
-    - matchArgs:
-      - index: 0
-        operator: ""DAddr""
-        values:
-        - ""169.254.169.254""
-      matchActions:
-      - action: Sigkill
 "
 tier=backend से मेल खाने वाले pods पर 192.0.2.0/24 या 203.0.113.0/24 के लिए egress को रोकें।,"apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
@@ -153921,26 +153825,6 @@ spec:
       matchActions:
       - action: Sigkill
 "
-প্রসেসটি বন্ধ করে 169.254.169.254-এ ইগ্রেস বন্ধ করুন।,"apiVersion: cilium.io/v1alpha1
-kind: TracingPolicy
-metadata:
-  name: ""kill-egress-169-254-169-254""
-spec:
-  kprobes:
-  - call: ""tcp_connect""
-    syscall: false
-    args:
-    - index: 0
-      type: ""sock""
-    selectors:
-    - matchArgs:
-      - index: 0
-        operator: ""DAddr""
-        values:
-        - ""169.254.169.254""
-      matchActions:
-      - action: Sigkill
-"
 Observar únicamente: cualquier conexión TCP saliente a un destino fuera de 127.0.0.1/8 realizada por /usr/bin/nc en pods con component=proxy.,"apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
 metadata:
@@ -160682,26 +160566,6 @@ spec:
         operator: ""Equal""
         values:
         - ""2""
-"
-Detenga la salida hacia 169.254.169.254 terminando el proceso.,"apiVersion: cilium.io/v1alpha1
-kind: TracingPolicy
-metadata:
-  name: ""kill-egress-169-254-169-254""
-spec:
-  kprobes:
-  - call: ""tcp_connect""
-    syscall: false
-    args:
-    - index: 0
-      type: ""sock""
-    selectors:
-    - matchArgs:
-      - index: 0
-        operator: ""DAddr""
-        values:
-        - ""169.254.169.254""
-      matchActions:
-      - action: Sigkill
 "
 Termina el proceso cuando cualquier proceso intente leer rutas con el sufijo .kube/config para cargas de trabajo con la etiqueta app=web.,"apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
@@ -176671,26 +176535,6 @@ spec:
         - ""/bin/bash""
         - ""/usr/bin/python3""
         - ""/usr/bin/nc""
-"
-"169.254.169.254 ஐ நோக்கிய வெளியேறும் போக்குவரத்தை நிறுத்த, அந்த செயல்முறையை முடிவுக்குக் கொண்டு வாருங்கள்.","apiVersion: cilium.io/v1alpha1
-kind: TracingPolicy
-metadata:
-  name: ""kill-egress-169-254-169-254""
-spec:
-  kprobes:
-  - call: ""tcp_connect""
-    syscall: false
-    args:
-    - index: 0
-      type: ""sock""
-    selectors:
-    - matchArgs:
-      - index: 0
-        operator: ""DAddr""
-        values:
-        - ""169.254.169.254""
-      matchActions:
-      - action: Sigkill
 "
 "Aplicar: sin conexiones TCP a 172.16.0.0/12, 10.0.12.0/24 o 169.254.169.254 en el puerto 25 o 2375 en el espacio de nombres frontend.","apiVersion: cilium.io/v1alpha1
 kind: TracingPolicyNamespaced

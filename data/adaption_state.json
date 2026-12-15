@@ -35,5 +35,72 @@
     "dataset_id": "039187b5-004c-4ab0-ae95-0f2513f13b54",
     "run_id": "dataset-039187b5-004c-4ab0-ae95-0f2513f13b54-1797325248394",
     "blueprint": "v1"
+  },
+  "autoscientist_pilot": {
+    "run_id": "ea8e3adc-7313-4c42-be44-147076110cd4",
+    "launched_at": 1797327677.7052305,
+    "launched_at_iso": "2026-12-15T15:11:17+0530",
+    "balance_before": 1160.0,
+    "launch_charge": 64.0,
+    "dataset_id": "351907fa-4e45-47c6-8b4c-7e34c874f9f5",
+    "rows": 25392,
+    "model": "Qwen/Qwen3.5-2B",
+    "hyperparams": {
+      "training_type": "lora",
+      "n_epochs": 1.0,
+      "learning_rate": 1e-05,
+      "lora_r": 16.0,
+      "lora_alpha": 32.0,
+      "lora_dropout": 0.0,
+      "lora_trainable_modules": "all-linear",
+      "lr_scheduler_type": "cosine",
+      "min_lr_ratio": 0.1,
+      "scheduler_num_cycles": 0.5,
+      "warmup_ratio": 0.1,
+      "max_grad_norm": 1.0,
+      "weight_decay": 0.0,
+      "train_on_inputs": false
+    },
+    "augmentation_domain_rows": 0,
+    "augmentation_general_rows": 6348,
+    "column_mapping": {
+      "prompt": "prompt",
+      "completion": "completion"
+    },
+    "status": "cancelled",
+    "cancel_reason": "general rows miscounted (6,348 vs 998 domain rows)",
+    "charged_credits": 64.0
+  },
+  "autoscientist_pilot2": {
+    "run_id": "cfab03ef-d23f-4e3f-ba42-0b159cc7bf77",
+    "launched_at": 1797327836.0521185,
+    "launched_at_iso": "2026-12-15T15:13:56+0530",
+    "balance_before": 1096.0,
+    "launch_charge": 3.0,
+    "dataset_id": "6277d63d-4dab-43e8-bbd6-500ead58fab6",
+    "rows": 998,
+    "model": "Qwen/Qwen3.5-2B",
+    "hyperparams": {
+      "training_type": "lora",
+      "n_epochs": 3,
+      "learning_rate": 0.0001,
+      "lora_r": 16.0,
+      "lora_alpha": 32.0,
+      "lora_dropout": 0.0,
+      "lora_trainable_modules": "all-linear",
+      "lr_scheduler_type": "cosine",
+      "min_lr_ratio": 0.1,
+      "scheduler_num_cycles": 0.5,
+      "warmup_ratio": 0.03,
+      "max_grad_norm": 1.0,
+      "weight_decay": 0.0,
+      "train_on_inputs": false
+    },
+    "augmentation_domain_rows": 0,
+    "augmentation_general_rows": 250,
+    "column_mapping": {
+      "prompt": "prompt",
+      "completion": "completion"
+    }
   }
 }

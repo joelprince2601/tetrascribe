@@ -63,7 +63,9 @@ def read_jsonl(path: Path) -> list[dict]:
 def _op(ir: dict) -> str:
     if ir["match"]:
         return ir["match"][0]["operator"]
-    return "bin:" + ir["binaries"]["operator"]
+    if ir.get("binaries"):
+        return "bin:" + ir["binaries"]["operator"]
+    return "scope_only"
 
 
 def _meta(ir: dict, **kw) -> dict:

@@ -279,6 +279,86 @@
       "actual_basis": "estimate (balance probes off to save launch-rate quota; every pilot's charge equalled its estimate)",
       "settled_at": "2026-12-15T14:33:45",
       "settled_t": 1797325425.4562936
+    },
+    {
+      "kind": "run",
+      "stage": "autoscientist_pilot",
+      "estimated_credits": null,
+      "actual_credits": 64.0,
+      "balance_before": 1160.0,
+      "balance_after_launch": 1096.0,
+      "launch_charge": 64.0,
+      "ts": "2026-12-15T15:11:17",
+      "t": 1797327677.6877623,
+      "dataset_id": "351907fa-4e45-47c6-8b4c-7e34c874f9f5",
+      "rows": 25392,
+      "model": "Qwen/Qwen3.5-2B",
+      "hyperparams": {
+        "training_type": "lora",
+        "n_epochs": 1.0,
+        "learning_rate": 1e-05,
+        "lora_r": 16.0,
+        "lora_alpha": 32.0,
+        "lora_dropout": 0.0,
+        "lora_trainable_modules": "all-linear",
+        "lr_scheduler_type": "cosine",
+        "min_lr_ratio": 0.1,
+        "scheduler_num_cycles": 0.5,
+        "warmup_ratio": 0.1,
+        "max_grad_norm": 1.0,
+        "weight_decay": 0.0,
+        "train_on_inputs": false
+      },
+      "augmentation_domain_rows": 0,
+      "augmentation_general_rows": 6348,
+      "column_mapping": {
+        "prompt": "prompt",
+        "completion": "completion"
+      },
+      "id": "ea8e3adc-7313-4c42-be44-147076110cd4",
+      "balance_after": 1096.0,
+      "actual_basis": "balance_diff",
+      "settled_at": "2026-12-15T15:13:08",
+      "settled_t": 1797327788.8297827,
+      "cancelled": true,
+      "note": "cancelled 3 minutes after launch: a line-count bug sized augmentation_general_rows at 6,348 against 998 domain rows; the upfront charge was not refunded"
+    },
+    {
+      "kind": "run",
+      "stage": "autoscientist_pilot2",
+      "estimated_credits": null,
+      "actual_credits": null,
+      "balance_before": 1096.0,
+      "balance_after_launch": 1093.0,
+      "launch_charge": 3.0,
+      "ts": "2026-12-15T15:13:56",
+      "t": 1797327836.030953,
+      "dataset_id": "6277d63d-4dab-43e8-bbd6-500ead58fab6",
+      "rows": 998,
+      "model": "Qwen/Qwen3.5-2B",
+      "hyperparams": {
+        "training_type": "lora",
+        "n_epochs": 3,
+        "learning_rate": 0.0001,
+        "lora_r": 16.0,
+        "lora_alpha": 32.0,
+        "lora_dropout": 0.0,
+        "lora_trainable_modules": "all-linear",
+        "lr_scheduler_type": "cosine",
+        "min_lr_ratio": 0.1,
+        "scheduler_num_cycles": 0.5,
+        "warmup_ratio": 0.03,
+        "max_grad_norm": 1.0,
+        "weight_decay": 0.0,
+        "train_on_inputs": false
+      },
+      "augmentation_domain_rows": 0,
+      "augmentation_general_rows": 250,
+      "column_mapping": {
+        "prompt": "prompt",
+        "completion": "completion"
+      },
+      "id": "cfab03ef-d23f-4e3f-ba42-0b159cc7bf77"
     }
   ]
 }

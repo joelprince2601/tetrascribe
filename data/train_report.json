@@ -9,25 +9,26 @@
     "expand_pilot": 228,
     "invent_pilot": 55
   },
-  "final_rows": 7454,
+  "final_rows": 7446,
   "dropped": {
+    "test_ir": 8,
     "duplicate_prompt": 81,
     "ngram_overlap_with_test": 5
   },
   "by_slice": {
-    "intent_en": 1800,
+    "intent_en": 1798,
     "events": 600,
     "refusal": 400,
     "injection_mixed": 150,
-    "intent_en_adapted": 1317,
-    "intent_multilingual": 2886,
+    "intent_en_adapted": 1315,
+    "intent_multilingual": 2882,
     "refusal_invented": 301
   },
   "by_language": {
-    "en": 4568,
-    "es": 729,
-    "ta": 733,
-    "bn": 691,
-    "hi": 733
+    "en": 4564,
+    "es": 728,
+    "ta": 732,
+    "bn": 690,
+    "hi": 732
   }
 }
