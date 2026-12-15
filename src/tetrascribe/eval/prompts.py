@@ -40,6 +40,6 @@ def fewshot_prompt(user_input: str) -> str:
 
 
 def build_prompt(arm: str, user_input: str) -> str:
-    if arm == "base_fewshot":
+    if arm in ("base_fewshot", "frontier_fewshot"):
         return fewshot_prompt(user_input)
     return user_input

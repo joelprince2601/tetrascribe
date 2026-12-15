@@ -3,6 +3,12 @@
   python -m tetrascribe.eval.run_eval --arm base_zero --model Qwen/Qwen3.5-4B --sets t1,t2,t3,t4,t5,t6
   python -m tetrascribe.eval.run_eval --arm tuned --model Qwen/Qwen3.5-4B --adapter checkpoints/autoscientist
   python -m tetrascribe.eval.run_eval --arm gold --sets t1      # writes gold outputs: sanity check for metrics
+  # CPU route: llama-server (OpenAI compatible) with the base GGUF, and the LoRA as a GGUF adapter for the tuned arm
+  python -m tetrascribe.eval.run_eval --arm base_zero --backend openai --base-url http://127.0.0.1:8080/v1 \
+      --subset eval_sets/cpu_subset.json --concurrency 4 --backend-note "llama.cpp b13304, Q8_0"
+  # frontier reference arm through the Adaption chat API (same prompts, same verifier)
+  python -m tetrascribe.eval.run_eval --arm frontier_fewshot --backend adaption --api-model qwen3.5-397b-a17b --out-tag qwen3.5-4b
+Writes are per item to <set>.partial.jsonl, so an interrupted run resumes where it stopped.
 Outputs: outputs/<model_tag>/<arm>/<set>.jsonl with {"id", "prompt", "output", "gen_seconds"}.
 model_tag is derived from the base model id, so numbers from different base models never mix.
 The gold arm is model independent and goes to outputs/_reference/gold/.
@@ -11,7 +17,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from ..build import EVAL, ROOT, read_jsonl
@@ -91,44 +100,151 @@ class VLLMGenerator:
         return [r.outputs[0].text.strip() for r in res]
 
 
+class OpenAIGenerator:
+    """Any OpenAI-compatible /chat/completions server (llama-server, vLLM serve). Greedy, thinking off."""
+
+    def __init__(self, base_url: str, api_model: str, api_key_env: str | None = None, timeout: float = 1800.0):
+        import httpx
+
+        key = os.environ.get(api_key_env, "") if api_key_env else ""
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        self.http = httpx.Client(base_url=base_url.rstrip("/"), headers=headers, timeout=timeout)
+        self.api_model = api_model
+
+    def one(self, prompt: str, max_new_tokens: int) -> str:
+        body = {"model": self.api_model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.0, "top_k": 1,
+                "max_tokens": max_new_tokens, "chat_template_kwargs": {"enable_thinking": False}, "cache_prompt": True}
+        for attempt in range(5):
+            try:
+                r = self.http.post("/chat/completions", json=body)
+                r.raise_for_status()
+                return (r.json()["choices"][0]["message"].get("content") or "").strip()
+            except Exception:  # noqa: BLE001 - transient server errors: retry with backoff, then give up loudly
+                if attempt == 4:
+                    raise
+                time.sleep(5 * (attempt + 1))
+        return ""
+
+
+class AdaptionChatGenerator:
+    """Platform models served by the Adaption chat API (a frontier reference arm; fine-tunes are not served there)."""
+
+    def __init__(self, api_model: str, reasoning_effort: str | None = None):
+        from dotenv import load_dotenv
+        from adaption import Adaption
+
+        load_dotenv(ROOT / ".env")
+        self.client = Adaption()
+        self.api_model = api_model
+        self.reasoning_effort = reasoning_effort
+
+    def one(self, prompt: str, max_new_tokens: int) -> str:
+        kw = {"reasoning_effort": self.reasoning_effort} if self.reasoning_effort else {}
+        r = self.client.chat.completions.create(model=self.api_model, messages=[{"role": "user", "content": prompt}],
+                                                temperature=0.0, max_tokens=max_new_tokens, **kw)
+        return (r.choices[0].message.content or "").strip()
+
+
+def load_subset(path: str | None) -> dict[str, set[str]] | None:
+    if not path:
+        return None
+    d = json.loads(Path(path).read_text())
+    return {k: set(v) for k, v in d["ids"].items()}
+
+
+def run_set(gen, arm: str, items: list[dict], out_path: Path, batch_size: int, concurrency: int, max_new_tokens: int) -> list[dict]:
+    """Generate for every item, appending each result to <set>.partial.jsonl; resume from it if present."""
+    part = out_path.with_name(out_path.stem + ".partial.jsonl")
+    done = {r["id"]: r for r in read_jsonl(part)} if part.exists() else {}
+    todo = [it for it in items if it["id"] not in done]
+    lock = threading.Lock()
+    n_total = len(items)
+
+    def record(fh, it: dict, out: str, secs: float) -> None:
+        row = {"id": it["id"], "prompt": it["prompt"], "output": out, "gen_seconds": round(secs, 3)}
+        with lock:
+            done[it["id"]] = row
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            fh.flush()
+            print(f"{arm} {out_path.stem}: {len(done)}/{n_total}", flush=True)
+
+    with part.open("a", encoding="utf-8") as fh:
+        if gen is None:
+            for it in todo:
+                record(fh, it, it["gold_yaml"], 0.0)
+        elif hasattr(gen, "one"):
+            def work(it: dict) -> tuple[dict, str, float]:
+                t0 = time.time()
+                out = gen.one(build_prompt(arm, it["prompt"]), max_new_tokens)
+                return it, out, time.time() - t0
+
+            with ThreadPoolExecutor(max_workers=concurrency) as pool:
+                for fut in as_completed([pool.submit(work, it) for it in todo]):
+                    record(fh, *fut.result())
+        else:
+            for i in range(0, len(todo), batch_size):
+                batch = todo[i : i + batch_size]
+                t0 = time.time()
+                outs = gen.generate([build_prompt(arm, it["prompt"]) for it in batch], max_new_tokens)
+                dt = (time.time() - t0) / len(batch)
+                for it, o in zip(batch, outs):
+                    record(fh, it, o, dt)
+    rows = [done[it["id"]] for it in items]
+    with out_path.open("w", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    part.unlink()
+    return rows
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arm", required=True, choices=["base_zero", "base_fewshot", "tuned", "tuned_v0", "gold"])
+    ap.add_argument("--arm", required=True, choices=["base_zero", "base_fewshot", "tuned", "tuned_v0", "gold", "frontier_zero", "frontier_fewshot"])
     ap.add_argument("--model", default="Qwen/Qwen3.5-4B")
     ap.add_argument("--adapter", default=None)
     ap.add_argument("--sets", default=",".join(ALL_SETS))
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--max-new-tokens", type=int, default=700)
-    ap.add_argument("--backend", choices=["hf", "vllm"], default="hf")
+    ap.add_argument("--backend", choices=["hf", "vllm", "openai", "adaption"], default="hf")
+    ap.add_argument("--base-url", default="http://127.0.0.1:8080/v1", help="openai backend: server URL")
+    ap.add_argument("--api-model", default=None, help="openai/adaption backend: model name sent to the server")
+    ap.add_argument("--api-key-env", default=None, help="openai backend: env var holding a bearer token, if any")
+    ap.add_argument("--reasoning-effort", default=None, help="adaption backend: reasoning level, if the model has one")
+    ap.add_argument("--concurrency", type=int, default=4, help="openai/adaption backend: parallel requests")
+    ap.add_argument("--subset", default=None, help="JSON with {ids: {set: [id, ...]}}: evaluate only these items")
+    ap.add_argument("--out-tag", default=None, help="store under outputs/<out-tag>/ instead of the --model tag")
+    ap.add_argument("--backend-note", default=None, help="free text recorded in the meta file (quantization, server build)")
     ap.add_argument("--load-4bit", action="store_true")
     ap.add_argument("--out-dir", default=str(OUT))
     args = ap.parse_args()
 
     gen = None
     if args.arm != "gold":
-        gen = VLLMGenerator(args.model, args.adapter) if args.backend == "vllm" else HFGenerator(args.model, args.adapter, load_4bit=args.load_4bit)
+        if args.backend == "vllm":
+            gen = VLLMGenerator(args.model, args.adapter)
+        elif args.backend == "openai":
+            gen = OpenAIGenerator(args.base_url, args.api_model or args.model, args.api_key_env)
+        elif args.backend == "adaption":
+            gen = AdaptionChatGenerator(args.api_model or args.model, args.reasoning_effort)
+        else:
+            gen = HFGenerator(args.model, args.adapter, load_4bit=args.load_4bit)
+    subset = load_subset(args.subset)
     for s in args.sets.split(","):
         items = load_set(s, args.limit)
+        if subset is not None:
+            items = [it for it in items if it["id"] in subset.get(s, set())]
         if not items:
             continue
-        tag = "_reference" if args.arm == "gold" else model_tag(args.model)
+        tag = "_reference" if args.arm == "gold" else (args.out_tag or model_tag(args.model))
         out_path = Path(args.out_dir) / tag / args.arm / f"{s}.jsonl"
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        rows = []
-        for i in range(0, len(items), args.batch_size):
-            batch = items[i : i + args.batch_size]
-            prompts = [build_prompt(args.arm, it["prompt"]) for it in batch]
-            t0 = time.time()
-            outs = [it["gold_yaml"] for it in batch] if gen is None else gen.generate(prompts, args.max_new_tokens)
-            dt = (time.time() - t0) / len(batch)
-            rows += [{"id": it["id"], "prompt": it["prompt"], "output": o, "gen_seconds": round(dt, 3)} for it, o in zip(batch, outs)]
-            print(f"{args.arm} {s}: {min(i + args.batch_size, len(items))}/{len(items)}", flush=True)
-        with out_path.open("w", encoding="utf-8") as fh:
-            for r in rows:
-                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
-        meta = {"arm": args.arm, "model_tag": tag, "model": args.model, "adapter": args.adapter, "set": s, "n": len(rows),
-                "decoding": {"greedy": True, "max_new_tokens": args.max_new_tokens}, "backend": args.backend}
+        t0 = time.time()
+        rows = run_set(gen, args.arm, items, out_path, args.batch_size, args.concurrency, args.max_new_tokens)
+        meta = {"arm": args.arm, "model_tag": tag, "model": args.model, "api_model": args.api_model, "adapter": args.adapter,
+                "set": s, "n": len(rows), "subset": args.subset, "decoding": {"greedy": True, "max_new_tokens": args.max_new_tokens},
+                "thinking": False, "backend": args.backend, "backend_note": args.backend_note,
+                "wall_seconds_this_session": round(time.time() - t0, 1)}
         (out_path.parent / f"{s}.meta.json").write_text(json.dumps(meta, indent=2))
 
 

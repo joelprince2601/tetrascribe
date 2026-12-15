@@ -1,13 +1,18 @@
 {
   "arm": "gold",
   "model_tag": "_reference",
-  "model": "google/gemma-3-4b-it",
+  "model": "Qwen/Qwen3.5-4B",
+  "api_model": null,
   "adapter": null,
   "set": "t3",
-  "n": 40,
+  "n": 100,
+  "subset": null,
   "decoding": {
     "greedy": true,
     "max_new_tokens": 700
   },
-  "backend": "hf"
+  "thinking": false,
+  "backend": "hf",
+  "backend_note": null,
+  "wall_seconds_this_session": 0.0
 }

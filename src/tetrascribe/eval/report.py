@@ -16,7 +16,7 @@ from .metrics import aggregate, paired_bootstrap, score_item
 OUT = ROOT / "outputs"
 REL = ROOT / "release"
 HEADLINE_SETS = ["t1", "t2", "t3", "t6"]
-ARM_ORDER = ["base_zero", "base_fewshot", "tuned_v0", "tuned", "gold"]
+ARM_ORDER = ["base_zero", "base_fewshot", "frontier_zero", "frontier_fewshot", "tuned_v0", "tuned", "gold"]
 
 
 def load_scores(model_dir: Path) -> dict[str, dict[str, list[dict]]]:

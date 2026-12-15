@@ -2,12 +2,17 @@
   "arm": "gold",
   "model_tag": "_reference",
   "model": "Qwen/Qwen3.5-4B",
+  "api_model": null,
   "adapter": null,
   "set": "t6",
   "n": 205,
+  "subset": null,
   "decoding": {
     "greedy": true,
     "max_new_tokens": 700
   },
-  "backend": "hf"
+  "thinking": false,
+  "backend": "hf",
+  "backend_note": null,
+  "wall_seconds_this_session": 0.1
 }
