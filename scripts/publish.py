@@ -115,15 +115,22 @@ def kaggle_env() -> dict[str, str]:
 
 def kaggle(*args: str, cwd: Path | None = None) -> int:
     exe = [sys.executable, "-m", "kaggle"]
-    r = subprocess.run(exe + list(args), env=kaggle_env(), cwd=cwd, capture_output=True, text=True)
-    out = (r.stdout + r.stderr).strip()
+    r = subprocess.run(exe + list(args), env={**kaggle_env(), "PYTHONIOENCODING": "utf-8"}, cwd=cwd, capture_output=True,
+                       text=True, encoding="utf-8", errors="replace")
+    out = ((r.stdout or "") + (r.stderr or "")).strip()
     print(out[-2000:])
+    if r.returncode == 0 and re.search(r"(?i)\berror\b|denied|forbidden", out):
+        return 1  # the CLI prints some failures and still exits 0
     return r.returncode
 
 
-def kaggle_dataset() -> None:
+def kaggle_dataset(model: dict[str, Path] | None = None) -> None:
     user = os.environ["KAGGLE_USERNAME"]
-    d = stage(dataset_files())
+    files = dataset_files()
+    if model:  # Kaggle Models needs a verified account: ship the adapter inside the dataset instead
+        files.update({f"model/{k}": v for k, v in model.items() if k != "README.md"})
+        files["model/MODEL_CARD.md"] = model["README.md"]
+    d = stage(files)
     meta = {"title": "TetraScribe: intent to Tetragon policy", "id": f"{user}/{KAGGLE_SLUG}-data", "licenses": [{"name": "CC-BY-4.0"}],
             "subtitle": "Verified Tetragon TracingPolicy pairs in 5 languages, plus 6 frozen test sets",
             "description": (ROOT / "release" / "dataset_card.md").read_text(encoding="utf-8").split("---", 2)[-1].strip(),
@@ -204,6 +211,7 @@ def main() -> None:
     ap.add_argument("what", choices=["hf-dataset", "hf-model", "hf-space", "hf-site", "kaggle-dataset", "kaggle-model"])
     ap.add_argument("--checkpoint", default=str(ROOT / "checkpoints" / "autoscientist"))
     ap.add_argument("--gguf", default=None)
+    ap.add_argument("--with-model", action="store_true", help="kaggle-dataset: also ship the adapter under model/")
     a = ap.parse_args()
     gguf = Path(a.gguf) if a.gguf else None
     if a.what == "hf-dataset":
@@ -215,7 +223,7 @@ def main() -> None:
     elif a.what == "hf-space":
         subprocess.check_call([sys.executable, str(ROOT / "scripts" / "build_space.py"), "--push", HF_SPACE])
     elif a.what == "kaggle-dataset":
-        kaggle_dataset()
+        kaggle_dataset(model_files(Path(a.checkpoint), gguf) if a.with_model else None)
     elif a.what == "kaggle-model":
         kaggle_model(Path(a.checkpoint), gguf)
 
