@@ -19,6 +19,8 @@ import time
 from .build import EVAL, read_jsonl
 
 FROZEN = ["t1.jsonl", "t2.jsonl", "t3.jsonl", "t4.jsonl", "t5.jsonl", "t6.jsonl", "t3_blind_intents.txt"]
+# T7 (iteration 2): its blind lines are hashed as soon as they exist, its labels once written; both before v2 data is merged
+LATER = ["t7_blind_intents.txt", "t7.jsonl"]
 BLIND = EVAL / "t3_blind_intents.txt"
 
 
@@ -64,7 +66,7 @@ def main() -> None:
     labeled = sum(1 for x in read_jsonl(EVAL / "t3.jsonl") if x["meta"].get("source") == "blind_independent")
     if (missing or not (joel or blind >= 50)) and not args.allow_missing:
         raise SystemExit(f"not ready to freeze: missing={missing} joel_t3_items={joel} t3_blind_intents={blind}")
-    files = {n: sha256(EVAL / n) for n in FROZEN if (EVAL / n).exists()}
+    files = {n: sha256(EVAL / n) for n in FROZEN + LATER if (EVAL / n).exists()}
     prev = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {}
     history = prev.get("history", []) + ([{k: prev[k] for k in ("frozen_at", "files")}] if prev else [])
     MANIFEST.write_text(json.dumps({"frozen_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "files": files,
