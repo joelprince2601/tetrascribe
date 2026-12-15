@@ -114,15 +114,15 @@ jobs:
             NOTE="${NOTE}, LoRA ${LORA_REPO}@${LORA_REV}"
           fi
           timeout --signal=INT --kill-after=2m 325m python scripts/cpu_eval.py --gguf "models/${BASE_FILE}" "${LORA[@]}" \
-            --arms "$ARM" --sets "$SETS" --subset "$SUBSET" --shard "$SHARD" --threads "$(nproc)" --parallel 4 --note "$NOTE" \
+            --arms "$ARM" --sets "$SETS" --subset "$SUBSET" --shard "$SHARD" --threads "$(nproc)" --parallel 4 --note "$NOTE" --out-dir ci_out \
             || echo "generation stopped early: the partial slice is uploaded and the merge keeps it"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: eval-${{ matrix.arm }}-${{ matrix.k }}
           path: |
-            outputs/**/t*.jsonl
-            outputs/**/t*.meta.json
+            ci_out/**/t*.jsonl
+            ci_out/**/t*.meta.json
             outputs/llama_server_*.log
           if-no-files-found: warn
           retention-days: 30
@@ -146,7 +146,7 @@ jobs:
         env:
           SUBSET: ${{ inputs.subset }}
         run: |
-          rm -f ci_artifacts/*/llama_server_*.log
+          find ci_artifacts -name 'llama_server_*.log' -delete
           mkdir -p merged
           python scripts/merge_shards.py ci_artifacts --out merged --subset "$SUBSET" | tee merged/SUMMARY.txt
       - uses: actions/upload-artifact@v7
