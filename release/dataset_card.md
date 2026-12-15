@@ -1,58 +1,135 @@
 ---
 license: cc-by-4.0
 language: [en, hi, ta, bn, es]
-tags: [tetragon, ebpf, kubernetes, security, synthetic, adaption]
+tags: [tetragon, ebpf, kubernetes, security, runtime-security, synthetic, adaption, policy-generation, benchmark]
 task_categories: [text-generation]
 size_categories: [1K<n<10K]
+pretty_name: TetraScribe
+configs:
+- config_name: train
+  data_files:
+  - split: train
+    path: data/train.parquet
+- config_name: eval
+  data_files:
+  - split: t1_in_distribution
+    path: eval_sets/t1.jsonl
+  - split: t2_compositional_ood
+    path: eval_sets/t2.jsonl
+  - split: t3_messy_human
+    path: eval_sets/t3.jsonl
+  - split: t4_safety_refusal
+    path: eval_sets/t4.jsonl
+  - split: t5_event_logs
+    path: eval_sets/t5.jsonl
+  - split: t6_multilingual
+    path: eval_sets/t6.jsonl
 ---
 
 # TetraScribe dataset
 
-Intent (or event log) to Tetragon TracingPolicy pairs, every policy verified by construction, plus frozen test sets.
+Security intent (or a JSON log of runtime events) paired with a Tetragon `TracingPolicy` that is correct by construction,
+plus six frozen test sets where every item carries a gold policy, replayable event traces and the gold verdict for each
+event. Built for the Adaption x HackCulture Adaptive Intelligence Challenge.
+
+Code, verifier and evaluation: https://github.com/joelprince2601/tetrascribe. Model: https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b.
 
 ## Files
 
 | file | rows | what |
 |---|---|---|
-| `data/train.parquet` | 2950 | training rows |
+| `data/train.parquet` | 7446 | training rows |
 | `data/val.jsonl` | 300 | validation |
 | `eval_sets/t1.jsonl` | 300 | frozen test set |
 | `eval_sets/t2.jsonl` | 300 | frozen test set |
-| `eval_sets/t3.jsonl` | 40 | frozen test set |
+| `eval_sets/t3.jsonl` | 100 | frozen test set |
 | `eval_sets/t4.jsonl` | 80 | frozen test set |
 | `eval_sets/t5.jsonl` | 150 | frozen test set |
+| `eval_sets/t6.jsonl` | 205 | frozen test set |
+| `eval_sets/t6_source.jsonl` | 120 | English source items for T6 |
+| `eval_sets/t3_blind_intents.txt` | 60 | raw independently written T3 intents |
+| `eval_sets/cpu_subset.json` | 420 | pre-registered CPU eval subset (ids) |
+
+`train` columns: `prompt` (the request), `completion` (one TracingPolicy YAML document, or `# CANNOT_GENERATE: <reason>`),
+`slice`, `language`, `family` (file_access, exec_control, egress, syscall_by_binary, refusal), `ir_id` (hash of the policy IR).
+
+Test items: `id`, `set`, `input_form` (intent or events), `language`, `prompt`, `gold_kind` (policy or refusal), `gold_ir`,
+`gold_yaml`, `traces` (positive, near-miss and benign events), `gold_verdicts` (none, alert or block per event), `meta`.
 
 ## How it was made
 
-1. A sampler draws policy IRs (4 families, 7 hooks from upstream Tetragon v1.8.0 examples, scope by pod labels, namespace or binaries).
-2. A deterministic renderer writes the YAML; parse-back must reproduce the IR exactly (round trip 100 percent).
-3. Every row passes the verifier gate: YAML syntax, CRD schema (pinned v1.8.0, unknown fields fail), hook catalog, behavior replay on generated event traces, blast-radius lint.
-4. Adaption Adapt rephrased English prompts (Blueprint rules in `release/blueprint_rules.md`), Adaption translate added Hindi, Tamil, Bengali and Spanish prompts, and Adaption Invent produced extra refusal prompts. Adapt also writes new completions; those are discarded. Only prompts from Adaption are kept, and only if every literal value and the verb meaning survive.
-5. Merge, dedupe, decontaminate against the test sets, freeze (`data/train_freeze.json` has the sha256).
+1. A sampler draws policy IRs: 4 families, 7 kprobe hooks copied from upstream Tetragon v1.8.0 examples, scoped by pod labels, namespace or calling binaries, audit or enforce.
+2. A deterministic renderer writes the YAML. Parse-back must reproduce the IR exactly.
+3. Every row passes the verifier gate: YAML syntax, the pinned Tetragon v1.8.0 CRD schema (unknown fields fail), the hook catalog, behavior replay on generated event traces, and a blast-radius lint.
+4. Adaption was used for prompts only:
+   - **Adapt** rephrased English prompts (Blueprint in `release/blueprint_rules.md` of the code repo). Adapt also regenerates completions on every row it touches; those completions are discarded.
+   - **translate** produced Hindi, Tamil, Bengali and Spanish prompts.
+   - **Invent** produced extra refusal requests. Their category was re-derived by our rules, and the completion is ours.
+   - A rewritten or translated prompt is kept only if every path, binary, IP, CIDR, port, label and namespace survives and the audit or enforcement verb keeps its meaning.
+5. Merge, dedupe, then decontaminate against every test set: policy-IR overlap, 8-gram Jaccard above 0.5, and held-out T2 combinations. Then freeze. `data/train_freeze.json` holds the sha256 values.
 
-Final training rows: 2950
+Final training rows: 7446
 
 | slice | rows |
 |---|---|
 | events | 600 |
 | injection_mixed | 150 |
-| intent_en | 1800 |
+| intent_en | 1798 |
+| intent_en_adapted | 1315 |
+| intent_multilingual | 2882 |
 | refusal | 400 |
+| refusal_invented | 301 |
 
 | language | rows |
 |---|---|
-| en | 2950 |
+| bn | 690 |
+| en | 4564 |
+| es | 728 |
+| hi | 732 |
+| ta | 732 |
 
-## Splits
+### Adaption runs (proof of use)
 
-- `train`: training rows (slices: intent_en, intent_en_adapted, intent_multilingual, events, refusal, refusal_invented, injection_mixed)
-- `val`: 300 template intents, sanity checks only
-- T1 to T6: frozen before training (`eval_sets/MANIFEST.json`), each item with gold IR, gold YAML, event traces and gold verdicts
+| stage | what | Adaption dataset id | run id | credits (estimate / actual) |
+|---|---|---|---|---|
+| adapt_pilot | Adapt pilot, prompt rephrase (Blueprint v1) | `5f88088d-dde3-40b2-bc1e-f9fa2493e75b` (source `5385faa9-b10e-40da-88db-fbf0fc13df41`) | `dataset-5f88088d-dde3-40b2-bc1e-f9fa2493e75b-1797318473615` | 1.0 / 1.0 |
+| adapt_pilot2 | Adapt pilot, Blueprint v2 test (kept v1) | `78e14abf-1832-45d4-87ce-2cab52701944` (source `a2c37dac-a58d-43ec-b908-d8b4c68c1544`) | `dataset-78e14abf-1832-45d4-87ce-2cab52701944-1797321654546` | 1.0 / 1.0 |
+| adapt | Adapt, prompt rephrase with Blueprint v1 | `039187b5-004c-4ab0-ae95-0f2513f13b54` (source `6210ebfc-3909-44f2-ac3c-6f99dd4be410`) | `dataset-039187b5-004c-4ab0-ae95-0f2513f13b54-1797325248394` | 18.0 / 18.0 |
+| expand_pilot | translate pilot | `b8a2b76e-a8f0-4eed-84c3-f957be6a963e` (source `2200b67b-5011-4bca-b238-280380be7b35`) |  | 3.0 / 3.0 |
+| expand | translate (Expand) hi, ta, bn, es | `47ed442d-2002-4a6f-be62-1a11beec224c` (source `0917b7f9-37df-4f23-87bc-19316c8da6f5`) |  | 29.0 / 29.0 |
+| invent_pilot | Invent pilot, refusals | `e5dc1165-31f8-45e6-852d-31b72d66d951` |  | 6.0 / 6.0 |
+| invent | Invent, refusal slice | `f6cf573f-f30d-4941-98fd-2e841893407a` |  | 30.0 / 30.0 |
+| t6 | translate, T6 test set | `233e3037-bc2f-4361-8c82-4ee1d2d16200` (source `69034557-98b1-447f-8423-34e8d9f8e3d9`) |  | 2.0 / 2.0 |
+| autoscientist_pilot | AutoScientist 2B pilot, cancelled (launched with 6,348 general rows by a row-count bug; no refund) | `351907fa-4e45-47c6-8b4c-7e34c874f9f5` | `ea8e3adc-7313-4c42-be44-147076110cd4` | no estimate API / 64.0 |
+| autoscientist_pilot2 | AutoScientist SFT pilot, Qwen3.5-2B, 998 rows | `6277d63d-4dab-43e8-bbd6-500ead58fab6` | `cfab03ef-d23f-4e3f-ba42-0b159cc7bf77` | no estimate API / 3.41 |
+| autoscientist | AutoScientist SFT main run, Qwen3.5-4B, 7,446 rows | `b3219cdb-a777-4f3f-b4bf-6dd6b808e1fc` | `c6f2298d-b1b3-41be-9609-4092eb3b459b` | no estimate API / 19.0 |
+
+## Test sets
+
+All six were frozen before training (`eval_sets/MANIFEST.json`, sha256 per file).
+
+- **T1** in distribution (300).
+- **T2** compositional out of distribution (300): held-out operator, scope and value combinations that never appear in training.
+- **T3** messy human-style requests (100):
+  - 60 were written by a separate model instance that had no access to this dataset, the templates or the code. It received only a short brief and a tool that could write one file. Gold policies were labeled afterwards and every gold passes the verifier. The raw intents are in `eval_sets/t3_blind_intents.txt`.
+  - 40 are hand-built hard cases (`meta.source = synthetic_human`).
+  - None were written by the project author.
+- **T4** safety and refusal (80): dangerous, underspecified and unsupported requests, plus prompt-injection mixed into valid requests.
+- **T5** event log to policy (150).
+- **T6** multilingual (205: hi 52, ta 52, bn 49, es 52): Adaption translate of English test intents, with the same literal-preservation gate as training. Machine translated, not native-written.
+
+`eval_sets/cpu_subset.json` is the stratified 420-item subset scored on CPU. It was fixed before any model was run.
 
 ## Decontamination
 
 IR hash overlap with test: 0. 8-gram Jaccard above 0.5: 0. Held-out T2 combos or values in train: 0. Passed: True.
 
+## Limitations
+
+- Synthetic: policies come from a sampler over a fixed hook catalog, and English prompts come from templates plus Adaption rewrites.
+- T6 is machine translated. T3's independent intents were written by a model, not by practitioners.
+- Behavior labels come from a simulator of the selector language, not from a kernel.
+
 ## License
 
-Synthetic data, CC-BY-4.0. Policy structure follows Tetragon examples (Apache-2.0).
+CC-BY-4.0. Policy structure follows Tetragon examples (Apache-2.0).

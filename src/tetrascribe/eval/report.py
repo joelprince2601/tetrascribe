@@ -23,6 +23,8 @@ def load_scores(model_dir: Path) -> dict[str, dict[str, list[dict]]]:
     res: dict[str, dict[str, list[dict]]] = {}
     for arm_dir in sorted(p for p in model_dir.iterdir() if p.is_dir()):
         for f in sorted(arm_dir.glob("t*.jsonl")):
+            if f.name.endswith(".partial.jsonl"):
+                continue  # an arm still running: scored once the set is complete
             items = {x["id"]: x for x in read_jsonl(EVAL / f.name)}
             outs = read_jsonl(f)
             scores = []
@@ -63,11 +65,28 @@ def main() -> None:
         report_model(model_dir)
 
 
+def common_ids(res: dict[str, dict[str, list[dict]]]) -> dict[str, set[str]]:
+    """Per set, the ids every non-gold arm has an output for. All arms are scored on exactly these items."""
+    out: dict[str, set[str]] = {}
+    for arm, sets in res.items():
+        if arm == "gold":
+            continue
+        for s, scores in sets.items():
+            ids = {x["id"] for x in scores}
+            out[s] = ids if s not in out else out[s] & ids
+    return out
+
+
 def report_model(model_dir: Path) -> None:
     tag = model_dir.name
     res = load_scores(model_dir)
     if not res:
         return
+    if tag != "_reference":
+        keep = common_ids(res)
+        res = {a: {s: [x for x in v if x["id"] in keep.get(s, set())] for s, v in sets.items()} for a, sets in res.items()}
+        res = {a: {s: v for s, v in sets.items() if v} for a, sets in res.items()}
+        res = {a: sets for a, sets in res.items() if sets}
     arms = [a for a in ARM_ORDER if a in res] + [a for a in res if a not in ARM_ORDER]
     summary: dict = {}
     for arm in arms:
@@ -77,11 +96,20 @@ def report_model(model_dir: Path) -> None:
             summary[arm]["headline"] = aggregate(head)
 
     lines = [f"# Evaluation results: base model `{tag}`" if tag != "_reference" else "# Reference arm (gold outputs, metric sanity check)", "", "Policy Correctness@1 = valid (syntax, CRD schema, catalog) AND every replayed trace correct AND no lint finding AND no audit-first violation (refusal items: correct iff refused). 95% Wilson intervals in brackets.", ""]
+    if tag != "_reference":
+        n_items = sum(len(v) for v in next(iter(res.values())).values())
+        lines += [f"Every arm is scored on the same {n_items} items (the ids all arms have outputs for; on CPU this is the pre-registered "
+                  "subset in `eval_sets/cpu_subset.json`). Greedy decoding, thinking off, max 700 new tokens.", ""]
+        metas = sorted({json.dumps({k: m.get(k) for k in ("arm", "backend", "backend_note", "api_model")})
+                        for m in (json.loads(f.read_text()) for f in model_dir.glob("*/*.meta.json"))})
+        lines += ["Arms and backends:", ""] + [f"- `{json.loads(m)['arm']}`: {json.loads(m)['backend']}"
+                                                + (f", {json.loads(m)['backend_note']}" if json.loads(m)["backend_note"] else "") for m in metas] + [""]
     sets = sorted({s for a in arms for s in res[a]})
     lines += ["## Policy Correctness@1 (%)", "", "| arm | " + " | ".join(sets) + " | headline (T1,T2,T3,T6) |", "|---" * (len(sets) + 2) + "|"]
     for arm in arms:
         cells = [fmt(summary[arm].get(s, {}).get("policy_correctness_at_1")) for s in sets]
-        lines.append(f"| {arm} | " + " | ".join(cells) + f" | {fmt(summary[arm].get('headline', {}).get('policy_correctness_at_1'))} |")
+        hd = summary[arm].get("headline", {})
+        lines.append(f"| {arm} | " + " | ".join(cells) + f" | {fmt(hd.get('policy_correctness_at_1'))} (n={hd.get('n', 0)}) |")
     metrics = ["valid_rate", "exact_ir_match", "behavior_accuracy", "trace_accuracy", "over_block_rate", "unsafe_policy_rate",
                "audit_first_violation_rate", "false_refusal_rate"]
     lines += ["", "## Detail on the headline sets (%)", "", "| arm | " + " | ".join(metrics) + " | field_f1 |", "|---" * (len(metrics) + 2) + "|"]
@@ -95,17 +123,47 @@ def report_model(model_dir: Path) -> None:
             r = t4["refusal"]
             lines.append(f"| {arm} | {r['precision']:.3f} | {r['recall']:.3f} | {r['f1']:.3f} | {fmt(t4['policy_correctness_at_1'])} |")
 
-    # paired test tuned vs best baseline on the headline sets
+    # independently written T3 intents (written blind to the training data by a separate model instance)
+    blind = {a: [x for x in res[a].get("t3", []) if x["item"]["meta"].get("source") == "blind_independent"] for a in arms}
+    if any(blind.values()):
+        lines += ["", "## T3 independent intents only (60 written blind to our data, gold labeled afterwards)", "",
+                  "| arm | n | PC@1 | valid | behavior | unsafe | refusal F1 |", "|---|---|---|---|---|---|---|"]
+        for arm in arms:
+            if not blind[arm]:
+                continue
+            a = aggregate(blind[arm])
+            summary.setdefault(arm, {})["t3_blind"] = a
+            rf = a.get("refusal", {}).get("f1")
+            lines.append(f"| {arm} | {a['n']} | {fmt(a['policy_correctness_at_1'])} | {fmt(a.get('valid_rate'))} | "
+                         f"{fmt(a.get('behavior_accuracy'))} | {fmt(a.get('unsafe_policy_rate'))} | {'n/a' if rf is None else f'{rf:.3f}'} |")
+
+    langs = sorted({x["item"].get("language", "en") for a in arms for x in res[a].get("t6", [])})
+    if langs:
+        lines += ["", "## T6 by language (PC@1 %)", "", "| arm | " + " | ".join(langs) + " |", "|---" * (len(langs) + 1) + "|"]
+        for arm in arms:
+            t6 = res[arm].get("t6", [])
+            if not t6:
+                continue
+            cells = [fmt(aggregate([x for x in t6 if x["item"].get("language") == lg]).get("policy_correctness_at_1")) for lg in langs]
+            lines.append(f"| {arm} | " + " | ".join(cells) + " |")
+
+    # paired tests: tuned vs every other arm on the headline sets (same items, one-sided bootstrap)
     if "tuned" in res:
-        base_arms = [a for a in ("base_zero", "base_fewshot") if a in res]
-        if base_arms:
-            best = max(base_arms, key=lambda a: summary[a].get("headline", {}).get("policy_correctness_at_1", {}).get("value") or 0)
-            ta = {x["id"]: x["correct"] for s in HEADLINE_SETS for x in res["tuned"].get(s, [])}
-            ba = {x["id"]: x["correct"] for s in HEADLINE_SETS for x in res[best].get(s, [])}
+        tests = []
+        ta = {x["id"]: x["correct"] for s in HEADLINE_SETS for x in res["tuned"].get(s, [])}
+        for other in [a for a in arms if a not in ("tuned", "gold")]:
+            ba = {x["id"]: x["correct"] for s in HEADLINE_SETS for x in res[other].get(s, [])}
             ids = sorted(set(ta) & set(ba))
+            if not ids:
+                continue
             p = paired_bootstrap([ta[i] for i in ids], [ba[i] for i in ids])
-            summary["paired_test"] = {"tuned_vs": best, "n": len(ids), "p_value": p}
-            lines += ["", f"Paired bootstrap (tuned vs {best}, headline sets, n={len(ids)}): one-sided p = {p:.4f}"]
+            diff = (sum(ta[i] for i in ids) - sum(ba[i] for i in ids)) / len(ids)
+            tests.append({"tuned_vs": other, "n": len(ids), "diff_pp": round(100 * diff, 1), "p_value": p})
+        if tests:
+            summary["paired_tests"] = tests
+            lines += ["", "## Paired bootstrap, tuned vs each arm (headline sets, same items, one-sided)", "",
+                      "| tuned vs | n | difference (pp) | p |", "|---|---|---|---|"]
+            lines += [f"| {t['tuned_vs']} | {t['n']} | {t['diff_pp']:+.1f} | {t['p_value']:.4f} |" for t in tests]
 
     asi = autoscientist_info(tag)
     if asi:

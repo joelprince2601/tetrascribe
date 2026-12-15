@@ -327,7 +327,7 @@
       "kind": "run",
       "stage": "autoscientist_pilot2",
       "estimated_credits": null,
-      "actual_credits": null,
+      "actual_credits": 3.41,
       "balance_before": 1096.0,
       "balance_after_launch": 1093.0,
       "launch_charge": 3.0,
@@ -358,7 +358,11 @@
         "prompt": "prompt",
         "completion": "completion"
       },
-      "id": "cfab03ef-d23f-4e3f-ba42-0b159cc7bf77"
+      "id": "cfab03ef-d23f-4e3f-ba42-0b159cc7bf77",
+      "balance_after": 1073.594162,
+      "actual_basis": "balance_diff minus 19.0 launched by 1 overlapping runs",
+      "settled_at": "2026-12-15T15:49:55",
+      "settled_t": 1797329995.9171023
     },
     {
       "kind": "run",

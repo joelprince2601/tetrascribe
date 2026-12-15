@@ -596,6 +596,20 @@ def stage_watch(client, args) -> None:
         time.sleep(300)
 
 
+def _extract_checkpoint(archive: Path, dest: Path) -> None:
+    """The download is named .tgz but is a zstd-compressed tar (magic 28 b5 2f fd); handle both."""
+    with archive.open("rb") as fh:
+        magic = fh.read(4)
+    if magic == b"\x28\xb5\x2f\xfd":
+        import zstandard
+
+        with archive.open("rb") as fh, zstandard.ZstdDecompressor().stream_reader(fh) as zr, tarfile.open(fileobj=zr, mode="r|") as tf:
+            tf.extractall(dest, filter="data")
+    else:
+        with tarfile.open(archive) as tf:
+            tf.extractall(dest, filter="data")
+
+
 def stage_download(client, args) -> None:
     st = load_state()
     tag = _run_tag(args)
@@ -609,11 +623,11 @@ def stage_download(client, args) -> None:
         rec["wall_clock_minutes"] = round((rec["ready_at"] - rec["launched_at"]) / 60, 1)
     out = ROOT / "checkpoints" / f"{rid}.tgz"
     out.parent.mkdir(exist_ok=True)
-    with client.autoscientist.with_streaming_response.download(rid) as r:
-        r.stream_to_file(str(out))
+    if not out.exists() or out.stat().st_size == 0:
+        with client.autoscientist.with_streaming_response.download(rid) as r:
+            r.stream_to_file(str(out))
     dest = ROOT / "checkpoints" / tag
-    with tarfile.open(out) as tf:
-        tf.extractall(dest, filter="data")
+    _extract_checkpoint(out, dest)
     files = sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file())
     adapter_dirs = sorted({str(p.parent.relative_to(ROOT)) for p in dest.rglob("adapter_config.json")})
     C.settle(tag, client)  # training has no estimate: the balance diff is the only cost data

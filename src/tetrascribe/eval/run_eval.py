@@ -140,9 +140,17 @@ class AdaptionChatGenerator:
 
     def one(self, prompt: str, max_new_tokens: int) -> str:
         kw = {"reasoning_effort": self.reasoning_effort} if self.reasoning_effort else {}
-        r = self.client.chat.completions.create(model=self.api_model, messages=[{"role": "user", "content": prompt}],
-                                                temperature=0.0, max_tokens=max_new_tokens, **kw)
-        return (r.choices[0].message.content or "").strip()
+        last = None
+        for attempt in range(6):
+            try:
+                r = self.client.chat.completions.create(model=self.api_model, messages=[{"role": "user", "content": prompt}],
+                                                        temperature=0.0, max_tokens=max_new_tokens, **kw)
+                return (r.choices[0].message.content or "").strip()
+            except Exception as e:  # noqa: BLE001 - 5xx and 429 from the platform: back off and retry
+                last = e
+                time.sleep(min(120, 10 * 2 ** attempt))
+        # still failing: record it explicitly (scored as a wrong answer for this arm, and counted in the report)
+        return f"# API_ERROR: {type(last).__name__}"
 
 
 def load_subset(path: str | None) -> dict[str, set[str]] | None:
@@ -155,7 +163,14 @@ def load_subset(path: str | None) -> dict[str, set[str]] | None:
 def run_set(gen, arm: str, items: list[dict], out_path: Path, batch_size: int, concurrency: int, max_new_tokens: int) -> list[dict]:
     """Generate for every item, appending each result to <set>.partial.jsonl; resume from it if present."""
     part = out_path.with_name(out_path.stem + ".partial.jsonl")
-    done = {r["id"]: r for r in read_jsonl(part)} if part.exists() else {}
+    want = {it["id"] for it in items}
+    done: dict[str, dict] = {}
+    if out_path.exists():  # a finished set from an earlier session: keep its rows, generate only what is missing
+        done.update({r["id"]: r for r in read_jsonl(out_path) if r["id"] in want})
+    if part.exists():
+        done.update({r["id"]: r for r in read_jsonl(part) if r["id"] in want})
+    if len(done) == len(want) and not part.exists():
+        return [done[it["id"]] for it in items]
     todo = [it for it in items if it["id"] not in done]
     lock = threading.Lock()
     n_total = len(items)

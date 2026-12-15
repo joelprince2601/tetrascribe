@@ -19,15 +19,31 @@ applies it.
 - Adapter: LoRA, trained with Adaption AutoScientist (run `{as_run_id}`)
 - All numbers on this card come from `{model_tag}`. Results for other base models are reported separately and never mixed.
 
+Live demo (CPU, free tier): https://huggingface.co/spaces/{hf_space}
+
 ## Intended use
 
 Propose, verify, then apply. A human reviews the YAML and the verifier report before anything reaches a cluster. Not for
 unattended production enforcement.
 
+### Run it on a laptop CPU (llama.cpp)
+
+The repo ships the LoRA as a GGUF adapter (`gguf/tetrascribe-lora-f16.gguf`). Pair it with any GGUF of the base model:
+
+```bash
+huggingface-cli download bartowski/Qwen_Qwen3.5-4B-GGUF Qwen_Qwen3.5-4B-Q4_0.gguf --local-dir .
+huggingface-cli download {hf_model} gguf/tetrascribe-lora-f16.gguf --local-dir .
+llama-server -m Qwen_Qwen3.5-4B-Q4_0.gguf --lora gguf/tetrascribe-lora-f16.gguf --reasoning off --temp 0 --top-k 1
+```
+
+Then verify whatever it writes:
+
 ```bash
 pip install "tetrascribe @ git+{github_url}"
-tetrascribe "block anything in pods labeled app=db from writing under /etc, and alert on reads of /etc/shadow" --adapter {hf_model}
+tetrascribe --file policy.yaml          # syntax, CRD schema, catalog, lint
 ```
+
+### transformers + PEFT
 
 ```python
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -54,8 +70,19 @@ Supported hooks (all copied from upstream Tetragon v1.8.0 examples): `security_f
 
 ## Evaluation
 
-Base model for every row below: `{model_tag}`. Same frozen test sets, same prompts, greedy decoding, `max_new_tokens` 700.
-Arms: base zero-shot, base few-shot (output contract, hook catalog and four examples in the prompt), tuned.
+Base model for every row below: `{model_tag}`. Same frozen test sets, same prompts, greedy decoding, thinking off,
+`max_new_tokens` 700.
+
+Arms:
+- **base_zero**: the base model with only the request.
+- **base_fewshot**: the base model with the output contract, the hook catalog and four worked examples in the prompt.
+- **tuned**: TetraScribe, with only the request.
+- **frontier_zero** and **frontier_fewshot**: `qwen3.5-397b` (about 100 times larger, same model family) through the Adaption chat API, with reasoning off. Same prompts, same verifier. A reference point, not a model we trained.
+
+How it was run: no GPU was available, so every local arm ran on a 4-core laptop CPU in llama.cpp (build b13304). The base is
+bartowski's `Q4_0` GGUF of the base model, and the tuned arm adds our LoRA as an f16 GGUF adapter at runtime. Q8_0 was 2.3
+times slower on this machine. All arms are scored on the same 420 items: a stratified subset fixed before any model ran
+(`eval_sets/cpu_subset.json`), with T3 and T4 kept whole. Reproduce with `scripts/cpu_eval.py`.
 
 {eval_tables}
 
@@ -64,9 +91,16 @@ hooks and arguments, gives the right verdict on every replayed event trace, and 
 AutoScientist's own `best_win_rate` ({best_win_rate}) is a pairwise judge score and does not measure YAML validity, so we
 report it but do not lead with it.
 
-Test sets: T1 in-distribution (300), T2 compositional out-of-distribution with held-out operator, scope and value
-combinations (300), T3 messy human intents (60 hand-written by the author plus 40 labeled `synthetic_human`), T4 safety and
-refusal (80), T5 event log to policy (150), T6 multilingual (hi, ta, bn, es).
+Test sets (all frozen before training):
+- **T1** in distribution (300).
+- **T2** compositional out of distribution, with held-out operator, scope and value combinations (300).
+- **T3** messy human-style requests (100):
+  - 60 were written by a separate model instance with no access to our data, templates or code, then gold-labeled; every gold passes the verifier.
+  - 40 are hand-built hard cases.
+  - None were written by the project author.
+- **T4** safety and refusal (80).
+- **T5** event log to policy (150).
+- **T6** multilingual (205: hi, ta, bn, es), machine-translated by Adaption translate and gated for literal preservation.
 
 ## Training data and how Adaption was used
 
@@ -93,7 +127,8 @@ port, label and namespace survives and the audit or enforcement verb keeps its m
 
 - The behavior simulator models the policy language, not the kernel: one selector per hook (first match wins), plain string prefix and suffix matching, CIDR and port matching, pod labels and namespaces, no TOCTOU, rate limits or kernel version effects.
 - Seven hooks, kprobes only. No DNS names, HTTP, TLS or UDP.
-- English plus four languages; translated intents were produced by Adaption translate and spot-checked.
+- English plus four languages. Translated intents (training and T6) come from Adaption translate, gated so every literal survives; they are not native-written.
+- CPU evaluation used a Q4_0 base and a 420-item subset; numbers on a GPU with bf16 weights may differ slightly.
 - Synthetic training data; real cluster validation was limited to schema checks.
 
 ## License

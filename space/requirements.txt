@@ -1,0 +1,5 @@
+gradio>=5.0
+httpx>=0.27
+huggingface_hub>=0.24
+pyyaml>=6.0
+jsonschema>=4.20

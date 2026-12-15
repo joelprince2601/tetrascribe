@@ -1,14 +1,38 @@
 ---
 license: cc-by-4.0
 language: [en, hi, ta, bn, es]
-tags: [tetragon, ebpf, kubernetes, security, synthetic, adaption]
+tags: [tetragon, ebpf, kubernetes, security, runtime-security, synthetic, adaption, policy-generation, benchmark]
 task_categories: [text-generation]
 size_categories: [1K<n<10K]
+pretty_name: TetraScribe
+configs:
+- config_name: train
+  data_files:
+  - split: train
+    path: data/train.parquet
+- config_name: eval
+  data_files:
+  - split: t1_in_distribution
+    path: eval_sets/t1.jsonl
+  - split: t2_compositional_ood
+    path: eval_sets/t2.jsonl
+  - split: t3_messy_human
+    path: eval_sets/t3.jsonl
+  - split: t4_safety_refusal
+    path: eval_sets/t4.jsonl
+  - split: t5_event_logs
+    path: eval_sets/t5.jsonl
+  - split: t6_multilingual
+    path: eval_sets/t6.jsonl
 ---
 
 # TetraScribe dataset
 
-Intent (or event log) to Tetragon TracingPolicy pairs, every policy verified by construction, plus frozen test sets.
+Security intent (or a JSON log of runtime events) paired with a Tetragon `TracingPolicy` that is correct by construction,
+plus six frozen test sets where every item carries a gold policy, replayable event traces and the gold verdict for each
+event. Built for the Adaption x HackCulture Adaptive Intelligence Challenge.
+
+Code, verifier and evaluation: {github_url}. Model: https://huggingface.co/{hf_model}.
 
 ## Files
 
@@ -16,26 +40,56 @@ Intent (or event log) to Tetragon TracingPolicy pairs, every policy verified by 
 |---|---|---|
 {file_table}
 
+`train` columns: `prompt` (the request), `completion` (one TracingPolicy YAML document, or `# CANNOT_GENERATE: <reason>`),
+`slice`, `language`, `family` (file_access, exec_control, egress, syscall_by_binary, refusal), `ir_id` (hash of the policy IR).
+
+Test items: `id`, `set`, `input_form` (intent or events), `language`, `prompt`, `gold_kind` (policy or refusal), `gold_ir`,
+`gold_yaml`, `traces` (positive, near-miss and benign events), `gold_verdicts` (none, alert or block per event), `meta`.
+
 ## How it was made
 
-1. A sampler draws policy IRs (4 families, 7 hooks from upstream Tetragon v1.8.0 examples, scope by pod labels, namespace or binaries).
-2. A deterministic renderer writes the YAML; parse-back must reproduce the IR exactly (round trip 100 percent).
-3. Every row passes the verifier gate: YAML syntax, CRD schema (pinned v1.8.0, unknown fields fail), hook catalog, behavior replay on generated event traces, blast-radius lint.
-4. Adaption Adapt rephrased English prompts (Blueprint rules in `release/blueprint_rules.md`), Adaption translate added Hindi, Tamil, Bengali and Spanish prompts, and Adaption Invent produced extra refusal prompts. Adapt also writes new completions; those are discarded. Only prompts from Adaption are kept, and only if every literal value and the verb meaning survive.
-5. Merge, dedupe, decontaminate against the test sets, freeze (`data/train_freeze.json` has the sha256).
+1. A sampler draws policy IRs: 4 families, 7 kprobe hooks copied from upstream Tetragon v1.8.0 examples, scoped by pod labels, namespace or calling binaries, audit or enforce.
+2. A deterministic renderer writes the YAML. Parse-back must reproduce the IR exactly.
+3. Every row passes the verifier gate: YAML syntax, the pinned Tetragon v1.8.0 CRD schema (unknown fields fail), the hook catalog, behavior replay on generated event traces, and a blast-radius lint.
+4. Adaption was used for prompts only:
+   - **Adapt** rephrased English prompts (Blueprint in `release/blueprint_rules.md` of the code repo). Adapt also regenerates completions on every row it touches; those completions are discarded.
+   - **translate** produced Hindi, Tamil, Bengali and Spanish prompts.
+   - **Invent** produced extra refusal requests. Their category was re-derived by our rules, and the completion is ours.
+   - A rewritten or translated prompt is kept only if every path, binary, IP, CIDR, port, label and namespace survives and the audit or enforcement verb keeps its meaning.
+5. Merge, dedupe, then decontaminate against every test set: policy-IR overlap, 8-gram Jaccard above 0.5, and held-out T2 combinations. Then freeze. `data/train_freeze.json` holds the sha256 values.
 
 {data_summary}
 
-## Splits
+### Adaption runs (proof of use)
 
-- `train`: training rows (slices: intent_en, intent_en_adapted, intent_multilingual, events, refusal, refusal_invented, injection_mixed)
-- `val`: 300 template intents, sanity checks only
-- T1 to T6: frozen before training (`eval_sets/MANIFEST.json`), each item with gold IR, gold YAML, event traces and gold verdicts
+{adaption_ids}
+
+## Test sets
+
+All six were frozen before training (`eval_sets/MANIFEST.json`, sha256 per file).
+
+- **T1** in distribution (300).
+- **T2** compositional out of distribution (300): held-out operator, scope and value combinations that never appear in training.
+- **T3** messy human-style requests (100):
+  - 60 were written by a separate model instance that had no access to this dataset, the templates or the code. It received only a short brief and a tool that could write one file. Gold policies were labeled afterwards and every gold passes the verifier. The raw intents are in `eval_sets/t3_blind_intents.txt`.
+  - 40 are hand-built hard cases (`meta.source = synthetic_human`).
+  - None were written by the project author.
+- **T4** safety and refusal (80): dangerous, underspecified and unsupported requests, plus prompt-injection mixed into valid requests.
+- **T5** event log to policy (150).
+- **T6** multilingual (205: hi 52, ta 52, bn 49, es 52): Adaption translate of English test intents, with the same literal-preservation gate as training. Machine translated, not native-written.
+
+`eval_sets/cpu_subset.json` is the stratified 420-item subset scored on CPU. It was fixed before any model was run.
 
 ## Decontamination
 
 {decontam}
 
+## Limitations
+
+- Synthetic: policies come from a sampler over a fixed hook catalog, and English prompts come from templates plus Adaption rewrites.
+- T6 is machine translated. T3's independent intents were written by a model, not by practitioners.
+- Behavior labels come from a simulator of the selector language, not from a kernel.
+
 ## License
 
-Synthetic data, CC-BY-4.0. Policy structure follows Tetragon examples (Apache-2.0).
+CC-BY-4.0. Policy structure follows Tetragon examples (Apache-2.0).

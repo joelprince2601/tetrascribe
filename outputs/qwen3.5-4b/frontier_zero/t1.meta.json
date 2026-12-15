@@ -1,0 +1,18 @@
+{
+  "arm": "frontier_zero",
+  "model_tag": "qwen3.5-4b",
+  "model": "Qwen/Qwen3.5-4B",
+  "api_model": "qwen3.5-397b",
+  "adapter": null,
+  "set": "t1",
+  "n": 70,
+  "subset": "eval_sets/cpu_subset.json",
+  "decoding": {
+    "greedy": true,
+    "max_new_tokens": 700
+  },
+  "thinking": false,
+  "backend": "adaption",
+  "backend_note": "Adaption chat API, qwen3.5-397b, reasoning_effort=none, temperature 0",
+  "wall_seconds_this_session": 373.7
+}

@@ -11,3 +11,6 @@ data/adaption_raw/
 kaggle.json
 logs/
 .adaption.lock
+space/pkg/
+outputs/*.log
+outputs/**/*.partial.jsonl

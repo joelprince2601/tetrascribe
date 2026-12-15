@@ -10,6 +10,7 @@ import json
 import re
 
 from .build import DATA, EVAL, ROOT, read_jsonl
+from .freeze import blind_lines as freeze_lines
 
 REL = ROOT / "release"
 STATE = DATA / "adaption_state.json"
@@ -36,20 +37,27 @@ def adaption_table() -> str:
         if e.get("kind") == "run":
             credits[e["stage"]] = (e.get("estimated_credits"), e.get("actual_credits"))
     what = {
-        "adapt_pilot": "Adapt pilot, prompt rephrase", "adapt": "Adapt, prompt rephrase with Blueprint",
+        "adapt_pilot": "Adapt pilot, prompt rephrase (Blueprint v1)", "adapt_pilot2": "Adapt pilot, Blueprint v2 test (kept v1)",
+        "adapt": "Adapt, prompt rephrase with Blueprint v1",
         "expand_pilot": "translate pilot", "expand": "translate (Expand) hi, ta, bn, es",
         "invent_pilot": "Invent pilot, refusals", "invent": "Invent, refusal slice", "t6": "translate, T6 test set",
-        "autoscientist_pilot": "AutoScientist SFT pilot", "autoscientist": "AutoScientist SFT main run",
+        "autoscientist_pilot": "AutoScientist 2B pilot, cancelled (launched with 6,348 general rows by a row-count bug; no refund)",
+        "autoscientist_pilot2": "AutoScientist SFT pilot, Qwen3.5-2B, 998 rows", "autoscientist": "AutoScientist SFT main run, Qwen3.5-4B, 7,446 rows",
     }
     for k, label in what.items():
         if k not in st:
             continue
         r = st[k]
         est, act = credits.get(k, (None, r.get("actual_credits")))
+        if act is None:
+            led_e = next((e for e in reversed(led["entries"]) if e.get("stage") == k and e.get("kind") == "run"), {})
+            act = led_e.get("actual_credits") or led_e.get("launch_charge")
         ds = r.get("dataset_id") or ""
         src = r.get("source_dataset_id")
         ds_cell = f"`{ds}`" + (f" (source `{src}`)" if src else "")
-        rows.append(f"| {k} | {label} | {ds_cell} | `{r.get('run_id') or ''}` | {est} / {act} |")
+        est_cell = "no estimate API" if est is None else est
+        run_cell = f"`{r['run_id']}`" if r.get("run_id") else ""
+        rows.append(f"| {k} | {label} | {ds_cell} | {run_cell} | {est_cell} / {act} |")
     if len(rows) == 2:
         rows.append("| (no Adaption stage has run yet) | | | | |")
     return "\n".join(rows)
@@ -76,8 +84,9 @@ def eval_tables(tag: str) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="Qwen/Qwen3.5-4B")
-    ap.add_argument("--hf-model", default="<hf-user>/tetrascribe")
-    ap.add_argument("--hf-dataset", default="<hf-user>/tetrascribe-data")
+    ap.add_argument("--hf-model", default="JoelPrince26/tetrascribe-qwen3.5-4b")
+    ap.add_argument("--hf-dataset", default="JoelPrince26/tetrascribe-data")
+    ap.add_argument("--hf-space", default="JoelPrince26/tetrascribe")
     ap.add_argument("--github", default="https://github.com/joelprince2601/tetrascribe")
     args = ap.parse_args()
     tag = args.model.split("/")[-1].lower()
@@ -88,7 +97,7 @@ def main() -> None:
         "license_id": "gemma" if gemma else "apache-2.0", "base_model": args.model, "model_tag": tag,
         "base_model_note": "Gemma Terms of Use apply" if gemma else "Apache-2.0",
         "as_run_id": run.get("run_id", "not run yet"), "best_win_rate": run.get("best_win_rate", "n/a"),
-        "hf_model": args.hf_model, "hf_dataset": args.hf_dataset, "github_url": args.github,
+        "hf_model": args.hf_model, "hf_dataset": args.hf_dataset, "github_url": args.github, "hf_space": args.hf_space,
         "eval_tables": eval_tables(tag), "data_summary": data_summary(), "adaption_ids": adaption_table(),
         "license_text": GEMMA_TERMS if gemma else QWEN_TERMS.format(base=args.model),
     }
@@ -99,12 +108,17 @@ def main() -> None:
              ("data/val.jsonl", len(read_jsonl(DATA / "val.jsonl")), "validation")]
     for f in sorted(EVAL.glob("t?.jsonl")):
         files.append((f"eval_sets/{f.name}", len(read_jsonl(f)), "frozen test set"))
+    files.append(("eval_sets/t6_source.jsonl", len(read_jsonl(EVAL / "t6_source.jsonl")), "English source items for T6"))
+    files.append(("eval_sets/t3_blind_intents.txt", len(freeze_lines()), "raw independently written T3 intents"))
+    files.append(("eval_sets/cpu_subset.json", sum(len(v) for v in json.loads((EVAL / "cpu_subset.json").read_text())["ids"].values()),
+                  "pre-registered CPU eval subset (ids)"))
     dec = _load(REL / "decontamination_report.json", {})
     dec_text = (f"IR hash overlap with test: {len(dec.get('ir_hash_overlap', []))}. 8-gram Jaccard above 0.5: "
                 f"{len(dec.get('ngram', {}).get('flagged', []))}. Held-out T2 combos or values in train: "
                 f"{len(dec.get('heldout_combo_or_value_in_train', []))}. Passed: {dec.get('passed')}.") if dec else "(not run)"
     dcard = (REL / "templates" / "dataset_card.md").read_text(encoding="utf-8").format(
-        file_table="\n".join(f"| `{a}` | {b} | {c} |" for a, b, c in files), data_summary=data_summary(), decontam=dec_text)
+        file_table="\n".join(f"| `{a}` | {b} | {c} |" for a, b, c in files), data_summary=data_summary(), decontam=dec_text,
+        github_url=args.github, hf_model=args.hf_model, adaption_ids=adaption_table())
     (REL / "dataset_card.md").write_text(dcard, encoding="utf-8")
 
     readme = ROOT / "README.md"
