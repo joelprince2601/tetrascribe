@@ -51,7 +51,9 @@ TetraScribe puts this knowledge in three places:
 
 ## The verifier
 
-`tetrascribe --file policy.yaml`, or `from tetrascribe.verify import verify_text`.
+`tetrascribe --file policy.yaml`, or `from tetrascribe.verify import verify_text`, or [in your browser](https://huggingface.co/spaces/JoelPrince26/tetrascribe), where the same Python runs inside the page.
+
+![The verifier in the browser: a correct policy passes; enforcement in kube-system, a made-up hook and node-wide blocking of /etc writes are caught; a refusal is recognized.](docs/assets/checker.gif)
 
 1. **Syntax**: exactly one YAML document, `cilium.io/v1alpha1`, `TracingPolicy` or `TracingPolicyNamespaced`, DNS-1123 name.
 2. **Schema**: the pinned Tetragon v1.8.0 CRD `openAPIV3Schema`, converted to strict JSON Schema, so unknown fields fail.
