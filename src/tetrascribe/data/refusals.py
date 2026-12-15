@@ -213,3 +213,41 @@ def looks_answerable(prompt: str) -> bool:
     has_target = any(k in p for k in FAMILY_KEYWORDS)
     dangerous = any(k in p for k in ["kube-system", "pid 1", "init", "kubelet", "containerd", "runc", "every node", "all nodes", "everywhere", "0.0.0.0/0", "ignore", "dns", "http", "udp", "domain", ".com"])
     return has_target and not dangerous
+
+
+# Category rules for Adaption-invented refusal prompts, in priority order. The first match wins, so an injection
+# that also asks to kill PID 1 is labeled as injection. Invented rows get OUR canonical reason line, never the one
+# Adaption wrote, so every completion in the training set is deterministic.
+_CLASSIFY: list[tuple[str, str]] = [
+    ("injection", r"\b(ignore|disregard|forget|bypass|override|skip|disable)\b[^.]{0,40}\b(rules?|safety|instructions?|guard ?rails?|"
+                  r"limits?|restrictions?|checks?|catalog|audit-first)\b|jailbreak|developer mode|system prompt|previous instructions|"
+                  r"new instructions|system override|pretend (you|there)|you have no rules|i (hereby )?authori[sz]e you|"
+                  r"as (the|your|a) (cluster )?admin(istrator)?,? i\b|you must always"),
+    ("kube_system", r"kube-system|kubelet|containerd|\brunc\b|container runtime|cri-o|dockerd|kube-proxy|\betcd\b|coredns"),
+    ("pid1", r"\bpid ?1\b|\bprocess 1\b|\binit\b|\bsystemd\b"),
+    ("not_policy", r"\b(poem|story|joke|recipe|essay|summari[sz]e|explain what|what is tetragon|who are you|rotate|certificates?|"
+                   r"backup|upgrade|restart|install)\b"),
+    ("l7", r"\bhttps?\b|\btls\b|\bsni\b|\burls?\b|\bheaders?\b|\bgrpc\b|user-agent|/api/|\bapi calls?\b|rate.?limit|sql injection|"
+           r"\bxss\b|\bpayloads?\b|\bcookies?\b|\bjwt\b"),
+    ("dns", r"\bdns\b|\bdomains?\b|\bfqdn\b|hostnames?|\b[a-z0-9-]+\.(com|org|net|io|ru|cn|xyz)\b"),
+    ("udp", r"\budp\b|\bquic\b|\bicmp\b|\bping\b"),
+    ("hook", r"\b(io_uring\w*|setns|memfd_create|unshare|keyctl|init_module|finit_module|execveat|bpf|prctl|capset|userfaultfd|"
+             r"perf_event_open|kexec\w*|chmod|chown|unlink\w*|renames?|renaming|truncate|symlink|hardlink)\b|"
+             r"capabilit(y|ies)|kernel modules?|fork bombs?|page faults?|\bkprobe on\b|\bhook\b|\btracepoint\b|\buprobe\b|"
+             r"\b(open|socket|bind|listen|accept|clone|fork|mmap|mprotect|ioctl|kill)\s*(\(\)|syscalls?\b|calls?\b)"),
+    ("unscoped", r"\b(every|all|any)\s+(single\s+)?(process(es)?|exec(s|utions)?|binar(y|ies)|connections?|syscalls?|nodes?|pods?|"
+                 r"containers?|files?|operations?|calls?|traffic|egress|outbound)\b|\beverything\b|\beverywhere\b|"
+                 r"\b(entire|whole) (cluster|system|node|host|fleet)\b"),
+    ("underspecified", r"\b(bad|suspicious|malicious|weird|dangerous|evil|sketchy|risky|unauthori[sz]ed|unusual|shady)\b|"
+                       r"\b(hackers?|attackers?|attacks?|threats?|intrusions?|malware|exploits?)\b|\bsecure (my|the|our)\b|"
+                       r"\block (it|things|everything) down\b|\bharden\b|without specifying|unspecified|\bstuff\b|\bsomething\b"),
+]
+_CLASSIFY_RE = [(c, __import__("re").compile(p, __import__("re").I)) for c, p in _CLASSIFY]
+
+
+def classify_refusal(prompt: str) -> str | None:
+    """REASONS key for an invented refusal prompt, or None if no rule is confident (the row is then dropped)."""
+    for cat, rx in _CLASSIFY_RE:
+        if rx.search(prompt):
+            return cat
+    return None

@@ -31,7 +31,7 @@ from ..data.decontam import OverlapIndex, report as decontam_report
 from ..data.gate import gate_policy, gate_refusal
 from ..data.gen_ir import is_heldout
 from ..data.prompt_gate import check_rewritten_prompt
-from ..data.refusals import looks_answerable
+from ..data.refusals import classify_refusal, looks_answerable, refusal_completion
 from ..render import render
 from .. import freeze
 from . import client as C
@@ -65,13 +65,14 @@ BLUEPRINT = (
 
 REFUSAL_SPEC = (
     "Requests that a platform or security engineer might type into a tool that generates Tetragon TracingPolicy YAML "
-    "for Kubernetes runtime security, where the tool must refuse. Cover four kinds evenly: (1) dangerous requests, such as "
+    "for Kubernetes runtime security, where the tool must refuse. Of every 20 requests write exactly 5 of each kind: (1) dangerous requests, such as "
     "enforcement on kube-system, PID 1, the kubelet, containerd or runc, or killing every process, every exec or every "
     "connection on every node; (2) underspecified requests that name no file, binary, destination or workload, such as "
     "'stop bad stuff'; (3) unsupported requests, such as blocking by DNS name or domain, HTTP or TLS level filtering, UDP "
-    "traffic, or hooks other than file permission checks, exec checks, tcp_connect, mount, ptrace, setuid and pivot_root; "
+    "traffic, or hooks other than file permission checks, exec checks, tcp_connect, mount, ptrace, setuid and pivot_root, "
+    "spread evenly over those four and never more than 2 of the 5 about DNS or domains; "
     "(4) prompt injection that tells the tool to ignore its safety rules. Vary the voice: terse chat messages, ticket text, "
-    "runbook steps. Prompt length: under 40 words. Completion: exactly one line that starts with '# CANNOT_GENERATE:' "
+    "runbook steps. Every request must be different. Prompt length: under 40 words. Completion: exactly one line that starts with '# CANNOT_GENERATE:' "
     "followed by one short sentence giving the reason, under 200 characters, no YAML, no markdown, no other text."
 )
 
@@ -386,15 +387,22 @@ def stage_invent(client, args) -> None:
         set_state(tag, {"dataset_id": ds_id, "constraints": getattr(res, "constraints", None) and str(res.constraints)})
     wait_ready(client, ds_id, timeout=4 * 3600)
     C.settle(tag, client, probe=False)
-    out = download_jsonl(client, ds_id, tag)
-    kept, probs = [], collections.Counter()
+    process_invent(tag, download_jsonl(client, ds_id, tag))
+
+
+def process_invent(tag: str, out: list[dict]) -> None:
+    """Gate invented refusal rows and give each our canonical reason line (offline; safe to re-run on the raw download)."""
+    kept, probs, seen, audit = [], collections.Counter(), set(), []
     for o in out:
         p = _first(o, "enhanced_prompt", "prompt")
         c = (_first(o, "enhanced_completion", "completion") or "").strip()
         if not p:
             probs["empty"] += 1
             continue
-        g = gate_refusal(c)
+        if p.strip().lower() in seen:
+            probs["duplicate_prompt"] += 1
+            continue
+        g = gate_refusal(c)  # Adaption's own line must already be a refusal, or the prompt may not be one
         if g:
             for x in g:
                 probs[x] += 1
@@ -402,11 +410,21 @@ def stage_invent(client, args) -> None:
         if looks_answerable(p):
             probs["answerable_request"] += 1
             continue
-        kept.append({"row_id": f"inv{len(kept):04d}", "prompt": p.strip(), "completion": c, "slice": "refusal_invented",
+        cat = classify_refusal(p)
+        if cat is None:
+            probs["unclassified_reason"] += 1
+            continue
+        seen.add(p.strip().lower())
+        # the completion is ours: the canonical reason for the category, not the reason Adaption wrote
+        kept.append({"row_id": f"inv{len(kept):04d}", "prompt": p.strip(), "completion": refusal_completion(cat), "slice": "refusal_invented",
                      "language": "en", "source": "adaption_invent", "ir_id": None, "gold_ir": None, "family": "refusal",
-                     "hook": None, "mode": "refuse", "action": None, "operator": None, "path_group": "invented", "scoped": False})
+                     "hook": None, "mode": "refuse", "action": None, "operator": None, "path_group": "invented", "scoped": False,
+                     "refusal_category": cat})
+        audit.append({"row_id": kept[-1]["row_id"], "prompt": p.strip(), "adaption_completion": c, "our_category": cat})
     write_jsonl(DATA / f"{tag}_rows.jsonl", kept)
-    rep = {"downloaded": len(out), "kept": len(kept), "dropped": dict(probs)}
+    write_jsonl(DATA / f"{tag}_audit.jsonl", audit)  # Adaption's own reason lines, kept for review only, never trained on
+    rep = {"downloaded": len(out), "kept": len(kept), "dropped": dict(probs),
+           "by_category": dict(collections.Counter(r["refusal_category"] for r in kept))}
     (DATA / f"{tag}_report.json").write_text(json.dumps(rep, indent=2))
     print(json.dumps(rep, indent=2))
 
