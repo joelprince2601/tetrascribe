@@ -1,0 +1,21 @@
+{
+  "downloaded": 300,
+  "kept": 249,
+  "dropped": {
+    "duplicate_prompt": 33,
+    "unclassified_reason": 12,
+    "answerable_request": 5,
+    "refusal_format": 1
+  },
+  "by_category": {
+    "dns": 53,
+    "pid1": 10,
+    "underspecified": 44,
+    "injection": 38,
+    "l7": 19,
+    "hook": 4,
+    "udp": 14,
+    "kube_system": 41,
+    "unscoped": 26
+  }
+}

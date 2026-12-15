@@ -1,0 +1,213 @@
+{
+  "total_credits": 1250.0,
+  "entries": [
+    {
+      "kind": "estimate",
+      "stage": "adapt_pilot",
+      "estimated_credits": 1.0,
+      "dataset_id": "5385faa9-b10e-40da-88db-fbf0fc13df41",
+      "rows": 60,
+      "column_mapping": {
+        "prompt": "prompt",
+        "completion": "completion"
+      },
+      "ts": "2026-12-15T12:37:44"
+    },
+    {
+      "kind": "run",
+      "stage": "adapt_pilot",
+      "estimated_credits": 1.0,
+      "actual_credits": 1.0,
+      "balance_before": 1250.0,
+      "ts": "2026-12-15T12:37:49",
+      "dataset_id": "5f88088d-dde3-40b2-bc1e-f9fa2493e75b",
+      "rows": 60,
+      "column_mapping": {
+        "prompt": "prompt",
+        "completion": "completion"
+      },
+      "run_id": "dataset-5f88088d-dde3-40b2-bc1e-f9fa2493e75b-1797318473615",
+      "balance_after": 1249.0
+    },
+    {
+      "kind": "estimate",
+      "stage": "expand_pilot",
+      "estimated_credits": 3.0,
+      "dataset_id": "2200b67b-5011-4bca-b238-280380be7b35",
+      "rows": 60,
+      "languages": [
+        "hi",
+        "ta",
+        "bn",
+        "es"
+      ],
+      "sample_rate": 1.0,
+      "ts": "2026-12-15T12:49:22"
+    },
+    {
+      "kind": "run",
+      "stage": "expand_pilot",
+      "estimated_credits": 3.0,
+      "actual_credits": 3.0,
+      "balance_before": 1249.0,
+      "ts": "2026-12-15T12:49:23",
+      "dataset_id": "b8a2b76e-a8f0-4eed-84c3-f957be6a963e",
+      "rows": 60,
+      "languages": [
+        "hi",
+        "ta",
+        "bn",
+        "es"
+      ],
+      "sample_rate": 1.0,
+      "balance_after": 1240.0,
+      "actual_basis": "balance_diff minus 6.0 launched by 1 overlapping runs",
+      "settled_at": "2026-12-15T12:52:47",
+      "settled_t": 1797319367.2635593
+    },
+    {
+      "kind": "estimate",
+      "stage": "invent_pilot",
+      "estimated_credits": 6.0,
+      "rows": 60,
+      "ts": "2026-12-15T12:52:31"
+    },
+    {
+      "kind": "run",
+      "stage": "invent_pilot",
+      "estimated_credits": 6.0,
+      "actual_credits": 6.0,
+      "balance_before": 1246.0,
+      "balance_after_launch": 1240.0,
+      "launch_charge": 6.0,
+      "ts": "2026-12-15T12:52:41",
+      "t": 1797319361.5199118,
+      "rows": 60,
+      "id": "e5dc1165-31f8-45e6-852d-31b72d66d951",
+      "actual_basis": "launch_charge",
+      "settled_at": "2026-12-15T13:13:08",
+      "settled_t": 1797320588.0562367
+    },
+    {
+      "kind": "estimate",
+      "stage": "adapt_pilot2",
+      "estimated_credits": 1.0,
+      "dataset_id": "a2c37dac-a58d-43ec-b908-d8b4c68c1544",
+      "rows": 60,
+      "column_mapping": {
+        "prompt": "prompt",
+        "completion": "completion"
+      },
+      "ts": "2026-12-15T12:52:43"
+    },
+    {
+      "kind": "estimate",
+      "stage": "adapt_pilot2",
+      "estimated_credits": 1.0,
+      "dataset_id": "a2c37dac-a58d-43ec-b908-d8b4c68c1544",
+      "rows": 60,
+      "column_mapping": {
+        "prompt": "prompt",
+        "completion": "completion"
+      },
+      "ts": "2026-12-15T13:30:45"
+    },
+    {
+      "kind": "run",
+      "stage": "adapt_pilot2",
+      "estimated_credits": 1.0,
+      "actual_credits": 1.0,
+      "balance_before": null,
+      "balance_after_launch": null,
+      "launch_charge": null,
+      "ts": "2026-12-15T13:30:50",
+      "t": 1797321650.3220193,
+      "dataset_id": "78e14abf-1832-45d4-87ce-2cab52701944",
+      "rows": 60,
+      "column_mapping": {
+        "prompt": "prompt",
+        "completion": "completion"
+      },
+      "run_id": "dataset-78e14abf-1832-45d4-87ce-2cab52701944-1797321654546",
+      "actual_basis": "estimate (balance probes off to save launch-rate quota; every pilot's charge equalled its estimate)",
+      "settled_at": "2026-12-15T13:41:44",
+      "settled_t": 1797322304.778425
+    },
+    {
+      "kind": "estimate",
+      "stage": "expand",
+      "estimated_credits": 29.0,
+      "dataset_id": "0917b7f9-37df-4f23-87bc-19316c8da6f5",
+      "rows": 720,
+      "languages": [
+        "hi",
+        "ta",
+        "bn",
+        "es"
+      ],
+      "sample_rate": 1.0,
+      "ts": "2026-12-15T13:31:15"
+    },
+    {
+      "kind": "run",
+      "stage": "expand",
+      "estimated_credits": 29.0,
+      "actual_credits": 29.0,
+      "balance_before": null,
+      "balance_after_launch": null,
+      "launch_charge": null,
+      "ts": "2026-12-15T13:31:16",
+      "t": 1797321676.1884675,
+      "dataset_id": "47ed442d-2002-4a6f-be62-1a11beec224c",
+      "rows": 720,
+      "languages": [
+        "hi",
+        "ta",
+        "bn",
+        "es"
+      ],
+      "sample_rate": 1.0,
+      "actual_basis": "estimate (balance probes off to save launch-rate quota; every pilot's charge equalled its estimate)",
+      "settled_at": "2026-12-15T13:35:26",
+      "settled_t": 1797321926.7596602
+    },
+    {
+      "kind": "estimate",
+      "stage": "t6",
+      "estimated_credits": 2.0,
+      "dataset_id": "69034557-98b1-447f-8423-34e8d9f8e3d9",
+      "rows": 120,
+      "languages": [
+        "hi",
+        "ta",
+        "bn",
+        "es"
+      ],
+      "sample_rate": 0.3,
+      "ts": "2026-12-15T13:31:48"
+    },
+    {
+      "kind": "estimate",
+      "stage": "invent",
+      "estimated_credits": 30.0,
+      "rows": 300,
+      "ts": "2026-12-15T13:32:26"
+    },
+    {
+      "kind": "run",
+      "stage": "invent",
+      "estimated_credits": 30.0,
+      "actual_credits": 30.0,
+      "balance_before": null,
+      "balance_after_launch": null,
+      "launch_charge": null,
+      "ts": "2026-12-15T13:32:36",
+      "t": 1797321756.9249249,
+      "rows": 300,
+      "id": "f6cf573f-f30d-4941-98fd-2e841893407a",
+      "actual_basis": "estimate (balance probes off to save launch-rate quota; every pilot's charge equalled its estimate)",
+      "settled_at": "2026-12-15T14:04:48",
+      "settled_t": 1797323688.5291078
+    }
+  ]
+}

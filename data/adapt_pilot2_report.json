@@ -1,0 +1,25 @@
+{
+  "downloaded": 60,
+  "kept": 41,
+  "dropped": {
+    "audit_prompt_has_enforcement_verb": 9,
+    "retargeted_to_other_policy_language": 12,
+    "added_literal": 1
+  },
+  "checks": {
+    "joined": 60,
+    "original_completion_hash_match": 60,
+    "adaption_generated_completion_discarded": 60
+  },
+  "join_rate": 1.0,
+  "fact_preservation_pass_rate": 0.683,
+  "kept_completion_hash_mismatch": 0,
+  "columns_seen": [
+    "completion",
+    "enhanced_completion",
+    "enhanced_prompt",
+    "ir_id",
+    "persona_injection",
+    "prompt"
+  ]
+}

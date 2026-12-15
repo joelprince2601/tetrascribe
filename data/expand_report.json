@@ -1,0 +1,27 @@
+{
+  "downloaded": 3600,
+  "translated_rows_joined": 2880,
+  "kept": 2739,
+  "fact_preservation_pass_rate": 0.951,
+  "kept_completion_hash_mismatch": 0,
+  "by_lang": {
+    "es": 706,
+    "ta": 683,
+    "bn": 657,
+    "hi": 693
+  },
+  "dropped": {
+    "source_rows_joined": 720,
+    "missing": 166,
+    "added_literal": 5
+  },
+  "columns_seen": [
+    "enhanced_completion",
+    "enhanced_prompt",
+    "original_completion",
+    "original_prompt",
+    "target_language",
+    "target_language_code",
+    "translation_join_id"
+  ]
+}

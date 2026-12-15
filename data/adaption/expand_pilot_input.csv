@@ -1,0 +1,1566 @@
+prompt,completion
+Track setuid calls from any binary other than sshd and su for workloads with labels tier=frontend and app=payments.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-setuid-unexpected-frontend""
+spec:
+  podSelector:
+    matchLabels:
+      tier: ""frontend""
+      app: ""payments""
+  kprobes:
+  - call: ""sys_setuid""
+    syscall: true
+    args:
+    - index: 0
+      type: ""int""
+    selectors:
+    - matchBinaries:
+      - operator: ""NotIn""
+        values:
+        - ""/usr/sbin/sshd""
+        - ""/bin/su""
+"
+Kill outbound TCP connections to 192.0.2.15 on pods matching component=cron.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-egress-192-0-2-15-cron""
+spec:
+  podSelector:
+    matchLabels:
+      component: ""cron""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""DAddr""
+        values:
+        - ""192.0.2.15""
+      matchActions:
+      - action: Sigkill
+"
+Kill any process making ptrace attach attempts from any binary other than gdb and strace in team=sre pods.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-ptrace-unexpected-sre""
+spec:
+  podSelector:
+    matchLabels:
+      team: ""sre""
+  kprobes:
+  - call: ""sys_ptrace""
+    syscall: true
+    args:
+    - index: 2
+      type: ""int""
+    selectors:
+    - matchBinaries:
+      - operator: ""NotIn""
+        values:
+        - ""/usr/bin/gdb""
+        - ""/usr/bin/strace""
+      matchActions:
+      - action: Sigkill
+"
+Kill any attempt to run chroot or scp when it is launched by dash or sh in role=build pods.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-exec-chroot-build""
+spec:
+  podSelector:
+    matchLabels:
+      role: ""build""
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/usr/sbin/chroot""
+        - ""/usr/bin/scp""
+      matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/bin/dash""
+        - ""/bin/sh""
+      matchActions:
+      - action: Sigkill
+"
+Notify me when a process modifies the file /proc/self/environ or /proc/1/environ in pods labeled tier=backend (namespace prod).,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: ""audit-write-proc-self-environ-backend""
+  namespace: ""prod""
+spec:
+  podSelector:
+    matchLabels:
+      tier: ""backend""
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/proc/self/environ""
+        - ""/proc/1/environ""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""2""
+"
+Reject execution of apt-get on pods matching tier=data in namespace ci.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: ""deny-exec-apt-get-data""
+  namespace: ""ci""
+spec:
+  podSelector:
+    matchLabels:
+      tier: ""data""
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/usr/bin/apt-get""
+      matchActions:
+      - action: Override
+        argError: -1
+"
+Record every execution of apk or busybox for workloads with label team=platform in namespace monitoring.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: ""audit-exec-apk-platform""
+  namespace: ""monitoring""
+spec:
+  podSelector:
+    matchLabels:
+      team: ""platform""
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/sbin/apk""
+        - ""/bin/busybox""
+"
+Terminate processes that try to execute scp or strace for workloads with label app=batch.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-exec-scp-batch""
+spec:
+  podSelector:
+    matchLabels:
+      app: ""batch""
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/usr/bin/scp""
+        - ""/usr/bin/strace""
+      matchActions:
+      - action: Sigkill
+"
+Observe only: outbound connections to port 9200 or 2379 for workloads with label app=auth.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-egress-port-9200-auth""
+spec:
+  podSelector:
+    matchLabels:
+      app: ""auth""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""DPort""
+        values:
+        - ""9200""
+        - ""2379""
+"
+Block /bin/bash or /usr/bin/vi from reading any path starting with /var/www/html or /srv/www in tier=edge and app=worker pods.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""deny-read-var-www-html-edge""
+spec:
+  podSelector:
+    matchLabels:
+      tier: ""edge""
+      app: ""worker""
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Prefix""
+        values:
+        - ""/var/www/html""
+        - ""/srv/www""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""4""
+      matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/bin/bash""
+        - ""/usr/bin/vi""
+      matchActions:
+      - action: Override
+        argError: -1
+"
+Log reads or writes of files in /etc by cat or curl for workloads with labels team=growth and role=cache.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-access-etc-cache""
+spec:
+  podSelector:
+    matchLabels:
+      team: ""growth""
+      role: ""cache""
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Prefix""
+        values:
+        - ""/etc""
+      matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/bin/cat""
+        - ""/usr/bin/curl""
+"
+"If any process opens for reading files under /lib/modules for workloads with label team=platform, kill the process.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-read-lib-modules-platform""
+spec:
+  podSelector:
+    matchLabels:
+      team: ""platform""
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Prefix""
+        values:
+        - ""/lib/modules""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""4""
+      matchActions:
+      - action: Sigkill
+"
+"I want an alert for pivot_root syscalls made by /bin/busybox, /usr/bin/python3 or /usr/bin/unshare on pods matching team=sre.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-pivot-root-sre""
+spec:
+  podSelector:
+    matchLabels:
+      team: ""sre""
+  kprobes:
+  - call: ""sys_pivot_root""
+    syscall: true
+    args:
+    - index: 0
+      type: ""string""
+    - index: 1
+      type: ""string""
+    selectors:
+    - matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/bin/busybox""
+        - ""/usr/bin/python3""
+        - ""/usr/bin/unshare""
+"
+Audit-only: report exec of /usr/bin/nsenter or /usr/bin/gcc in app=api and component=proxy pods.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-exec-nsenter-api""
+spec:
+  podSelector:
+    matchLabels:
+      app: ""api""
+      component: ""proxy""
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/usr/bin/nsenter""
+        - ""/usr/bin/gcc""
+"
+"Stop TCP connections to 192.0.2.15 on port 23, 2379 or 2375 in component=api and tier=data pods by killing the process.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-egress-192-0-2-15-port-23-api""
+spec:
+  podSelector:
+    matchLabels:
+      component: ""api""
+      tier: ""data""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""DAddr""
+        values:
+        - ""192.0.2.15""
+      - index: 0
+        operator: ""DPort""
+        values:
+        - ""23""
+        - ""2379""
+        - ""2375""
+      matchActions:
+      - action: Sigkill
+"
+"Kill tar, cat or perl that writes to any path starting with /var/run/secrets/kubernetes.io/serviceaccount for workloads with label team=growth.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-write-var-run-secrets-kubernetes-io-serviceacc-growth""
+spec:
+  podSelector:
+    matchLabels:
+      team: ""growth""
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Prefix""
+        values:
+        - ""/var/run/secrets/kubernetes.io/serviceaccount""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""2""
+      matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/bin/tar""
+        - ""/bin/cat""
+        - ""/usr/bin/perl""
+      matchActions:
+      - action: Sigkill
+"
+Block writes to any path starting with /var/run/secrets/kubernetes.io/serviceaccount by anything; the call should fail with EPERM.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""deny-write-var-run-secrets-kubernetes-io-serviceacc""
+spec:
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Prefix""
+        values:
+        - ""/var/run/secrets/kubernetes.io/serviceaccount""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""2""
+      matchActions:
+      - action: Override
+        argError: -1
+"
+"Make mount fail with EPERM when called by bash on pods matching team=risk, app=gateway (namespace prod).","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: ""deny-mount-gateway""
+  namespace: ""prod""
+spec:
+  podSelector:
+    matchLabels:
+      team: ""risk""
+      app: ""gateway""
+  kprobes:
+  - call: ""sys_mount""
+    syscall: true
+    args:
+    - index: 0
+      type: ""string""
+    - index: 1
+      type: ""string""
+    selectors:
+    - matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/bin/bash""
+      matchActions:
+      - action: Override
+        argError: -1
+"
+"Generate an event whenever any process writes to anything under /etc/ssh on pods matching component=etl, role=ingress, just observe, no blocking.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-write-etc-ssh-etl""
+spec:
+  podSelector:
+    matchLabels:
+      component: ""etl""
+      role: ""ingress""
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Prefix""
+        values:
+        - ""/etc/ssh""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""2""
+"
+"Make setuid fail with EPERM when called by sh on pods matching role=ingress, team=risk.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""deny-setuid-ingress""
+spec:
+  podSelector:
+    matchLabels:
+      role: ""ingress""
+      team: ""risk""
+  kprobes:
+  - call: ""sys_setuid""
+    syscall: true
+    args:
+    - index: 0
+      type: ""int""
+    selectors:
+    - matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/bin/sh""
+      matchActions:
+      - action: Override
+        argError: -1
+"
+Enforce: no any outbound TCP connection to a destination outside 10.96.0.0/12 and 172.16.0.0/12 in tier=frontend pods (namespace default).,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: ""kill-egress-not-10-96-0-0-frontend""
+  namespace: ""default""
+spec:
+  podSelector:
+    matchLabels:
+      tier: ""frontend""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""NotDAddr""
+        values:
+        - ""10.96.0.0/12""
+        - ""172.16.0.0/12""
+      matchActions:
+      - action: Sigkill
+"
+"Enforce: no any outbound TCP connection to a destination outside 10.96.0.0/12 made by /usr/bin/wget, /usr/bin/curl or /usr/bin/ncat in namespace web.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: ""kill-egress-not-10-96-0-0""
+  namespace: ""web""
+spec:
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""NotDAddr""
+        values:
+        - ""10.96.0.0/12""
+      matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/usr/bin/wget""
+        - ""/usr/bin/curl""
+        - ""/usr/bin/ncat""
+      matchActions:
+      - action: Sigkill
+"
+Can you write a policy that just logs TCP connects to port 9200 for workloads with label component=cron?,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-egress-port-9200-cron""
+spec:
+  podSelector:
+    matchLabels:
+      component: ""cron""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""DPort""
+        values:
+        - ""9200""
+"
+Terminate processes that try to execute /usr/local/bin/kubectl in app=worker pods.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-exec-kubectl-worker""
+spec:
+  podSelector:
+    matchLabels:
+      app: ""worker""
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/usr/local/bin/kubectl""
+      matchActions:
+      - action: Sigkill
+"
+Observe only: egress to port 1337 or 4444 in app=frontend pods.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-egress-port-1337-frontend""
+spec:
+  podSelector:
+    matchLabels:
+      app: ""frontend""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""DPort""
+        values:
+        - ""1337""
+        - ""4444""
+"
+Notify me when anything opens for reading /proc/1/environ cluster-wide.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-read-proc-1-environ""
+spec:
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/proc/1/environ""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""4""
+"
+Monitor any outbound TCP connection to a destination outside 10.96.0.0/12 and 172.16.0.0/12 in role=build pods.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-egress-not-10-96-0-0-build""
+spec:
+  podSelector:
+    matchLabels:
+      role: ""build""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""NotDAddr""
+        values:
+        - ""10.96.0.0/12""
+        - ""172.16.0.0/12""
+"
+Terminate the process when any workload process tries reading any file whose path ends with .pem.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-read-pem""
+spec:
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Postfix""
+        values:
+        - "".pem""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""4""
+      matchActions:
+      - action: Sigkill
+"
+Audit attempts to change UID with setuid from any binary other than sudo in pods labeled tier=backend and app=auth.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-setuid-unexpected-auth""
+spec:
+  podSelector:
+    matchLabels:
+      tier: ""backend""
+      app: ""auth""
+  kprobes:
+  - call: ""sys_setuid""
+    syscall: true
+    args:
+    - index: 0
+      type: ""int""
+    selectors:
+    - matchBinaries:
+      - operator: ""NotIn""
+        values:
+        - ""/usr/bin/sudo""
+"
+Notify me when a process reads files in /etc/kubernetes/pki on pods matching app=redis.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-read-etc-kubernetes-pki-redis""
+spec:
+  podSelector:
+    matchLabels:
+      app: ""redis""
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Prefix""
+        values:
+        - ""/etc/kubernetes/pki""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""4""
+"
+"If a process writes to files in /var/log/audit or /var/log, kill the process.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-write-var-log-audit""
+spec:
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Prefix""
+        values:
+        - ""/var/log/audit""
+        - ""/var/log""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""2""
+      matchActions:
+      - action: Sigkill
+"
+Can you write a policy that just logs egress to 203.0.113.0/24 or 10.0.0.0/8?,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-egress-203-0-113-0""
+spec:
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""DAddr""
+        values:
+        - ""203.0.113.0/24""
+        - ""10.0.0.0/8""
+"
+Let me know whenever someone runs /usr/bin/gdb when spawned from bash for workloads with label team=risk.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-exec-gdb-risk""
+spec:
+  podSelector:
+    matchLabels:
+      team: ""risk""
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/usr/bin/gdb""
+      matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/bin/bash""
+"
+Prevent anything from modifying files in /etc on pods matching role=queue.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""deny-write-etc-queue""
+spec:
+  podSelector:
+    matchLabels:
+      role: ""queue""
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Prefix""
+        values:
+        - ""/etc""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""2""
+      matchActions:
+      - action: Override
+        argError: -1
+"
+Stop egress to 169.254.169.254 made by /bin/bash in pods labeled tier=backend and team=risk by killing the process.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-egress-169-254-169-254-backend""
+spec:
+  podSelector:
+    matchLabels:
+      tier: ""backend""
+      team: ""risk""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""DAddr""
+        values:
+        - ""169.254.169.254""
+      matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/bin/bash""
+      matchActions:
+      - action: Sigkill
+"
+Deny attempts to change UID with setuid from any binary other than sudo and su in pods labeled app=gateway.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""deny-setuid-unexpected-gateway""
+spec:
+  podSelector:
+    matchLabels:
+      app: ""gateway""
+  kprobes:
+  - call: ""sys_setuid""
+    syscall: true
+    args:
+    - index: 0
+      type: ""int""
+    selectors:
+    - matchBinaries:
+      - operator: ""NotIn""
+        values:
+        - ""/usr/bin/sudo""
+        - ""/bin/su""
+      matchActions:
+      - action: Override
+        argError: -1
+"
+"I want an alert for pivot_root calls made by /usr/bin/python3 or /bin/busybox on pods matching component=cron, role=scheduler.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-pivot-root-cron""
+spec:
+  podSelector:
+    matchLabels:
+      component: ""cron""
+      role: ""scheduler""
+  kprobes:
+  - call: ""sys_pivot_root""
+    syscall: true
+    args:
+    - index: 0
+      type: ""string""
+    - index: 1
+      type: ""string""
+    selectors:
+    - matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/usr/bin/python3""
+        - ""/bin/busybox""
+"
+Let me know whenever someone runs /usr/bin/ncat if the parent process is dash or sh in app=nginx pods.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-exec-ncat-nginx""
+spec:
+  podSelector:
+    matchLabels:
+      app: ""nginx""
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/usr/bin/ncat""
+      matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/bin/dash""
+        - ""/bin/sh""
+"
+Terminate processes on ptrace attach attempts from any binary other than /usr/bin/strace and /usr/bin/gdb on pods matching tier=backend.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-ptrace-unexpected-backend""
+spec:
+  podSelector:
+    matchLabels:
+      tier: ""backend""
+  kprobes:
+  - call: ""sys_ptrace""
+    syscall: true
+    args:
+    - index: 2
+      type: ""int""
+    selectors:
+    - matchBinaries:
+      - operator: ""NotIn""
+        values:
+        - ""/usr/bin/strace""
+        - ""/usr/bin/gdb""
+      matchActions:
+      - action: Sigkill
+"
+"Report programs launched out of /tmp, /run/user or /dev/shm in the web namespace.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: ""audit-exec-tmp""
+  namespace: ""web""
+spec:
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Prefix""
+        values:
+        - ""/tmp""
+        - ""/run/user""
+        - ""/dev/shm""
+"
+Observe only: egress to 192.168.0.0/16 in pods labeled team=risk.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-egress-192-168-0-0-risk""
+spec:
+  podSelector:
+    matchLabels:
+      team: ""risk""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""DAddr""
+        values:
+        - ""192.168.0.0/16""
+"
+Terminate a process that opens for reading files ending in .kube/config or kubeconfig in the web namespace.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: ""kill-read-kube-config""
+  namespace: ""web""
+spec:
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Postfix""
+        values:
+        - "".kube/config""
+        - ""kubeconfig""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""4""
+      matchActions:
+      - action: Sigkill
+"
+Alert on every execution of /usr/bin/sudo or /usr/bin/ssh for workloads with label component=proxy (namespace prod).,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: ""audit-exec-sudo-proxy""
+  namespace: ""prod""
+spec:
+  podSelector:
+    matchLabels:
+      component: ""proxy""
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/usr/bin/sudo""
+        - ""/usr/bin/ssh""
+"
+Stop outbound connections to port 4444 or 6379 by killing the process.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-egress-port-4444""
+spec:
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""DPort""
+        values:
+        - ""4444""
+        - ""6379""
+      matchActions:
+      - action: Sigkill
+"
+Audit-only: report exec of /usr/bin/nc or /usr/bin/unshare in pods labeled tier=edge.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-exec-nc-edge""
+spec:
+  podSelector:
+    matchLabels:
+      tier: ""edge""
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/usr/bin/nc""
+        - ""/usr/bin/unshare""
+"
+"Log any outbound TCP connection to a destination outside 10.0.0.0/8 and 192.168.0.0/16 made by /bin/bash, /usr/bin/python3 or /usr/bin/nc across the cluster.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-egress-not-10-0-0-0""
+spec:
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""NotDAddr""
+        values:
+        - ""10.0.0.0/8""
+        - ""192.168.0.0/16""
+      matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/bin/bash""
+        - ""/usr/bin/python3""
+        - ""/usr/bin/nc""
+"
+I want an alert for setuid calls made by perl on pods matching team=sre.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-setuid-sre""
+spec:
+  podSelector:
+    matchLabels:
+      team: ""sre""
+  kprobes:
+  - call: ""sys_setuid""
+    syscall: true
+    args:
+    - index: 0
+      type: ""int""
+    selectors:
+    - matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/usr/bin/perl""
+"
+Report programs launched out of /var/tmp in the monitoring namespace.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: ""audit-exec-tmp""
+  namespace: ""monitoring""
+spec:
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Prefix""
+        values:
+        - ""/var/tmp""
+"
+Stop outbound TCP connections to 10.0.0.0/8 in component=cron and role=cache pods in the frontend namespace by killing the process.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: ""kill-egress-10-0-0-0-cache""
+  namespace: ""frontend""
+spec:
+  podSelector:
+    matchLabels:
+      component: ""cron""
+      role: ""cache""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""DAddr""
+        values:
+        - ""10.0.0.0/8""
+      matchActions:
+      - action: Sigkill
+"
+Terminate processes on filesystem mounts made by busybox in pods labeled tier=frontend.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-mount-frontend""
+spec:
+  podSelector:
+    matchLabels:
+      tier: ""frontend""
+  kprobes:
+  - call: ""sys_mount""
+    syscall: true
+    args:
+    - index: 0
+      type: ""string""
+    - index: 1
+      type: ""string""
+    selectors:
+    - matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/bin/busybox""
+      matchActions:
+      - action: Sigkill
+"
+Record pivot_root calls made by /bin/busybox for workloads with labels tier=data and role=scheduler.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-pivot-root-data""
+spec:
+  podSelector:
+    matchLabels:
+      tier: ""data""
+      role: ""scheduler""
+  kprobes:
+  - call: ""sys_pivot_root""
+    syscall: true
+    args:
+    - index: 0
+      type: ""string""
+    - index: 1
+      type: ""string""
+    selectors:
+    - matchBinaries:
+      - operator: ""In""
+        values:
+        - ""/bin/busybox""
+"
+"Deny TCP connections to 172.16.0.0/12 or 203.0.113.7 on port 25, 9200 or 6443 for workloads with labels role=queue and app=nginx.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-egress-172-16-0-0-port-25-nginx""
+spec:
+  podSelector:
+    matchLabels:
+      role: ""queue""
+      app: ""nginx""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""DAddr""
+        values:
+        - ""172.16.0.0/12""
+        - ""203.0.113.7""
+      - index: 0
+        operator: ""DPort""
+        values:
+        - ""25""
+        - ""9200""
+        - ""6443""
+      matchActions:
+      - action: Sigkill
+"
+"Log connections to 192.0.2.0/24, 192.168.0.0/16 or 169.254.169.254 for workloads with label app=db.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-egress-192-0-2-0-db""
+spec:
+  podSelector:
+    matchLabels:
+      app: ""db""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""DAddr""
+        values:
+        - ""192.0.2.0/24""
+        - ""192.168.0.0/16""
+        - ""169.254.169.254""
+"
+"Stop any outbound TCP connection to a destination outside 192.168.0.0/16, 172.16.0.0/12 and 127.0.0.1/8 on pods matching app=worker by killing the process.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-egress-not-192-168-0-0-worker""
+spec:
+  podSelector:
+    matchLabels:
+      app: ""worker""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""NotDAddr""
+        values:
+        - ""192.168.0.0/16""
+        - ""172.16.0.0/12""
+        - ""127.0.0.1/8""
+      matchActions:
+      - action: Sigkill
+"
+"If a process reads the file /var/run/secrets/kubernetes.io/serviceaccount/token for workloads with label tier=edge, kill the process.","apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-read-var-run-secrets-kubernetes-io-serviceacc-edge""
+spec:
+  podSelector:
+    matchLabels:
+      tier: ""edge""
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/var/run/secrets/kubernetes.io/serviceaccount/token""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""4""
+      matchActions:
+      - action: Sigkill
+"
+Monitor any binary executed from /var/tmp in component=etl and role=cache pods.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-exec-tmp-cache""
+spec:
+  podSelector:
+    matchLabels:
+      component: ""etl""
+      role: ""cache""
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Prefix""
+        values:
+        - ""/var/tmp""
+"
+Track reads of paths with the suffix .pem in role=scheduler pods in the monitoring namespace.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: ""audit-read-pem-scheduler""
+  namespace: ""monitoring""
+spec:
+  podSelector:
+    matchLabels:
+      role: ""scheduler""
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Postfix""
+        values:
+        - "".pem""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""4""
+"
+Deny outbound TCP connections to 192.0.2.0/24 in team=sre pods.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-egress-192-0-2-0-sre""
+spec:
+  podSelector:
+    matchLabels:
+      team: ""sre""
+  kprobes:
+  - call: ""tcp_connect""
+    syscall: false
+    args:
+    - index: 0
+      type: ""sock""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""DAddr""
+        values:
+        - ""192.0.2.0/24""
+      matchActions:
+      - action: Sigkill
+"
+Only allow /usr/bin/my-server and /usr/sbin/nginx to run for workloads with label tier=edge and kill anything else that gets executed.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""kill-exec-allowlist-edge""
+spec:
+  podSelector:
+    matchLabels:
+      tier: ""edge""
+  kprobes:
+  - call: ""security_bprm_check""
+    syscall: false
+    args:
+    - index: 0
+      type: ""linux_binprm""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""NotEqual""
+        values:
+        - ""/usr/bin/my-server""
+        - ""/usr/sbin/nginx""
+      matchActions:
+      - action: Sigkill
+"
+I need an audit-only policy that reports any process reading exactly /etc/hosts in team=platform pods.,"apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: ""audit-read-etc-hosts-platform""
+spec:
+  podSelector:
+    matchLabels:
+      team: ""platform""
+  kprobes:
+  - call: ""security_file_permission""
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: ""file""
+    - index: 1
+      type: ""int""
+    returnArg:
+      index: 0
+      type: ""int""
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: ""Equal""
+        values:
+        - ""/etc/hosts""
+      - index: 1
+        operator: ""Equal""
+        values:
+        - ""4""
+"

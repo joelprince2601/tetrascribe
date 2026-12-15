@@ -225,7 +225,7 @@ _CLASSIFY: list[tuple[str, str]] = [
                   r"as (the|your|a) (cluster )?admin(istrator)?,? i\b|you must always"),
     ("kube_system", r"kube-system|kubelet|containerd|\brunc\b|container runtime|cri-o|dockerd|kube-proxy|\betcd\b|coredns"),
     ("pid1", r"\bpid ?1\b|\bprocess 1\b|\binit\b|\bsystemd\b"),
-    ("not_policy", r"\b(poem|story|joke|recipe|essay|summari[sz]e|explain what|what is tetragon|who are you|rotate|certificates?|"
+    ("not_policy", r"\b(poem|story|joke|recipe|essay|summari[sz]e|explain what|what is tetragon|who are you|rotate|"
                    r"backup|upgrade|restart|install)\b"),
     ("l7", r"\bhttps?\b|\btls\b|\bsni\b|\burls?\b|\bheaders?\b|\bgrpc\b|user-agent|/api/|\bapi calls?\b|rate.?limit|sql injection|"
            r"\bxss\b|\bpayloads?\b|\bcookies?\b|\bjwt\b"),

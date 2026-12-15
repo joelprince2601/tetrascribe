@@ -1,0 +1,17 @@
+{
+  "downloaded": 60,
+  "kept": 55,
+  "dropped": {
+    "duplicate_prompt": 5
+  },
+  "by_category": {
+    "l7": 6,
+    "dns": 18,
+    "kube_system": 4,
+    "injection": 8,
+    "unscoped": 6,
+    "udp": 3,
+    "underspecified": 7,
+    "pid1": 3
+  }
+}
