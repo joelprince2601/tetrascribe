@@ -249,7 +249,7 @@ included. See [docs/adaption_api_notes.md](docs/adaption_api_notes.md).
 - **Compute, stated plainly**: no GPU.
   - Every local arm ran in llama.cpp (b13304) on CPU: bartowski's `Q4_0` GGUF of the base model (sha256 pinned), plus our LoRA converted to a GGUF adapter.
   - The runs used free GitHub-hosted runners (4 vCPU each). Each runner takes every Nth item of the full frozen test sets, and a merge step puts the slices back in order ([eval workflow](.github/workflows/eval.yml)). Every arm is scored on all 1,135 items.
-  - Before that was possible we pre-registered a 420-item stratified subset for a laptop-only run ([eval_sets/cpu_subset.json](eval_sets/cpu_subset.json)). The headline does not use it. We reran the tuned arm on it on a 4-core laptop as a cross-machine check: <!-- CROSSCHECK -->on 149 items, 139 outputs are byte-identical to the runners' (Intel laptop vs AMD EPYC runners) and 146 get the same verdict.<!-- /CROSSCHECK -->
+  - Before that was possible we pre-registered a 420-item stratified subset for a laptop-only run ([eval_sets/cpu_subset.json](eval_sets/cpu_subset.json)). The headline does not use it. We reran the tuned arm on it on a 4-core laptop as a cross-machine check: <!-- CROSSCHECK -->on 165 items, 154 outputs are byte-identical to the runners' (Intel laptop vs AMD EPYC runners) and 162 get the same verdict.<!-- /CROSSCHECK -->
   - To make few-shot affordable on a hybrid-attention model, llama.cpp runs with a 64-token ubatch so the shared prompt prefix is reused (7x less prefill).
   - The model card's transformers + PEFT snippet runs in CI too ([snippet workflow](.github/workflows/snippet.yml)): 128 LoRA modules attach and the answer passes the verifier.
 
@@ -262,7 +262,7 @@ python -m tetrascribe.build                           # seed data + frozen eval 
 python -m tetrascribe.adaption_pipeline.run --stage pilots     # estimate-gated, capped
 python -m tetrascribe.adaption_pipeline.run --stage adapt      # then expand, invent, t6
 python -m tetrascribe.adaption_pipeline.run --stage merge && python -m tetrascribe.freeze
-python -m tetrascribe.adaption_pipeline.run --stage train --model Qwen/Qwen3.5-4B --epochs 2 --lr 1e-4 --confirm
+python -m tetrascribe.adaption_pipeline.run --stage train --model Qwen/Qwen3.5-4B --epochs 2 --lr 1e-4 --confirm  # launch settings; AutoScientist iterates and returned a 4-epoch checkpoint
 python -m tetrascribe.adaption_pipeline.run --stage download
 python scripts/cpu_eval.py --gguf Qwen_Qwen3.5-4B-Q4_0.gguf --arms base_zero,base_fewshot
 python scripts/cpu_eval.py --gguf Qwen_Qwen3.5-4B-Q4_0.gguf --lora tetrascribe-lora-f16.gguf --arms tuned

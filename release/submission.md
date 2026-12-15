@@ -74,8 +74,8 @@ Where it is not better, stated plainly:
 
 - No GPU was used anywhere. The evaluation runs in llama.cpp on free GitHub-hosted CPU runners, each taking a
   deterministic slice of the test sets: fork the repo and dispatch one workflow to reproduce every number.
-- A laptop rerun of the tuned arm produced byte-identical outputs to the runners on nearly every item (Intel against
-  AMD CPUs).
+- A laptop rerun of the tuned arm matches the runners: of 165 items so far, 154 outputs are byte-identical and 162 get
+  the same verdict (Intel laptop against AMD EPYC runners).
 - The model card's transformers snippet runs in CI as well, and its answer is checked by the verifier.
 - Every raw output of every arm is committed and browsable in the results explorer.
 

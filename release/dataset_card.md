@@ -118,7 +118,7 @@ All six were frozen before training (`eval_sets/MANIFEST.json`, sha256 per file)
 - **T5** event log to policy (150).
 - **T6** multilingual (205: hi 52, ta 52, bn 49, es 52): Adaption translate of English test intents, with the same literal-preservation gate as training. Machine translated, not native-written.
 
-`eval_sets/cpu_subset.json` is the stratified 420-item subset scored on CPU. It was fixed before any model was run.
+`eval_sets/cpu_subset.json` is a stratified 420-item subset, fixed before any model was run, for a laptop-only evaluation. The published evaluation did not need it: every arm was scored on the full test sets on GitHub-hosted CPU runners.
 
 ## Decontamination
 
