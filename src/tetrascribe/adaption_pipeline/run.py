@@ -69,6 +69,20 @@ def save_state(st: dict[str, Any]) -> None:
     STATE.write_text(json.dumps(st, indent=2))
 
 
+def set_state(tag: str, value: dict[str, Any]) -> None:
+    """Read-modify-write one key under the cross-process lock (stages may run in parallel)."""
+    with C.locked():
+        st = load_state()
+        st[tag] = value
+        save_state(st)
+
+
+def resumable(tag: str) -> dict[str, Any] | None:
+    """State for a stage that was launched but never settled, so a restart waits on it instead of relaunching."""
+    st = load_state().get(tag)
+    return st if st and C.unsettled(tag) else None
+
+
 def write_csv(path: Path, rows: list[dict], cols: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as fh:
@@ -120,6 +134,11 @@ def stage_adapt(client, args) -> None:
     rng = random.Random(7)
     rows = rng.sample(seed, min(args.max_rows or len(seed), len(seed)))
     tag = "adapt_pilot" if args.max_rows else "adapt"
+    prev = resumable(tag)
+    if prev:
+        print(f"resuming {tag}: waiting on dataset {prev['dataset_id']} (already launched, not relaunching)")
+        _finish_adapt(client, tag, prev["dataset_id"], rows)
+        return
     path = DATA / "adaption" / f"{tag}_input.csv"
     write_csv(path, rows, ["prompt", "completion", "ir_id"])
     up = client.datasets.upload_file(str(path), name=f"tetrascribe-{tag}")
@@ -138,9 +157,11 @@ def stage_adapt(client, args) -> None:
     if res is None:
         return
     target = res.dataset_id or up.dataset_id
-    st = load_state()
-    st[tag] = {"source_dataset_id": up.dataset_id, "dataset_id": target, "run_id": res.run_id}
-    save_state(st)
+    set_state(tag, {"source_dataset_id": up.dataset_id, "dataset_id": target, "run_id": res.run_id})
+    _finish_adapt(client, tag, target, rows)
+
+
+def _finish_adapt(client, tag: str, target: str, rows: list[dict]) -> None:
     wait_ready(client, target, timeout=4 * 3600)
     C.settle(tag, client)
     process_adapt(tag, download_jsonl(client, target, tag), rows)
@@ -200,6 +221,12 @@ def process_adapt(tag: str, out_rows: list[dict], src_rows: list[dict]) -> None:
 
 # ---------------------------------------------------------------- expand (translate)
 def _translate(client, args, rows: list[dict], tag: str, sample_rate: float) -> tuple[list[dict], list[dict]] | None:
+    prev = resumable(tag)
+    if prev:
+        print(f"resuming {tag}: waiting on dataset {prev['dataset_id']} (already launched, not relaunching)")
+        wait_ready(client, prev["dataset_id"], timeout=4 * 3600)
+        C.settle(tag, client)
+        return download_jsonl(client, prev["dataset_id"], tag), rows
     path = DATA / "adaption" / f"{tag}_input.csv"
     write_csv(path, rows, ["prompt", "completion"])
     up = client.datasets.upload_file(str(path), name=f"tetrascribe-{tag}", processing_mode="raw",
@@ -213,9 +240,7 @@ def _translate(client, args, rows: list[dict], tag: str, sample_rate: float) -> 
                     estimate_only=args.estimate_only, max_credits=args.max_credits)
     if res is None:
         return None
-    st = load_state()
-    st[tag] = {"source_dataset_id": up.dataset_id, "dataset_id": res.dataset_id}
-    save_state(st)
+    set_state(tag, {"source_dataset_id": up.dataset_id, "dataset_id": res.dataset_id})
     wait_ready(client, res.dataset_id, timeout=4 * 3600)
     C.settle(tag, client)
     return download_jsonl(client, res.dataset_id, tag), rows
@@ -302,16 +327,20 @@ def stage_invent(client, args) -> None:
     rows_n = args.rows or 300
     tag = "invent_pilot" if rows_n <= 60 else "invent"
     kw = dict(dataset_prompt=REFUSAL_SPEC, rows=rows_n, name=f"tetrascribe-{tag}")
-    res = C.guarded(tag, lambda: client.datasets.invent(estimate=True, **kw), lambda: client.datasets.invent(**kw),
-                    {"rows": rows_n}, client=client, estimate_only=args.estimate_only, max_credits=args.max_credits)
-    if res is None:
-        return
-    st = load_state()
-    st[tag] = {"dataset_id": res.id, "constraints": getattr(res, "constraints", None) and str(res.constraints)}
-    save_state(st)
-    wait_ready(client, res.id, timeout=4 * 3600)
+    prev = resumable(tag)
+    if prev:
+        print(f"resuming {tag}: waiting on dataset {prev['dataset_id']} (already launched, not relaunching)")
+        ds_id = prev["dataset_id"]
+    else:
+        res = C.guarded(tag, lambda: client.datasets.invent(estimate=True, **kw), lambda: client.datasets.invent(**kw),
+                        {"rows": rows_n}, client=client, estimate_only=args.estimate_only, max_credits=args.max_credits)
+        if res is None:
+            return
+        ds_id = res.id
+        set_state(tag, {"dataset_id": ds_id, "constraints": getattr(res, "constraints", None) and str(res.constraints)})
+    wait_ready(client, ds_id, timeout=4 * 3600)
     C.settle(tag, client)
-    out = download_jsonl(client, res.id, tag)
+    out = download_jsonl(client, ds_id, tag)
     kept, probs = [], collections.Counter()
     for o in out:
         p = _first(o, "enhanced_prompt", "prompt")
@@ -443,10 +472,9 @@ def stage_train(client, args) -> None:
         max_iterations=args.max_iterations), meta, client=client, estimate_only=args.estimate_only, confirm_unestimated=args.confirm)
     if run is None:
         return
-    st = load_state()
-    st[tag] = {"run_id": run.id, "launched_at": time.time(), "launched_at_iso": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-               "balance_before": C.balance(client), **meta}
-    save_state(st)
+    led = C.last_run(tag) or {}
+    set_state(tag, {"run_id": run.id, "launched_at": time.time(), "launched_at_iso": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                    "balance_before": led.get("balance_before"), "launch_charge": led.get("launch_charge"), **meta})
     print(f"AutoScientist run {run.id} status={run.status} model={run.model} ({tag})")
 
 
@@ -467,7 +495,7 @@ def stage_status(client, args) -> None:
     if run.download_available and not rec.get("ready_at"):
         rec["ready_at"] = time.time()
         rec["wall_clock_minutes"] = round((rec["ready_at"] - rec["launched_at"]) / 60, 1)
-        save_state(st)
+        set_state(tag, rec)
     info["minutes_since_launch"] = round((time.time() - rec["launched_at"]) / 60, 1)
     info["wall_clock_minutes_to_checkpoint"] = rec.get("wall_clock_minutes")
     print(json.dumps(info, indent=2, default=str))
@@ -505,13 +533,12 @@ def stage_download(client, args) -> None:
         tf.extractall(dest, filter="data")
     files = sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file())
     adapter_dirs = sorted({str(p.parent.relative_to(ROOT)) for p in dest.rglob("adapter_config.json")})
-    after = C.balance(client)
+    C.settle(tag, client)
+    led = C.last_run(tag) or {}
     rec.update({"best_win_rate": run.best_win_rate, "best_hyperparams": str(run.best_hyperparams), "checkpoint": str(dest.relative_to(ROOT)),
                 "format": "lora_adapter" if adapter_dirs else "full_or_unknown", "adapter_dirs": adapter_dirs, "files": files[:60],
-                "balance_after": after,
-                "actual_credits": round(rec["balance_before"] - after, 2) if after is not None and rec.get("balance_before") is not None else None})
-    save_state(st)
-    C.settle(tag, client)
+                "balance_after": led.get("balance_after"), "actual_credits": led.get("actual_credits"), "actual_basis": led.get("actual_basis")})
+    set_state(tag, rec)
     print(json.dumps({k: rec[k] for k in ("format", "adapter_dirs", "best_win_rate", "wall_clock_minutes", "actual_credits")}, indent=2))
     print(f"extracted {len(files)} files to {dest}: {files[:20]}")
 
@@ -520,8 +547,11 @@ def stage_pilots(client, args) -> None:
     """Run the three paid pilots (60 rows each), each estimate-gated and capped, then print one summary."""
     cap = args.max_credits if args.max_credits is not None else 30.0
     print(f"pilot cap per stage: {cap} credits; ledger remaining {C.remaining():.1f}")
+    only = None if args.only is None else {x for x in args.only.split(",") if x}
     for name, fn, kw in (("adapt_pilot", stage_adapt, {"max_rows": 60}), ("expand_pilot", stage_expand, {"max_rows": 60}),
                          ("invent_pilot", stage_invent, {"rows": 60})):
+        if only is not None and name not in only:
+            continue
         a = argparse.Namespace(**{**vars(args), "max_credits": cap, **kw})
         print(f"\n== {name}")
         try:
@@ -556,6 +586,7 @@ def main() -> None:
     ap.add_argument("--max-iterations", type=int, default=3)
     ap.add_argument("--slice", type=int, default=None, help="train on a stratified slice of N rows (Qwen pilot: 1000)")
     ap.add_argument("--tag", default=None, help="state key for the run: autoscientist_pilot or autoscientist")
+    ap.add_argument("--only", default=None, help="pilots: comma list of adapt_pilot,expand_pilot,invent_pilot; empty string = summary only")
     ap.add_argument("--allow-unfrozen", action="store_true", help="debug only: train before eval sets are frozen")
     args = ap.parse_args()
     client = None if args.stage == "merge" else C.get_client()

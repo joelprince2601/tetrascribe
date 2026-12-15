@@ -59,4 +59,4 @@ run = c.autoscientist.create(dataset_id=final.dataset_id, model="google/gemma-3-
 
 ## Supported text models (docs, 14 Dec 2026)
 
-`google/gemma-3-4b-it` (4B, lora/full), `meta-llama/Llama-3.2-3B-Instruct` (3B, lora/full), `Qwen/Qwen3.5-0.8B` (0.8B, lora), `mistralai/Mistral-7B-Instruct-v0.2` (7B, lora), `openai/gpt-oss-20b` (20B, lora), plus larger models. `list_models()` at run time is authoritative. Licences are not stated in the docs; check each model's HF card.
+`google/gemma-3-4b-it` (4B, lora/full), `meta-llama/Llama-3.2-3B-Instruct` (3B, lora/full), `Qwen/Qwen3.5-0.8B` (0.8B, lora), `mistralai/Mistral-7B-Instruct-v0.2` (7B, lora), `openai/gpt-oss-20b` (20B, lora), plus larger models. `list_models()` at run time is authoritative. Licences are not stated in the docs; check each model's HF card. Observed 2026-12-15: `list_models()` did NOT offer `google/gemma-3-4b-it` or `Qwen/Qwen3.5-0.8B`; it offered `Qwen/Qwen3.5-2B`, `Qwen/Qwen3.5-4B`, `Qwen/Qwen3.5-9B`, `google/gemma-3-4b-pt`, `Qwen/Qwen3-4B-Base` and others. Final model is therefore `Qwen/Qwen3.5-4B`, pilot `Qwen/Qwen3.5-2B`.
