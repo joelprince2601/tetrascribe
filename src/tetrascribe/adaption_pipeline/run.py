@@ -530,8 +530,8 @@ def stage_train(client, args) -> None:
     if probs and not args.allow_unfrozen:
         raise SystemExit("eval sets are not frozen, refusing to train:\n  " + "\n  ".join(probs))
     tag = args.tag or ("autoscientist_pilot" if args.slice else "autoscientist")
-    path = DATA / "train.csv"
-    rows = read_jsonl(DATA / "train.jsonl")
+    path = DATA / f"{args.train_name}.csv"
+    rows = read_jsonl(DATA / f"{args.train_name}.jsonl")
     if args.slice:
         rows = _stratified_slice(rows, args.slice)
         path = DATA / f"train_slice_{args.slice}.csv"
@@ -695,6 +695,7 @@ def main() -> None:
     ap.add_argument("--slice", type=int, default=None, help="train on a stratified slice of N rows (Qwen pilot: 1000)")
     ap.add_argument("--tag", default=None, help="state key for the run: autoscientist_pilot or autoscientist")
     ap.add_argument("--only", default=None, help="pilots: comma list of adapt_pilot,expand_pilot,invent_pilot; empty string = summary only")
+    ap.add_argument("--train-name", default="train", help="training table in data/: train (v1) or train_v2")
     ap.add_argument("--allow-unfrozen", action="store_true", help="debug only: train before eval sets are frozen")
     args = ap.parse_args()
     client = None if args.stage == "merge" else C.get_client()
