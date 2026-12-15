@@ -5,6 +5,9 @@ A rewritten prompt is kept only if:
 - every literal value of the IR (paths, suffixes, IPs, ports, labels, namespace, binaries) survives
 - (English only) the mode survives: audit prompts gain no enforcement verb, enforce prompts keep one,
   and the verb still picks the same action (kill -> Sigkill, block/deny/prevent -> Override)
+- the target artifact survives: the rewrite does not ask for a different policy language (Kubernetes
+  NetworkPolicy, OPA/Gatekeeper, Falco, a firewall rule...) that the original did not name
+- it stays a request a person would type: at most 3x the original's length (and never over 900 characters)
 """
 from __future__ import annotations
 
@@ -16,6 +19,8 @@ from .pools import METADATA_IP
 
 NEGATED = re.compile(r"\b(no|not|don'?t|do not|without|never|nothing to|instead of|rather than|avoid)\s+(\w+\s+){0,2}?(block|kill|enforc|deny|terminat|stop|prevent)\w*", re.I)
 KILL = re.compile(r"\b(kill|killed|killing|terminate|terminated|terminating|termination|sigkill|kill -9)\b", re.I)
+FOREIGN = re.compile(r"\b(network\s*polic(y|ies)|cilium\s*network|firewall|iptables|nftables|falco|opa\b|open policy agent|"
+                     r"gatekeeper|kyverno|seccomp|apparmor|selinux|calico|istio|authorizationpolicy|psp\b|pod security)\w*", re.I)
 DENY = re.compile(r"\b(block\w*|den(y|ied|ies|ying)|prevent\w*|reject\w*|eperm|permission denied|fail\w*|forbid\w*|disallow\w*|stop\w*|refus\w*|not be able|shouldn'?t be able|never be|nobody should|must not|enforce\w*|allowlist|allow list|only allow\w*)\b", re.I)
 
 
@@ -71,7 +76,13 @@ def mode_problems(text: str, ir: IR) -> list[str]:
     return []
 
 
-def check_rewritten_prompt(text: str, ir: IR, english: bool = True) -> list[str]:
+def foreign_targets(text: str, original: str | None) -> list[str]:
+    """Other policy languages named by the rewrite but not by the original."""
+    had = {m.group(1).lower().replace(" ", "") for m in FOREIGN.finditer(original or "")}
+    return sorted({m.group(1).lower().replace(" ", "") for m in FOREIGN.finditer(text)} - had)
+
+
+def check_rewritten_prompt(text: str, ir: IR, english: bool = True, original: str | None = None) -> list[str]:
     if not text or not text.strip():
         return ["empty"]
     probs = [f"missing:{m}" for m in missing_literals(text, ir)]
@@ -79,4 +90,9 @@ def check_rewritten_prompt(text: str, ir: IR, english: bool = True) -> list[str]
         probs += mode_problems(text, ir)
     if "apiVersion" in text or "kprobes:" in text:
         probs.append("prompt_contains_yaml")
+    if foreign_targets(text, original):
+        probs.append("retargeted_to_other_policy_language")
+    limit = min(900, 3 * len(original)) if original else 900
+    if len(text.strip()) > max(limit, 240):
+        probs.append("too_long")
     return probs

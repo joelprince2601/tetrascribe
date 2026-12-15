@@ -52,3 +52,38 @@ def test_over_cap_is_refused_before_launch(ledger):
         _launch(ledger, "big", 31.0)
     assert ledger["v"] == 1250.0
     assert C.unsettled("big") is None
+
+
+class _RateLimited(Exception):
+    status_code = 429
+
+
+def test_rate_limited_launch_retries_once_and_charges_once(ledger, monkeypatch):
+    monkeypatch.setattr(C, "RATE_LIMIT_PAD", 0.0)
+    calls = {"n": 0}
+
+    class Res:
+        dataset_id = "ds"
+
+    def run():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise _RateLimited("Rate limit exceeded for launch requests. Retry after 0 seconds.")
+        ledger["v"] -= 2.0
+        return Res()
+
+    C.guarded("rl", lambda: type("E", (), {"estimated_credits": 2.0})(), run, {}, client=object(), max_credits=30)
+    C.settle("rl", object())
+    runs = [e for e in json.loads(C.LEDGER.read_text())["entries"] if e["kind"] == "run"]
+    assert calls["n"] == 2 and len(runs) == 1 and runs[0]["actual_credits"] == 2.0
+    assert not C.LOCK.exists()
+
+
+def test_other_errors_are_not_retried(ledger):
+    def run():
+        raise ValueError("bad request")
+
+    with pytest.raises(ValueError):
+        C.guarded("bad", lambda: type("E", (), {"estimated_credits": 1.0})(), run, {}, client=object(), max_credits=30)
+    assert C.retry_after_seconds(ValueError("x")) is None
+    assert C.retry_after_seconds(_RateLimited("Retry after 2230 seconds.")) == 2230.0

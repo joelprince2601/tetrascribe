@@ -60,3 +60,22 @@ run = c.autoscientist.create(dataset_id=final.dataset_id, model="google/gemma-3-
 ## Supported text models (docs, 14 Dec 2026)
 
 `google/gemma-3-4b-it` (4B, lora/full), `meta-llama/Llama-3.2-3B-Instruct` (3B, lora/full), `Qwen/Qwen3.5-0.8B` (0.8B, lora), `mistralai/Mistral-7B-Instruct-v0.2` (7B, lora), `openai/gpt-oss-20b` (20B, lora), plus larger models. `list_models()` at run time is authoritative. Licences are not stated in the docs; check each model's HF card. Observed 2026-12-15: `list_models()` did NOT offer `google/gemma-3-4b-it` or `Qwen/Qwen3.5-0.8B`; it offered `Qwen/Qwen3.5-2B`, `Qwen/Qwen3.5-4B`, `Qwen/Qwen3.5-9B`, `google/gemma-3-4b-pt`, `Qwen/Qwen3-4B-Base` and others. Final model is therefore `Qwen/Qwen3.5-4B`, pilot `Qwen/Qwen3.5-2B`.
+
+## Launch rate limit (observed 2026-12-15, not documented anywhere in the public docs)
+
+- After about 16 POSTs to `adapt` / `translate` / `invent` in roughly 25 minutes (3 real launches, the rest
+  `estimate=True` calls, including our balance probe, which is an invent estimate), a launch returned
+  `429 Rate limit exceeded for launch requests. Retry after 2230 seconds.` Once the window was exhausted, estimate
+  calls were refused too, so estimates appear to count. Status and download GETs kept working.
+- The retry time fits a rolling one-hour window. The exact limit is unknown.
+- What the pipeline does about it:
+  - every launch passes an idempotency key (`job_specification.idempotency_key` on adapt, `idempotency_key` on
+    translate, invent and `autoscientist.create`), so a retry can never start a second paid job
+  - on a 429, `guarded()` sleeps for Retry-After outside the cross-process lock and retries (up to 4 times)
+  - launch calls run with `max_retries=0`, so the SDK does not fire two more doomed requests after a 429
+  - data stages skip the balance probe (`probe=False`) and record the estimate as the charge: in all three pilots the
+    launch charge equalled the estimate exactly (1.0, 3.0, 6.0). `--stage balance` reconciles the ledger with one read
+  - training keeps the before and after balance probes, because AutoScientist has no estimate
+  - an upload whose launch was refused is reused on the next attempt, not uploaded again
+- `get_preprocessing_credits` would be a GET balance read but returns 400 for non-document datasets. `datasets.get`
+  has no cost fields.

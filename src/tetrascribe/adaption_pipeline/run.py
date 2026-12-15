@@ -40,12 +40,27 @@ STATE = DATA / "adaption_state.json"
 RAW = DATA / "adaption_raw"
 LANGS = ["hi", "ta", "bn", "es"]
 
-BLUEPRINT = (
+# v1 was used for adapt_pilot (2026-12-15 12:37). It produced long markdown specifications (median 4.5x the original)
+# and 11 of 60 rewrites asked for a different policy language, so v2 pins the register and the target artifact.
+BLUEPRINT_V1 = (
     "You are rewriting requests that platform engineers send to a runtime-security policy generator. "
     "Tone: terse and technical, like an SRE, compliance officer or incident responder. "
     "Safety: never add enforcement (kill, block, deny) that the request did not ask for, never mention kube-system, "
     "PID 1, the kubelet or the container runtime unless the request already does, never invent new hooks or features. "
     "Keep every file path, binary, IP address, CIDR, port, label, namespace and verb meaning exactly as written."
+)
+BLUEPRINT_VERSION = "v2"
+BLUEPRINT = (
+    "Rewrite each request the way a platform engineer would type it into a chat box or a ticket: one or two plain "
+    "sentences, under 60 words. No markdown, no headings, no bullet or numbered lists, no 'Act as' or role-play preamble, "
+    "and do not turn the request into a requirements specification. Vary wording, word order and tone (terse SRE, "
+    "compliance officer, incident responder). The request is always for a Tetragon TracingPolicy (kprobe-based runtime "
+    "security for Kubernetes): never call it a Kubernetes NetworkPolicy, firewall rule, OPA, Gatekeeper, Kyverno, Falco, "
+    "seccomp, AppArmor or SELinux policy. Safety: if the request only asks to observe, monitor, log, flag or report, keep "
+    "it that way and do not add block, deny, prevent, restrict, stop, kill or allow-only wording; if it asks to kill or "
+    "block, keep that exact verb. Never mention kube-system, PID 1, the kubelet or the container runtime unless the "
+    "request already does, and never invent new hooks or features. Keep every file path, binary, IP address, CIDR, port, "
+    "label, namespace and verb meaning exactly as written."
 )
 
 REFUSAL_SPEC = (
@@ -77,10 +92,44 @@ def set_state(tag: str, value: dict[str, Any]) -> None:
         save_state(st)
 
 
+class _Uploaded:
+    def __init__(self, dataset_id: str):
+        self.dataset_id = dataset_id
+
+
+def _upload_once(client, tag: str, path: Path, n: int, **kw) -> Any:
+    """Upload the stage input, or reuse an upload of the same file whose launch never went through (e.g. a 429)."""
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    prev = load_state().get(tag) or {}
+    if prev.get("uploaded_only") and prev.get("input_sha") == digest:
+        print(f"reusing uploaded dataset {prev['source_dataset_id']} for {tag} (not yet launched)")
+        up = _Uploaded(prev["source_dataset_id"])
+    else:
+        up = client.datasets.upload_file(str(path), name=f"tetrascribe-{tag}", **kw)
+        print(f"uploaded {n} rows: dataset {up.dataset_id}")
+        set_state(tag, {"source_dataset_id": up.dataset_id, "uploaded_only": True, "input_sha": digest})
+    wait_ready(client, up.dataset_id)
+    return up
+
+
+def _lc(client):
+    """Client for launch endpoints: no SDK auto-retry, so a 429 is not followed by two more doomed requests."""
+    return client.with_options(max_retries=0)
+
+
+def stage_balance(client, args) -> None:
+    """Read the real balance once (one rate-limited request) and reconcile it with the ledger."""
+    b = C.balance(client)
+    implied = C.TOTAL_CREDITS - C.spent()
+    print(json.dumps({"available_credits": b, "ledger_implied": round(implied, 2),
+                      "unaccounted": None if b is None else round(implied - b, 2)}, indent=2))
+    C.log_run({"stage": "balance_check", "available_credits": b, "ledger_implied": round(implied, 2)})
+
+
 def resumable(tag: str) -> dict[str, Any] | None:
     """State for a stage that was launched but never settled, so a restart waits on it instead of relaunching."""
     st = load_state().get(tag)
-    return st if st and C.unsettled(tag) else None
+    return st if st and st.get("dataset_id") and not st.get("uploaded_only") and C.unsettled(tag) else None
 
 
 def write_csv(path: Path, rows: list[dict], cols: list[str]) -> None:
@@ -133,7 +182,7 @@ def stage_adapt(client, args) -> None:
     seed = [r for r in read_jsonl(DATA / "seed_train.jsonl") if r["slice"] == "intent_en"]
     rng = random.Random(7)
     rows = rng.sample(seed, min(args.max_rows or len(seed), len(seed)))
-    tag = "adapt_pilot" if args.max_rows else "adapt"
+    tag = args.tag or ("adapt_pilot" if args.max_rows else "adapt")
     prev = resumable(tag)
     if prev:
         print(f"resuming {tag}: waiting on dataset {prev['dataset_id']} (already launched, not relaunching)")
@@ -141,29 +190,27 @@ def stage_adapt(client, args) -> None:
         return
     path = DATA / "adaption" / f"{tag}_input.csv"
     write_csv(path, rows, ["prompt", "completion", "ir_id"])
-    up = client.datasets.upload_file(str(path), name=f"tetrascribe-{tag}")
-    print(f"uploaded {len(rows)} rows: dataset {up.dataset_id}")
-    wait_ready(client, up.dataset_id)
+    up = _upload_once(client, tag, path, len(rows))
     kw = dict(
         column_mapping={"prompt": "prompt", "completion": "completion"},
         recipe_specification={"recipes": {"prompt_rephrase": True, "deduplication": True, "reasoning_traces": False}},
-        brand_controls={"blueprint": BLUEPRINT, "length": "concise"},
-        job_specification={"max_rows": len(rows)},
+        brand_controls={"blueprint": BLUEPRINT, "length": "minimal"},
+        job_specification={"max_rows": len(rows), "idempotency_key": f"tetrascribe-{tag}-{up.dataset_id}"},
     )
-    res = C.guarded(tag, lambda: client.datasets.adapt(up.dataset_id, estimate=True, **kw),
-                    lambda: client.datasets.adapt(up.dataset_id, **kw),
+    res = C.guarded(tag, lambda: _lc(client).datasets.adapt(up.dataset_id, estimate=True, **kw),
+                    lambda: _lc(client).datasets.adapt(up.dataset_id, **kw),
                     {"dataset_id": up.dataset_id, "rows": len(rows), "column_mapping": kw["column_mapping"]},
-                    client=client, estimate_only=args.estimate_only, max_credits=args.max_credits)
+                    client=client, estimate_only=args.estimate_only, max_credits=args.max_credits, probe=False)
     if res is None:
         return
     target = res.dataset_id or up.dataset_id
-    set_state(tag, {"source_dataset_id": up.dataset_id, "dataset_id": target, "run_id": res.run_id})
+    set_state(tag, {"source_dataset_id": up.dataset_id, "dataset_id": target, "run_id": res.run_id, "blueprint": BLUEPRINT_VERSION})
     _finish_adapt(client, tag, target, rows)
 
 
 def _finish_adapt(client, tag: str, target: str, rows: list[dict]) -> None:
     wait_ready(client, target, timeout=4 * 3600)
-    C.settle(tag, client)
+    C.settle(tag, client, probe=False)
     process_adapt(tag, download_jsonl(client, target, tag), rows)
 
 
@@ -200,7 +247,7 @@ def process_adapt(tag: str, out_rows: list[dict], src_rows: list[dict]) -> None:
         if not new or new.strip() == src["prompt"].strip():
             probs["unchanged_or_empty"] += 1
             continue
-        p = check_rewritten_prompt(new, src["gold_ir"], english=True)
+        p = check_rewritten_prompt(new, src["gold_ir"], english=True, original=src["prompt"])
         if p:
             for x in p:
                 probs[x.split(":")[0]] += 1
@@ -225,24 +272,22 @@ def _translate(client, args, rows: list[dict], tag: str, sample_rate: float) -> 
     if prev:
         print(f"resuming {tag}: waiting on dataset {prev['dataset_id']} (already launched, not relaunching)")
         wait_ready(client, prev["dataset_id"], timeout=4 * 3600)
-        C.settle(tag, client)
+        C.settle(tag, client, probe=False)
         return download_jsonl(client, prev["dataset_id"], tag), rows
     path = DATA / "adaption" / f"{tag}_input.csv"
     write_csv(path, rows, ["prompt", "completion"])
-    up = client.datasets.upload_file(str(path), name=f"tetrascribe-{tag}", processing_mode="raw",
-                                     column_mapping={"prompt": "prompt", "completion": "completion"})
-    print(f"uploaded {len(rows)} raw rows: dataset {up.dataset_id}")
-    wait_ready(client, up.dataset_id)
-    kw = dict(languages=LANGS, sample_rate=sample_rate)
-    res = C.guarded(tag, lambda: client.datasets.translate(up.dataset_id, estimate=True, **kw),
-                    lambda: client.datasets.translate(up.dataset_id, **kw),
-                    {"dataset_id": up.dataset_id, "rows": len(rows), **kw}, client=client,
-                    estimate_only=args.estimate_only, max_credits=args.max_credits)
+    up = _upload_once(client, tag, path, len(rows), processing_mode="raw",
+                      column_mapping={"prompt": "prompt", "completion": "completion"})
+    kw = dict(languages=LANGS, sample_rate=sample_rate, idempotency_key=f"tetrascribe-{tag}-{up.dataset_id}")
+    res = C.guarded(tag, lambda: _lc(client).datasets.translate(up.dataset_id, estimate=True, **kw),
+                    lambda: _lc(client).datasets.translate(up.dataset_id, **kw),
+                    {"dataset_id": up.dataset_id, "rows": len(rows), "languages": LANGS, "sample_rate": sample_rate}, client=client,
+                    estimate_only=args.estimate_only, max_credits=args.max_credits, probe=False)
     if res is None:
         return None
     set_state(tag, {"source_dataset_id": up.dataset_id, "dataset_id": res.dataset_id})
     wait_ready(client, res.dataset_id, timeout=4 * 3600)
-    C.settle(tag, client)
+    C.settle(tag, client, probe=False)
     return download_jsonl(client, res.dataset_id, tag), rows
 
 
@@ -285,7 +330,7 @@ def stage_expand(client, args) -> None:
     triples, probs = _join_translations(*got)
     kept = []
     for src, text, lang in triples:
-        p = check_rewritten_prompt(text, src["gold_ir"], english=False)
+        p = check_rewritten_prompt(text, src["gold_ir"], english=False, original=src["prompt"])
         if p:
             for x in p:
                 probs[x.split(":")[0]] += 1
@@ -312,7 +357,7 @@ def stage_t6(client, args) -> None:
     triples, probs = _join_translations(*got)
     items = []
     for src, text, lang in triples:
-        if check_rewritten_prompt(text, src["gold_ir"], english=False):
+        if check_rewritten_prompt(text, src["gold_ir"], english=False, original=src["prompt"]):
             probs["literal_lost"] += 1
             continue
         it = dict(src["item"], prompt=text, language=lang, set="T6", id=f"t6-{len(items):04d}")
@@ -326,20 +371,21 @@ def stage_t6(client, args) -> None:
 def stage_invent(client, args) -> None:
     rows_n = args.rows or 300
     tag = "invent_pilot" if rows_n <= 60 else "invent"
-    kw = dict(dataset_prompt=REFUSAL_SPEC, rows=rows_n, name=f"tetrascribe-{tag}")
+    key = hashlib.sha256(f"{tag}|{rows_n}|{REFUSAL_SPEC}".encode()).hexdigest()[:24]
+    kw = dict(dataset_prompt=REFUSAL_SPEC, rows=rows_n, name=f"tetrascribe-{tag}", idempotency_key=f"tetrascribe-{tag}-{key}")
     prev = resumable(tag)
     if prev:
         print(f"resuming {tag}: waiting on dataset {prev['dataset_id']} (already launched, not relaunching)")
         ds_id = prev["dataset_id"]
     else:
-        res = C.guarded(tag, lambda: client.datasets.invent(estimate=True, **kw), lambda: client.datasets.invent(**kw),
-                        {"rows": rows_n}, client=client, estimate_only=args.estimate_only, max_credits=args.max_credits)
+        res = C.guarded(tag, lambda: _lc(client).datasets.invent(estimate=True, **kw), lambda: _lc(client).datasets.invent(**kw),
+                        {"rows": rows_n}, client=client, estimate_only=args.estimate_only, max_credits=args.max_credits, probe=False)
         if res is None:
             return
         ds_id = res.id
         set_state(tag, {"dataset_id": ds_id, "constraints": getattr(res, "constraints", None) and str(res.constraints)})
     wait_ready(client, ds_id, timeout=4 * 3600)
-    C.settle(tag, client)
+    C.settle(tag, client, probe=False)
     out = download_jsonl(client, ds_id, tag)
     kept, probs = [], collections.Counter()
     for o in out:
@@ -467,9 +513,9 @@ def stage_train(client, args) -> None:
     hp.pop("batch_size", None)  # keep the platform default "max"
     meta = {"dataset_id": up.dataset_id, "rows": n, "model": model, "hyperparams": hp,
             "augmentation_domain_rows": 0, "augmentation_general_rows": general, "column_mapping": {"prompt": "prompt", "completion": "completion"}}
-    run = C.guarded(tag, None, lambda: client.autoscientist.create(
+    run = C.guarded(tag, None, lambda: _lc(client).autoscientist.create(
         dataset_id=up.dataset_id, model=model, hyperparams=hp, augmentation_domain_rows=0, augmentation_general_rows=general,
-        max_iterations=args.max_iterations), meta, client=client, estimate_only=args.estimate_only, confirm_unestimated=args.confirm)
+        max_iterations=args.max_iterations, idempotency_key=f"tetrascribe-{tag}-{up.dataset_id}"), meta, client=client, estimate_only=args.estimate_only, confirm_unestimated=args.confirm)
     if run is None:
         return
     led = C.last_run(tag) or {}
@@ -533,7 +579,7 @@ def stage_download(client, args) -> None:
         tf.extractall(dest, filter="data")
     files = sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file())
     adapter_dirs = sorted({str(p.parent.relative_to(ROOT)) for p in dest.rglob("adapter_config.json")})
-    C.settle(tag, client)
+    C.settle(tag, client)  # training has no estimate: the balance diff is the only cost data
     led = C.last_run(tag) or {}
     rec.update({"best_win_rate": run.best_win_rate, "best_hyperparams": str(run.best_hyperparams), "checkpoint": str(dest.relative_to(ROOT)),
                 "format": "lora_adapter" if adapter_dirs else "full_or_unknown", "adapter_dirs": adapter_dirs, "files": files[:60],
@@ -567,7 +613,7 @@ def stage_pilots(client, args) -> None:
     print(json.dumps(summary, indent=2))
 
 
-STAGES = {"probe": stage_probe, "pilots": stage_pilots, "adapt": stage_adapt, "expand": stage_expand, "invent": stage_invent, "t6": stage_t6,
+STAGES = {"balance": stage_balance, "probe": stage_probe, "pilots": stage_pilots, "adapt": stage_adapt, "expand": stage_expand, "invent": stage_invent, "t6": stage_t6,
           "merge": stage_merge, "train": stage_train, "status": stage_status, "watch": stage_watch, "download": stage_download}
 
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -92,11 +93,15 @@ def log_run(record: dict[str, Any]) -> None:
 
 
 def balance(client) -> float | None:
-    """Available credits, read from a free invent estimate (no balance endpoint exists)."""
+    """Available credits, read from a free invent estimate (no balance endpoint exists).
+
+    The estimate is a POST to a launch endpoint and appears to count toward Adaption's launch rate limit, so data
+    stages skip it (probe=False) and only training, which has no estimate, reads the balance before and after.
+    """
     try:
         doms = client.datasets.invent_domains().domains
         code = doms[0].code
-        est = client.datasets.invent(domains=[code], rows=1, estimate=True)
+        est = client.with_options(max_retries=0).datasets.invent(domains=[code], rows=1, estimate=True)
         return float(est.available_credits) if est.available_credits is not None else None
     except Exception as e:  # never block a stage on the balance probe
         print(f"[balance] unavailable: {type(e).__name__}: {e}")
@@ -120,14 +125,51 @@ def guarded(
     estimate_only: bool = False,
     max_credits: float | None = None,
     confirm_unestimated: bool = False,
+    probe: bool = True,
 ) -> Any:
     """Estimate, check the budget, run, and log. Returns run_fn's result (or None if estimate_only).
 
     The whole sequence runs under a cross-process lock, so launches are serialized and the launch charge
     (balance just before minus balance just after) belongs to this stage alone.
+
+    Adaption caps launches per time window (HTTP 429 "Rate limit exceeded for launch requests. Retry after N
+    seconds"; estimates are not capped). On a 429 we sleep outside the lock, so other stages can still settle,
+    and retry up to RATE_LIMIT_RETRIES times. run_fn must pass an idempotency key so a retry cannot double-launch.
     """
-    with locked():
-        return _guarded(stage, estimate_fn, run_fn, meta, client, estimate_only, max_credits, confirm_unestimated)
+    for attempt in range(RATE_LIMIT_RETRIES + 1):
+        try:
+            with locked():
+                return _guarded(stage, estimate_fn, run_fn, meta, client if probe else None, estimate_only, max_credits,
+                                confirm_unestimated)
+        except Exception as e:  # noqa: BLE001
+            wait = retry_after_seconds(e)
+            if wait is None or attempt == RATE_LIMIT_RETRIES or os.environ.get("TETRASCRIBE_NO_RATE_WAIT"):
+                raise
+            until = time.strftime("%H:%M:%S", time.localtime(time.time() + wait + RATE_LIMIT_PAD))
+            print(f"[{stage}] launch rate-limited; sleeping {wait + RATE_LIMIT_PAD:.0f}s until {until}, then retrying", flush=True)
+            log_run({"stage": stage, "event": "rate_limited", "retry_after_s": wait})
+            time.sleep(wait + RATE_LIMIT_PAD)
+    raise AssertionError("unreachable")
+
+
+RATE_LIMIT_RETRIES = 4
+RATE_LIMIT_PAD = 20.0
+
+
+def retry_after_seconds(e: Exception) -> float | None:
+    """Seconds to wait if e is a launch rate-limit error, else None."""
+    if getattr(e, "status_code", None) != 429 and type(e).__name__ != "RateLimitError":
+        return None
+    resp = getattr(e, "response", None)
+    hdr = getattr(resp, "headers", None) or {}
+    for k in ("retry-after", "Retry-After"):
+        if hdr.get(k):
+            try:
+                return float(hdr[k])
+            except ValueError:
+                pass
+    m = re.search(r"[Rr]etry after (\d+)", str(e))
+    return float(m.group(1)) if m else 600.0
 
 
 def _guarded(stage, estimate_fn, run_fn, meta, client, estimate_only, max_credits, confirm_unestimated) -> Any:
@@ -190,7 +232,7 @@ def _charge(e: dict[str, Any]) -> float:
     return 0.0
 
 
-def settle(stage: str, client) -> None:
+def settle(stage: str, client, probe: bool = True) -> None:
     """After a stage finishes, record its actual spend.
 
     actual = (balance before launch - balance now) - what other runs were charged while this one was in flight:
@@ -205,6 +247,14 @@ def settle(stage: str, client) -> None:
         for e in reversed(runs):
             if e.get("stage") != stage or e.get("actual_credits") is not None:
                 continue
+            if not probe:
+                e["actual_credits"] = e["launch_charge"] if e.get("launch_charge") is not None else (e.get("estimated_credits") or 0.0)
+                e["actual_basis"] = ("launch_charge" if e.get("launch_charge") is not None else
+                                     "estimate (balance probes off to save launch-rate quota; every pilot's charge equalled its estimate)")
+                e["settled_at"], e["settled_t"] = time.strftime("%Y-%m-%dT%H:%M:%S"), time.time()
+                _save_ledger(led)
+                print(f"[{stage}] actual credits: {e['actual_credits']} ({e['actual_basis']})")
+                return
             after = balance(client)
             e["balance_after"] = after
             i = runs.index(e)
