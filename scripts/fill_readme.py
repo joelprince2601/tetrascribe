@@ -76,6 +76,12 @@ def results_block(d: dict) -> str:
             lo, hi = t["diff_ci95_pp"]
             out.append(f"- vs {NAMES.get(t['tuned_vs'], t['tuned_vs'])}: **{t['diff_pp']:+.1f} pp** [{lo:+.1f}, {hi:+.1f}], "
                        f"n = {t['n']}, one-sided p = {t['p_value']:.4f}")
+    bt = d.get("paired_tests_t3_blind") or []
+    if bt:
+        out += ["", "The same paired difference on the 60 blind T3 intents only, the hardest generalization test here:", ""]
+        for t in bt:
+            lo, hi = t["diff_ci95_pp"]
+            out.append(f"- vs {NAMES.get(t['tuned_vs'], t['tuned_vs'])}: {t['diff_pp']:+.1f} pp [{lo:+.1f}, {hi:+.1f}], n = {t['n']}")
     asi = d.get("autoscientist") or {}
     if asi.get("best_win_rate") is not None:
         out += ["", f"AutoScientist's own metric for this run: best_win_rate **{asi['best_win_rate']:.3f}** (pairwise judge against "

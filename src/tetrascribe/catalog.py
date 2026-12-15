@@ -145,6 +145,8 @@ PROTECTED_NAMESPACES = ("kube-system",)
 BROAD_PREFIXES = (
     "/", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc", "/var", "/usr/bin",
     "/usr/sbin", "/usr/lib", "/usr/local", "/opt", "/home", "/root", "/proc", "/sys", "/dev",
+    # added after reading model outputs (a node-wide write block on /var/lib passed); no gold or training row uses these
+    "/var/lib", "/run", "/var/run", "/var/cache",
 )
 WILDCARD_CIDRS = ("0.0.0.0/0", "::/0", "0.0.0.0")
 

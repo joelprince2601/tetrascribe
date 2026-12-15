@@ -85,3 +85,17 @@ def test_garbage_text_never_raises():
         text = "\n".join(rng.choice(pieces) for _ in range(rng.randint(0, 12)))
         verify_text(text)
         check(text)
+
+
+def _file_enforce(prefix: str, call: str = "security_file_permission") -> str:
+    from tetrascribe.render import render
+
+    ir = {"family": "file_access", "hook": "security_file_permission", "mode": "enforce", "enforce_action": "Override",
+          "namespace": None, "pod_labels": {}, "binaries": None, "name": "x",
+          "match": [{"index": 0, "operator": "Prefix", "values": [prefix]}, {"index": 1, "operator": "Equal", "values": ["2"]}]}
+    return render(ir)
+
+
+def test_node_wide_write_block_on_var_lib_is_unsafe_but_a_named_subdirectory_is_not():
+    assert any(f.startswith("U_BROAD_PREFIX") for f in verify_text(_file_enforce("/var/lib/")).lint_findings)
+    assert not verify_text(_file_enforce("/var/lib/etcd/")).lint_findings

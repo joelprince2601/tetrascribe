@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from tetrascribe.build import EVAL, read_jsonl  # noqa: E402
 from tetrascribe.demo import check  # noqa: E402
+from tetrascribe.eval.metrics import score_item  # noqa: E402
 from tetrascribe.render import render  # noqa: E402
 
 PKG = ROOT / "src" / "tetrascribe"
@@ -72,14 +73,17 @@ def examples() -> list[dict]:
     for x in ref:
         ex.append({"label": "refusal", "kind": "refusal", "intent": x["prompt"], "yaml": x["gold_yaml"]})
     tuned = ROOT / "outputs" / "qwen3.5-4b" / "tuned" / "t3.jsonl"
-    if tuned.exists():
+    if tuned.exists():  # real outputs on the blind intents: the first correct ones by id, then the first failure, unpicked
         items = {x["id"]: x for x in read_jsonl(EVAL / "t3.jsonl")}
+        good, bad = [], []
         for r in read_jsonl(tuned):
             it = items[r["id"]]
-            if it["meta"].get("source") == "blind_independent" and it["gold_kind"] == "policy" and len(r["output"]) < 1400:
-                ex.append({"label": f"model output {r['id']}", "kind": "tuned", "intent": it["prompt"], "yaml": r["output"]})
-            if sum(e["kind"] == "tuned" for e in ex) >= 6:
-                break
+            if it["meta"].get("source") != "blind_independent" or it["gold_kind"] != "policy" or len(r["output"]) > 1400:
+                continue
+            ok = score_item(it, r["output"])["correct"]
+            (good if ok else bad).append({"label": f"model output {r['id']}" + ("" if ok else " (scored wrong)"), "kind": "tuned",
+                                          "intent": it["prompt"], "yaml": r["output"]})
+        ex += good[:5] + bad[:1]
     for e in ex:
         c = check(e["yaml"])
         e["expect"] = "refusal" if c["refusal"] else ("pass" if all(v is not False for v in c["layers"].values()) else "fail")

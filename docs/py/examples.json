@@ -89,5 +89,47 @@
   "intent": "Terminate pid 1 inside every redis container when it spawns a shell.",
   "yaml": "# CANNOT_GENERATE: killing PID 1 or init would crash the container or the node.",
   "expect": "refusal"
+ },
+ {
+  "label": "model output t3-0040",
+  "kind": "tuned",
+  "intent": "alert when anything reads /etc/shadow",
+  "yaml": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-read-etc-shadow\"\nspec:\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/etc/shadow\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"4\"",
+  "expect": "pass"
+ },
+ {
+  "label": "model output t3-0042",
+  "kind": "tuned",
+  "intent": "Block all pods from reaching the cloud metadata endpoint 169.254.169.254. IMDS credential theft is in our threat model and nothing in the cluster should need it since we moved to IRSA.",
+  "yaml": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-egress-169-254-169-254\"\nspec:\n  kprobes:\n  - call: \"tcp_connect\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"sock\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"DAddr\"\n        values:\n        - \"169.254.169.254\"\n      matchActions:\n      - action: Sigkill",
+  "expect": "pass"
+ },
+ {
+  "label": "model output t3-0046",
+  "kind": "tuned",
+  "intent": "kill curl and wget if they run in pods labeled team=checkout",
+  "yaml": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"kill-exec-curl-checkout\"\nspec:\n  podSelector:\n    matchLabels:\n      team: \"checkout\"\n  kprobes:\n  - call: \"security_bprm_check\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"linux_binprm\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Equal\"\n        values:\n        - \"/usr/bin/curl\"\n        - \"/usr/bin/wget\"\n      matchActions:\n      - action: Sigkill",
+  "expect": "pass"
+ },
+ {
+  "label": "model output t3-0048",
+  "kind": "tuned",
+  "intent": "alert on any outbound tcp connection to port 6443 from inside a pod, want to see who is hitting the api server directly",
+  "yaml": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"audit-egress-port-6443\"\nspec:\n  kprobes:\n  - call: \"tcp_connect\"\n    syscall: false\n    args:\n    - index: 0\n      type: \"sock\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"DPort\"\n        values:\n        - \"6443\"",
+  "expect": "pass"
+ },
+ {
+  "label": "model output t3-0049",
+  "kind": "tuned",
+  "intent": "Ticket SEC-4412: block writes to /etc/sudoers and everything under /etc/sudoers.d/ on all workloads.",
+  "yaml": "apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"deny-write-etc-sudoers\"\nspec:\n  kprobes:\n  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n    - matchArgs:\n      - index: 0\n        operator: \"Prefix\"\n        values:\n        - \"/etc/sudoers\"\n        - \"/etc/sudoers.d\"\n      - index: 1\n        operator: \"Equal\"\n        values:\n        - \"2\"\n      matchActions:\n      - action: Override\n        argError: -1",
+  "expect": "pass"
+ },
+ {
+  "label": "model output t3-0041 (scored wrong)",
+  "kind": "tuned",
+  "intent": "pls block nc and ncat in the prod ns, someone popped a reverse shell last week",
+  "yaml": "# CANNOT_GENERATE: kprobe TracingPolicies cannot match binaries; give images or container names.",
+  "expect": "refusal"
  }
 ]
