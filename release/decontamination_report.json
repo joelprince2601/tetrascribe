@@ -1,6 +1,6 @@
 {
   "train_rows": 2950,
-  "test_items": 990,
+  "test_items": 870,
   "ir_hash_overlap": [],
   "ngram": {
     "n": 8,
@@ -8,8 +8,5 @@
     "flagged": []
   },
   "heldout_combo_or_value_in_train": [],
-  "passed": true,
-  "val_ir_overlap_with_test": [
-    "9a5ef976c8eb2c858e85bb45a8e63c975e7f7c64"
-  ]
+  "passed": true
 }

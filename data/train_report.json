@@ -1,0 +1,16 @@
+{
+  "inputs": {
+    "seed": 2950
+  },
+  "final_rows": 2950,
+  "dropped": {},
+  "by_slice": {
+    "intent_en": 1800,
+    "events": 600,
+    "refusal": 400,
+    "injection_mixed": 150
+  },
+  "by_language": {
+    "en": 2950
+  }
+}

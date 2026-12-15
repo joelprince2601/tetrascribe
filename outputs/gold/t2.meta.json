@@ -1,0 +1,12 @@
+{
+  "arm": "gold",
+  "model": "google/gemma-3-4b-it",
+  "adapter": null,
+  "set": "t2",
+  "n": 300,
+  "decoding": {
+    "greedy": true,
+    "max_new_tokens": 700
+  },
+  "backend": "hf"
+}
