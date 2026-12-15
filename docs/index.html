@@ -130,7 +130,7 @@ footer{font-size:14px;color:var(--mute)}
 <footer class="band rule">
  <div class="wrap">
   <p>Code, data and every raw output: <a href="https://github.com/joelprince2601/tetrascribe">github.com/joelprince2601/tetrascribe</a>. Model: <a href="https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b">huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b</a>. Dataset: <a href="https://huggingface.co/datasets/JoelPrince26/tetrascribe-data">huggingface.co/datasets/JoelPrince26/tetrascribe-data</a>.</p>
-  <p>Local arms ran on a laptop CPU in llama.cpp with a Q4_0 base and the LoRA as a GGUF adapter; the 397B arms ran through the Adaption chat API with reasoning off. Greedy decoding, thinking off, 700 new tokens. Items: a stratified subset fixed before any model ran.</p>
+  <p>Local arms ran in llama.cpp on free GitHub-hosted CPU runners, with bartowski's Q4_0 base GGUF and the LoRA as a GGUF adapter (<a href="https://github.com/joelprince2601/tetrascribe/blob/main/.github/workflows/eval.yml">eval workflow</a>); the 397B arms ran through the Adaption chat API with reasoning off. Greedy decoding, thinking off, 700 new tokens. Items: the full frozen test sets.</p>
  </div>
 </footer>
 

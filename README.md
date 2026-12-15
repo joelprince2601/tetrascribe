@@ -145,11 +145,12 @@ included. See [docs/adaption_api_notes.md](docs/adaption_api_notes.md).
 
   Greedy decoding, thinking off, 700 new tokens, the same prompts for every arm.
 - **Statistics**: 95% Wilson intervals, and a paired one-sided bootstrap of tuned against every other arm on the same items.
-- **Compute, stated plainly**: no GPU was available.
-  - Every local arm ran on a 4-core laptop CPU in llama.cpp (b13304): bartowski's `Q4_0` GGUF of the base model, plus our LoRA converted to a GGUF adapter.
-  - All arms are scored on the same 420 items, a stratified subset fixed and committed before any model ran ([eval_sets/cpu_subset.json](eval_sets/cpu_subset.json)). T3 and T4 are kept whole.
-  - [scripts/cpu_eval.py](scripts/cpu_eval.py) reproduces it.
-  - To make few-shot affordable on a hybrid-attention model, we run llama.cpp with a 64-token ubatch so the shared prompt prefix is reused (7x less prefill).
+- **Compute, stated plainly**: no GPU.
+  - Every local arm ran in llama.cpp (b13304) on CPU: bartowski's `Q4_0` GGUF of the base model (sha256 pinned), plus our LoRA converted to a GGUF adapter.
+  - The runs used free GitHub-hosted runners (4 vCPU each). Each runner takes every Nth item of the full frozen test sets, and a merge step puts the slices back in order ([eval workflow](.github/workflows/eval.yml)). Every arm is scored on all 1,135 items.
+  - Before that was possible we pre-registered a 420-item stratified subset for a laptop-only run ([eval_sets/cpu_subset.json](eval_sets/cpu_subset.json)). The headline does not use it. We reran the tuned arm on it on a 4-core laptop as a cross-machine check: <!-- CROSSCHECK -->(running)<!-- /CROSSCHECK -->
+  - To make few-shot affordable on a hybrid-attention model, llama.cpp runs with a 64-token ubatch so the shared prompt prefix is reused (7x less prefill).
+  - The model card's transformers + PEFT snippet runs in CI too ([snippet workflow](.github/workflows/snippet.yml)): 128 LoRA modules attach and the answer passes the verifier.
 
 ## Reproduce
 

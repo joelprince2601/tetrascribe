@@ -92,6 +92,7 @@ def example_block() -> str | None:
         return None
     items = {x["id"]: x for x in read_jsonl(EVAL / "t3.jsonl")}
     fs = {r["id"]: r["output"] for r in read_jsonl(base / "base_fewshot" / "t3.jsonl")} if (base / "base_fewshot" / "t3.jsonl").exists() else {}
+    cands = []
     for r in sorted(read_jsonl(tuned), key=lambda r: r["id"]):
         it = items[r["id"]]
         if it["meta"].get("source") != "blind_independent" or it.get("gold_kind") != "policy":
@@ -99,19 +100,45 @@ def example_block() -> str | None:
         s = score_item(it, r["output"])
         if not s["correct"] or s.get("trace_total", 0) < 3:
             continue
-        if r["id"] in fs and score_item(it, fs[r["id"]])["correct"]:
-            continue
-        y = r["output"].strip()
-        y = re.sub(r"^```(?:yaml)?\s*|\s*```$", "", y)
-        verdict = (f"syntax ok, CRD schema ok, hook catalog ok, {s['trace_correct']}/{s['trace_total']} replayed events "
-                   "get the right verdict, no lint finding")
-        return "\n".join([
-            "One real output, unedited. The intent is from the blind T3 set (written without seeing our data); the base "
-            "Qwen3.5-4B with the same few-shot examples gets this one wrong.", "",
-            f"> {it['prompt'].strip()}", "",
-            "```yaml", y, "```", "",
-            f"Verifier: {verdict}."])
-    return None
+        if not fs or r["id"] not in fs or score_item(it, fs[r["id"]])["correct"]:
+            continue  # show only what the same-size base model, given the same examples, gets wrong
+        g = it["gold_ir"]
+        rich = (2 * (g.get("mode") == "enforce") + bool(g.get("namespace")) + bool(g.get("pod_labels")) + bool(g.get("binaries"))
+                + min(len(it["prompt"]), 160) / 160)
+        cands.append((-rich, r["id"], r, it, s))
+    if not cands:
+        return None
+    _, _, r, it, s = sorted(cands, key=lambda c: (c[0], c[1]))[0]
+    y = r["output"].strip()
+    y = re.sub(r"^```(?:yaml)?\s*|\s*```$", "", y)
+    verdict = (f"syntax ok, CRD schema ok, hook catalog ok, {s['trace_correct']}/{s['trace_total']} replayed events "
+               "get the right verdict, no lint finding")
+    return "\n".join([
+        "One real output, unedited. The intent is from the blind T3 set (written without seeing our data); the base "
+        "Qwen3.5-4B with the same few-shot examples gets this one wrong.", "",
+        f"> {it['prompt'].strip()}", "",
+        "```yaml", y, "```", "",
+        f"Verifier: {verdict}."])
+
+
+def crosscheck() -> str | None:
+    """Laptop rerun of the tuned arm against the CI runners' outputs on the same items."""
+    loc_dir, ci_dir = ROOT / "outputs_local" / TAG / "tuned", ROOT / "outputs" / TAG / "tuned"
+    if not loc_dir.exists() or not ci_dir.exists():
+        return None
+    loc, ci = {}, {}
+    for d, into in ((loc_dir, loc), (ci_dir, ci)):
+        for f in d.glob("t*.jsonl"):
+            for r in read_jsonl(f):
+                into[r["id"]] = r["output"].strip()
+    ids = sorted(set(loc) & set(ci))
+    if not ids:
+        return None
+    items = {x["id"]: x for s in ("t1", "t2", "t3", "t4", "t5", "t6") for x in read_jsonl(EVAL / f"{s}.jsonl")}
+    same = sum(loc[i] == ci[i] for i in ids)
+    agree = sum(score_item(items[i], loc[i])["correct"] == score_item(items[i], ci[i])["correct"] for i in ids)
+    return (f"on {len(ids)} items, {same} outputs are byte-identical to the runners' (Intel laptop vs AMD EPYC runners) and "
+            f"{agree} get the same verdict.")
 
 
 def put(readme: str, name: str, body: str) -> str:
@@ -128,6 +155,9 @@ def main() -> None:
     ex = example_block()
     if ex:
         s = put(s, "EXAMPLE", ex)
+    cc = crosscheck()
+    if cc:
+        s = re.sub(r"<!-- CROSSCHECK -->.*?<!-- /CROSSCHECK -->", lambda m: f"<!-- CROSSCHECK -->{cc}<!-- /CROSSCHECK -->", s)
     p.write_text(s, encoding="utf-8")
     print("README filled" + ("" if ex else " (no tuned example yet)"))
 

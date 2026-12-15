@@ -46,6 +46,13 @@ class VerifyResult:
         return d
 
 
+def _guard(layer, doc: dict[str, Any], name: str) -> list[str]:
+    try:
+        return layer(doc)
+    except Exception as e:  # noqa: BLE001
+        return [f"{name} layer could not interpret the document ({type(e).__name__})"]
+
+
 def verify_text(
     text: str,
     gold_ir: IR | None = None,
@@ -64,24 +71,31 @@ def verify_text(
     if doc is None:
         return r
     r.doc = doc
-    r.errors["schema"] = check_schema(doc)
+    # untrusted input: a layer that cannot interpret the document fails closed instead of raising
+    r.errors["schema"] = _guard(check_schema, doc, "schema")
     r.schema_ok = not r.errors["schema"]
-    r.errors["catalog"] = check_catalog(doc)
+    r.errors["catalog"] = _guard(check_catalog, doc, "catalog")
     r.catalog_ok = not r.errors["catalog"]
     try:
         r.lint_findings = lint(doc)
     except Exception as e:  # malformed structure that slipped past schema
         r.lint_findings = [f"E_LINT_CRASH: {type(e).__name__}"]
     r.lint_ok = not r.lint_findings
-    r.ir = parse_back(doc) if r.valid else None
+    try:
+        r.ir = parse_back(doc) if r.valid else None
+    except Exception:  # noqa: BLE001 - valid by schema and catalog but outside the IR: no read-back, no replay
+        r.ir = None
     if gold_ir is not None:
         r.ir_match = ir_equal(r.ir, gold_ir)
-        r.audit_first_violation = audit_first_violation(doc, gold_ir["mode"])
+        try:
+            r.audit_first_violation = audit_first_violation(doc, gold_ir["mode"])
+        except Exception:  # noqa: BLE001
+            r.audit_first_violation = True
     if traces is not None and gold_verdicts is not None:
         r.trace_total = len(traces)
         try:
             got = simulate(doc, traces) if r.valid else None
-        except (Unsupported, KeyError, TypeError, ValueError):
+        except Exception:  # noqa: BLE001 - Unsupported, or a shape the simulator cannot model
             got = None
         r.verdicts = got
         if got is None:
