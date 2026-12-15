@@ -87,3 +87,21 @@ def test_other_errors_are_not_retried(ledger):
         C.guarded("bad", lambda: type("E", (), {"estimated_credits": 1.0})(), run, {}, client=object(), max_credits=30)
     assert C.retry_after_seconds(ValueError("x")) is None
     assert C.retry_after_seconds(_RateLimited("Retry after 2230 seconds.")) == 2230.0
+
+
+def test_retry_reuses_the_estimate(ledger, monkeypatch):
+    monkeypatch.setattr(C, "RATE_LIMIT_PAD", 0.0)
+    n = {"est": 0, "run": 0}
+
+    def est():
+        n["est"] += 1
+        return type("E", (), {"estimated_credits": 1.0})()
+
+    def run():
+        n["run"] += 1
+        if n["run"] < 3:
+            raise _RateLimited("Retry after 0 seconds.")
+        return type("R", (), {"dataset_id": "d"})()
+
+    C.guarded("memo", est, run, {}, client=object(), max_credits=30, probe=False)
+    assert n == {"est": 1, "run": 3}

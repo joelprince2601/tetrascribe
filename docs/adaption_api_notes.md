@@ -67,7 +67,14 @@ run = c.autoscientist.create(dataset_id=final.dataset_id, model="google/gemma-3-
   `estimate=True` calls, including our balance probe, which is an invent estimate), a launch returned
   `429 Rate limit exceeded for launch requests. Retry after 2230 seconds.` Once the window was exhausted, estimate
   calls were refused too, so estimates appear to count. Status and download GETs kept working.
-- The retry time fits a rolling one-hour window. The exact limit is unknown.
+- Refined after a second window (13:30 to 14:30): the window is a FIXED hour (both refusals pointed exactly at
+  xx:30:15). `adapt` and `translate` share a budget of 5 requests per window, estimates and launches alike (window 1:
+  est, launch, est, launch, est passed, the 6th was refused; window 2: the same pattern). After the budget is spent,
+  estimates on those endpoints are refused too. `invent` has its own, larger budget (a launch went through right
+  after a translate refusal, and a dozen invent estimates passed in window 1). Uploads and GETs are not limited.
+  AutoScientist was not tested.
+- Planning rule: one adapt or translate stage costs 2 requests (estimate plus launch), so at most 2 such stages per
+  window. A retry after a 429 reuses its estimate.
 - What the pipeline does about it:
   - every launch passes an idempotency key (`job_specification.idempotency_key` on adapt, `idempotency_key` on
     translate, invent and `autoscientist.create`), so a retry can never start a second paid job

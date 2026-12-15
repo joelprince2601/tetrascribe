@@ -136,6 +136,13 @@ def guarded(
     seconds"; estimates are not capped). On a 429 we sleep outside the lock, so other stages can still settle,
     and retry up to RATE_LIMIT_RETRIES times. run_fn must pass an idempotency key so a retry cannot double-launch.
     """
+    if estimate_fn is not None:  # a retry after a 429 reuses the estimate: estimates count toward the launch quota
+        first, memo = estimate_fn, []
+
+        def estimate_fn():  # noqa: F811
+            if not memo:
+                memo.append(first())
+            return memo[0]
     for attempt in range(RATE_LIMIT_RETRIES + 1):
         try:
             with locked():
