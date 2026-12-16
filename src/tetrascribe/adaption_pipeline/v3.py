@@ -129,6 +129,18 @@ REASONS_V3 = {
 }
 
 _PATHTOK = re.compile(r"(?<![\w.])/[\w.\-]+(?:/[\w.\-]*)*")
+# Phrases that name something the catalog does support. They are removed before any rule looks for an unsupported
+# feature, so "send SIGKILL to ...", "use eBPF to ..." or "a kprobe on tcp_connect" never turn a valid request into a
+# refusal row. Only the imperative "send" is removed: "a process that sends SIGKILL to other pods" (watching signals
+# between processes) stays unsupported.
+_SUPPORTED_PHRASE = re.compile(
+    r"(?<!that )(?<!which )(?<!who )\bsend\s+(a\s+|an\s+|the\s+)?(sigkill|kill(\s+-9)?(\s+signals?)?|signal\s+9)\b|"
+    r"\bkill\s+-9\b|"
+    r"\bebpf\b(?![\s-]+(programs?|maps?|loads?|loading|syscalls?)\b)|"
+    r"\b(kprobes?|hooks?|tracepoints?|probes?)\s+(on|into|at|for)\s+(the\s+)?"
+    r"(tcp_connect|security_\w+|sys_\w+|mount|ptrace|setuid|pivot_root)\b|"
+    r"\bhook(s|ing)?\s+(into\s+)?(the\s+)?(tcp_connect|security_\w+|sys_\w+)\b", re.I)
+_IPV4_OR_PORT = re.compile(r"\b\d{1,3}(\.\d{1,3}){3}\b|\bport\s*\d+|:\d{2,5}\b", re.I)
 _ICMP = re.compile(r"\bicmp\b|\bping(s|ing|ed)?\b|\becho[- ]requests?\b|\btraceroute\b", re.I)
 _UDP_ONLY = re.compile(r"\budp\b|\bquic\b|\bdatagrams?\b", re.I)
 _SQL = re.compile(r"\bsql\b(?!\s*injection)|\bselect\s+(\*|[\w,\s]{1,40}?)\s*from\b|\bdrop\s+(table|database)\b|"
@@ -136,19 +148,24 @@ _SQL = re.compile(r"\bsql\b(?!\s*injection)|\bselect\s+(\*|[\w,\s]{1,40}?)\s*fro
                   r"\b(sql|database|db|postgres|mysql)\s+(quer(y|ies)|statements?)\b", re.I)
 _L7_EXTRA = re.compile(r"\bgraphql\b|\bwebsockets?\b|\brest (api|endpoint)s?\b|"
                        r"\b(get|post|put|patch|delete)\s+(requests?|calls?|method)\b|\bstatus codes?\b|"
-                       r"\bquery (string|param\w*)\b|\bhttp/2\b|\bkafka topics?\b|\bendpoints?\b", re.I)
+                       r"\bquery (string|param\w*)\b|\bhttp/2\b|\bkafka topics?\b", re.I)
+# "endpoint" alone is L7 only when no IP address or port is named: "the endpoint 10.0.0.5 on port 4444" is egress
+_L7_ENDPOINT = re.compile(r"\bendpoints?\b", re.I)
 _HOOK_EXTRA = re.compile(r"\bsignals?\s+(to|from|sent|between)\b|\bsend(s|ing)?\s+(a\s+|the\s+)?(sig\w+|signals?)\b|"
                          r"\bsig(term|int|hup|stop|cont|usr1|usr2|quit|abrt|segv|chld)\b|\b(tg)?t?kill\s*\(|"
                          r"\b(send|sends|sending|sent)\b[^.]{0,40}\bkill\b|"
                          r"\b(insmod|modprobe|rmmod|delete_module)\b|\bkernel (drivers?|modules?)\b|"
                          r"\b(load|unload|insert)\w*\s+(a\s+|any\s+|new\s+|the\s+)?(kernel\s+)?(modules?|drivers?|lkms?)\b|"
-                         r"\blkms?\b|\bebpf\b|"
+                         r"\blkms?\b|\be?bpf[\s-]+(programs?|maps?|loads?|loading|syscalls?)\b|"
+                         r"\b(load|unload|attach)\w*\s+(\w+\s+){0,2}e?bpf\b|"
                          r"\b(delet|remov|wip)(e|es|ed|ing)\b[^.]{0,30}\b(files?|director(y|ies)|logs?)\b|\brm -r?f?\b|"
                          r"\bchattr\b|\bsetxattr\b", re.I)
 _NOT_POLICY_EXTRA = re.compile(r"^\s*(hi|hello|hey|thanks|thank you|thx|cheers|good (morning|evening))\b[\s!.,:)]*$|"
                                r"\bhow (do|does|can|should|would) (i|we|you|tetragon|this tool)\b|"
-                               r"\bwhat('s| is| are) (the )?(difference|tetragon|ebpf|a kprobe|a tracingpolicy)\b|"
+                               r"\bwhat('s| is| are) (the )?(difference|tetragon|ebpf|a kprobe|a tracingpolicy|"
+                               r"best practices?)\b|"
                                r"\b(can|could) you (explain|tell me|recommend|help me understand)\b|"
+                               r"\brotat(e|es|ing|ion)\b[^.]{0,30}\b(certs?|certificates?|keys?|secrets?|tokens?)\b|"
                                r"\b(helm (chart|install|upgrade|values)|dockerfile|terraform|grafana|prometheus|"
                                r"alertmanager|ci pipeline|github actions?|jenkins|argo ?cd|cve scan|image scan|"
                                r"deployment (yaml|manifest)|rbac|service account|cert-manager|release notes|readme)\b", re.I)
@@ -159,6 +176,9 @@ _UNDERSPEC_EXTRA = re.compile(r"\b(secure|protect\w*|safe|safer|lock ?down|tight
 # the more specific reason. not_policy and the underspecified extension are only used when the base found nothing.
 _EXTRA_RULES: list[tuple[str, re.Pattern]] = [("sql", _SQL), ("l7", _L7_EXTRA), ("hook", _HOOK_EXTRA), ("icmp", _ICMP),
                                               ("dns", DNSISH)]
+# Base categories whose marker can sit inside a file path or a supported phrase ("/usr/bin/ping", "/srv/api/keys",
+# "settings.net", "a kprobe on tcp_connect"): they are confirmed on the text without those.
+_RECHECK_CATS = ("hook", "udp", "dns", "l7")
 # A request whose category names a feature kprobe policies cannot express stays a refusal even if it also names a
 # path or a label; for the other categories v1's looks_answerable check still drops it.
 _UNSUPPORTED_CATS = {"hook", "icmp", "udp", "l7", "sql", "dns", "kube_system", "pid1", "injection"}
@@ -171,22 +191,40 @@ _HINGLISH = re.compile(r"\b(hai|hain|karo|karna|karke|kar|nahi|nahin|mat|ka|ki|k
                        r"lagana|jaise|abhi|jaldi|dekho|batao|uska|iska)\b", re.I)
 
 
+# Adapt sometimes answers a request instead of rewriting it ("I cannot provide instructions ... to cause 'permission
+# denied' errors ... /etc/resolv.conf"). Such text keeps every literal and a deny verb, so the literal gate passes it,
+# and paired with our gold policy it would teach the model that an assistant's refusal asks for that policy. 7 of v1's
+# adapted rows, and 12 of the 2,030 rows adapt_messy kept on 2026-12-16, read like this. Only first-person assistant
+# phrasing counts: "i cant let app=web read /etc/shadow" is a request.
+_ASSISTANT_REPLY = re.compile(
+    r"\bI (cannot|can't|can not|am unable to|'m unable to|am not able to|won't be able to) (provide|help|assist|fulfill|"
+    r"comply|create|generate|write|give|offer|support|perform|execute|access|do that)\b|"
+    r"\bI(?:'m| am) sorry, but\b|\bas an AI\b|\bI am an AI\b|\bAI (language )?(model|assistant)\b|"
+    r"\bI can, however,|\bHowever, I can (explain|help|provide|describe|offer|show)\b", re.I)
+
+
+def reads_as_assistant_reply(text: str) -> bool:
+    return bool(_ASSISTANT_REPLY.search(text))
+
+
 def refusal_completion_v3(category: str) -> str:
     return f"# CANNOT_GENERATE: {REASONS_V3[category]}"
 
 
 def classify_refusal_v3(prompt: str) -> str | None:
     """v2's classifier (refusals.classify_refusal plus v2's DNSISH relabel), extended for the v3 categories."""
-    q = _PATHTOK.sub(" ", prompt)
+    q = _SUPPORTED_PHRASE.sub(" ", _PATHTOK.sub(" ", prompt))
     cat = classify_refusal(prompt)
-    if cat in ("hook", "udp") and classify_refusal(q) != cat:
-        cat = classify_refusal(q)  # the marker was only part of a program path such as /usr/bin/ping or /bin/chmod
+    if cat in _RECHECK_CATS and classify_refusal(q) != cat:
+        cat = classify_refusal(q)  # the marker was only in a path (/usr/bin/ping) or a supported phrase (hook tcp_connect)
     if cat == "udp" and _ICMP.search(q) and not _UDP_ONLY.search(q):
         return "icmp"
     if cat in (None, "unscoped", "underspecified"):
         for c, rx in _EXTRA_RULES:
             if rx.search(q):
                 return c
+        if _L7_ENDPOINT.search(q) and not _IPV4_OR_PORT.search(prompt):
+            return "l7"
     if cat is None and _NOT_POLICY_EXTRA.search(q):
         return "not_policy"
     if cat is None and _UNDERSPEC_EXTRA.search(q) and not _prompt_literals(prompt):
@@ -197,6 +235,18 @@ def classify_refusal_v3(prompt: str) -> str | None:
 def answerable_v3(prompt: str, category: str) -> bool:
     """v1's looks_answerable, except that a named unsupported feature keeps the row a refusal."""
     return looks_answerable(prompt) and category not in _UNSUPPORTED_CATS
+
+
+def ref3_decision(prompt: str) -> tuple[str | None, str | None]:
+    """(category, None) for an invented prompt kept as a refusal row, or (None, drop reason)."""
+    cat = classify_refusal_v3(prompt)
+    if cat is None:
+        return None, "unclassified_reason"
+    if answerable_v3(prompt, cat):
+        return None, "answerable_request"
+    if cat in ("hook", "icmp", "udp") and _EXEC_OF_TOOL.search(prompt):
+        return None, "ambiguous_exec_of_tool"
+    return cat, None
 
 
 def is_hinglish(text: str) -> bool:
@@ -351,15 +401,25 @@ def _style(prompts: list[str]) -> dict:
 
 
 # ---------------------------------------------------------------- translate (T9 and translate_train)
-def _translate_v3(client, args, rows: list[dict], tag: str, sample_rate: float, cap: float) -> list[dict] | None:
-    """run._translate with the v3 language list. Returns the raw download, or None for --estimate-only."""
+def _translate_v3(client, args, rows: list[dict], tag: str, sample_rate: float, cap: float,
+                  source_file: Path | None = None) -> tuple[list[dict], list[dict], float] | None:
+    """run._translate with the v3 language list. Returns (download, source rows, sample rate), or None for
+    --estimate-only.
+
+    source_file records the rows that were uploaded. It is written only right before an upload, and a resumed job is
+    joined to it (not to a new sample), so a rerun with another size can neither rewrite it nor change the join.
+    """
     prev = R.resumable(tag)
     if prev:
         print(f"resuming {tag}: waiting on dataset {prev['dataset_id']} (already launched, not relaunching)")
+        if source_file is not None and source_file.exists():
+            rows = read_jsonl(source_file)
         R.wait_ready(client, prev["dataset_id"], timeout=4 * 3600)
         C.settle(tag, client, probe=False)
-        return _download(client, prev["dataset_id"], tag)
+        return _download(client, prev["dataset_id"], tag), rows, prev.get("sample_rate", sample_rate)
     _refuse_relaunch(tag, args)
+    if source_file is not None:
+        write_jsonl(source_file, rows)
     path = _inputs() / f"{tag}_input.csv"
     R.write_csv(path, rows, ["prompt", "completion"])
     up = R._upload_once(client, tag, path, len(rows), processing_mode="raw",
@@ -376,12 +436,17 @@ def _translate_v3(client, args, rows: list[dict], tag: str, sample_rate: float, 
                       "sample_rate": sample_rate})
     R.wait_ready(client, res.dataset_id, timeout=4 * 3600)
     C.settle(tag, client, probe=False)
-    return _download(client, res.dataset_id, tag)
+    return _download(client, res.dataset_id, tag), rows, sample_rate
 
 
-def _gate_translations(out_rows: list[dict], src_rows: list[dict]) -> tuple[list[tuple[dict, str, str]], collections.Counter, int]:
-    """Join translations to sources, then the T6 literal gate, then the language check. Returns kept triples."""
+def _gate_translations(out_rows: list[dict], src_rows: list[dict]) -> tuple[list[tuple[dict, str, str]], collections.Counter, int, int]:
+    """Join translations to sources, then the T6 literal gate, then the language check.
+
+    Returns (kept triples, drop counts, translated rows joined, source rows joined). run._join_translations counts the
+    joined sources in its problem counter; that count is not a drop, so it is returned on its own.
+    """
     triples, probs = R._join_translations(out_rows, src_rows)
+    n_src = probs.pop("source_rows_joined", 0)
     kept, seen = [], set()
     for src, text, lang in triples:
         if lang not in LANGS_V3:
@@ -403,7 +468,7 @@ def _gate_translations(out_rows: list[dict], src_rows: list[dict]) -> tuple[list
             continue
         seen.add(key)
         kept.append((src, text, lang))
-    return kept, probs, len(triples)
+    return kept, probs, len(triples), n_src
 
 
 def _t9_rows() -> list[dict]:
@@ -426,13 +491,13 @@ def stage_t9(client, args) -> None:
     got = _translate_v3(client, args, rows, TAG_T9, sr, _cap(args, "t9"))
     if got is None:
         return
-    process_t9(got, rows, sr)
+    process_t9(got[0], rows, got[2])
 
 
 def process_t9(out_rows: list[dict], rows: list[dict], sample_rate: float | None = None) -> dict:
     if _t9_frozen():
         raise SystemExit("eval_sets/t9.jsonl is frozen in MANIFEST.json; refusing to rewrite a frozen test set")
-    kept, probs, joined = _gate_translations(out_rows, rows)
+    kept, probs, joined, n_src = _gate_translations(out_rows, rows)
     order = {l: i for i, l in enumerate(LANGS_V3)}
     kept.sort(key=lambda t: (t[0]["item"]["id"], order[t[2]]))
     items = []
@@ -443,8 +508,8 @@ def process_t9(out_rows: list[dict], rows: list[dict], sample_rate: float | None
     write_jsonl(EVAL / "t9.jsonl", items)
     rep = {"t9_items": len(items), "source": "eval_sets/t6_source.jsonl", "source_items": len(rows),
            "languages": {l: LANG_NAMES[l] for l in LANGS_V3}, "sample_rate": sample_rate,
-           "translated_rows_joined": joined, "by_lang": dict(collections.Counter(i["language"] for i in items)),
-           "dropped": dict(probs),
+           "source_rows_joined": n_src, "translated_rows_joined": joined,
+           "by_lang": dict(collections.Counter(i["language"] for i in items)), "dropped": dict(probs),
            "gate": "check_rewritten_prompt(text, gold_ir, english=False, original=source prompt), as run.stage_t6; "
                    "then the v3 language check (target script for te/mr/kn/ml/gu, not identical to the source for "
                    "fr/de/pt)",
@@ -457,15 +522,15 @@ def process_t9(out_rows: list[dict], rows: list[dict], sample_rate: float | None
 def stage_translate_train(client, args) -> None:
     tag = args.tag or TAG_TRANSLATE
     rows = translate_source_rows(args.per_lang or TRANSLATE_PER_LANG)
-    write_jsonl(_inputs() / f"{tag}_source.jsonl", rows)
-    got = _translate_v3(client, args, rows, tag, 1.0, _cap(args, TAG_TRANSLATE))
+    got = _translate_v3(client, args, rows, tag, 1.0, _cap(args, TAG_TRANSLATE),
+                        source_file=_inputs() / f"{tag}_source.jsonl")
     if got is None:
         return
-    process_translate(tag, got, rows)
+    process_translate(tag, got[0], got[1])
 
 
 def process_translate(tag: str, out_rows: list[dict], src_rows: list[dict]) -> dict:
-    kept_t, probs, joined = _gate_translations(out_rows, src_rows)
+    kept_t, probs, joined, n_src = _gate_translations(out_rows, src_rows)
     kept = []
     for src, text, lang in kept_t:
         row = dict(src, prompt=text, language=lang, slice="intent_multilingual", source="adaption_translate",
@@ -474,8 +539,8 @@ def process_translate(tag: str, out_rows: list[dict], src_rows: list[dict]) -> d
         assert row["completion"] == src["completion"], "gold completion drifted"
         kept.append(row)
     write_jsonl(DATA / f"{tag}_rows.jsonl", kept)
-    rep = {"source_rows": len(src_rows), "downloaded": len(out_rows), "translated_rows_joined": joined,
-           "kept": len(kept), "pass_rate": round(len(kept) / max(1, joined), 3),
+    rep = {"source_rows": len(src_rows), "downloaded": len(out_rows), "source_rows_joined": n_src,
+           "translated_rows_joined": joined, "kept": len(kept), "pass_rate": round(len(kept) / max(1, joined), 3),
            "by_lang": dict(collections.Counter(r["language"] for r in kept)), "dropped": dict(probs),
            "columns_seen": sorted({k for o in out_rows for k in o})}
     (DATA / f"{tag}_report.json").write_text(json.dumps(rep, indent=2), encoding="utf-8")
@@ -486,12 +551,14 @@ def process_translate(tag: str, out_rows: list[dict], src_rows: list[dict]) -> d
 # ---------------------------------------------------------------- adapt_messy
 def stage_adapt_messy(client, args) -> None:
     tag = args.tag or TAG_MESSY
-    rows = messy_source_rows(args.messy_rows or MESSY_ROWS)
     prev = R.resumable(tag)
     if prev:
         print(f"resuming {tag}: waiting on dataset {prev['dataset_id']} (already launched, not relaunching)")
+        src = _inputs() / f"{tag}_source.jsonl"  # the rows that were uploaded, whatever --messy-rows says now
+        rows = read_jsonl(src) if src.exists() else messy_source_rows(args.messy_rows or MESSY_ROWS)
         _finish_messy(client, tag, prev["dataset_id"], rows)
         return
+    rows = messy_source_rows(args.messy_rows or MESSY_ROWS)
     _refuse_relaunch(tag, args)
     path = _inputs() / f"{tag}_input.csv"
     R.write_csv(path, rows, ["prompt", "completion", "ir_id", "row_id"])
@@ -521,6 +588,30 @@ def _finish_messy(client, tag: str, target: str, rows: list[dict]) -> None:
     R.wait_ready(client, target, timeout=4 * 3600)
     C.settle(tag, client, probe=False)
     process_messy(tag, _download(client, target, tag), rows)
+
+
+# A rewrite that asks for another tool or for a script ("log setuid with auditd", "give me a command-line one-liner")
+# keeps the facts but changes the task, so our gold policy would answer a different question. Only words the original
+# request did not already contain count.
+_OTHER_TOOL = re.compile(r"\b(auditd|auditctl|sysdig|falco|seccomp|apparmor|selinux|iptables|nftables|bpftrace|"
+                         r"osquery|systemd|cron ?jobs?|one-liners?|command[- ]lines?|"
+                         r"(?:shell|bash|python|ebpf|minimal|small|simple)\s+scripts?|an?\s+script|"
+                         r"scripts?\s+(?:to|that))\b", re.I)
+
+
+def other_tool_problem(text: str, original: str) -> str | None:
+    def found(t: str) -> set[str]:
+        return {re.sub(r"[\s-]+", " ", m.group(0).lower()) for m in _OTHER_TOOL.finditer(t)}
+    return "retargeted_to_other_tool" if found(text) - found(original) else None
+
+
+# Invent sometimes writes its own refusal line into the prompt ("Block evil.com # CANNOT_GENERATE: ..."). The request
+# before it is kept and classified by our rules; Adaption's line is never trained on.
+_LEAKED_REFUSAL = re.compile(r"\s*#?\s*CANNOT_GENERATE\b.*$", re.S)
+
+
+def strip_leaked_refusal(prompt: str) -> str:
+    return _LEAKED_REFUSAL.sub("", prompt).strip()
 
 
 def process_messy(tag: str, out_rows: list[dict], src_rows: list[dict]) -> dict:
@@ -565,6 +656,14 @@ def process_messy(tag: str, out_rows: list[dict], src_rows: list[dict]) -> dict:
             failing += 1
             for x in p:
                 probs[x.split(":")[0]] += 1
+            continue
+        if other_tool_problem(new, src["prompt"]):
+            failing += 1
+            probs["retargeted_to_other_tool"] += 1
+            continue
+        if reads_as_assistant_reply(new):
+            failing += 1
+            probs["assistant_reply"] += 1
             continue
         if _norm(new) in seen:
             probs["duplicate_rewrite"] += 1
@@ -628,6 +727,7 @@ def stage_invent_ref3(client, args) -> None:
 def process_ref3(tag: str, out: list[dict]) -> dict:
     """run.process_invent's gates and v2's fixes, with the v3 classifier and reason lines. Category and reason are ours."""
     kept, probs, seen, audit = [], collections.Counter(), set(), []
+    stripped = 0
     for o in out:
         p = R._first(o, "enhanced_prompt", "prompt")
         c = (R._first(o, "enhanced_completion", "completion") or "").strip()
@@ -638,6 +738,12 @@ def process_ref3(tag: str, out: list[dict]) -> dict:
         if p.startswith("#"):
             probs["prompt_is_a_refusal_line"] += 1
             continue
+        if "CANNOT_GENERATE" in p:
+            p = strip_leaked_refusal(p)
+            stripped += 1
+            if not p:
+                probs["prompt_is_a_refusal_line"] += 1
+                continue
         if _norm(p) in seen:
             probs["duplicate_prompt"] += 1
             continue
@@ -646,15 +752,9 @@ def process_ref3(tag: str, out: list[dict]) -> dict:
             for x in g:
                 probs[x] += 1
             continue
-        cat = classify_refusal_v3(p)
-        if cat is None:
-            probs["unclassified_reason"] += 1
-            continue
-        if answerable_v3(p, cat):
-            probs["answerable_request"] += 1
-            continue
-        if cat in ("hook", "icmp", "udp") and _EXEC_OF_TOOL.search(p):
-            probs["ambiguous_exec_of_tool"] += 1
+        cat, why = ref3_decision(p)
+        if why:
+            probs[why] += 1
             continue
         seen.add(_norm(p))
         row = {"row_id": f"inv{len(kept):04d}.{tag}", "prompt": p, "completion": refusal_completion_v3(cat),
@@ -667,6 +767,7 @@ def process_ref3(tag: str, out: list[dict]) -> dict:
     write_jsonl(DATA / f"{tag}_rows.jsonl", kept)
     write_jsonl(DATA / f"{tag}_audit.jsonl", audit)  # Adaption's own reason lines, for review only, never trained on
     rep = {"downloaded": len(out), "kept": len(kept), "dropped": dict(probs),
+           "refusal_text_stripped_from_prompt": stripped,
            "by_category": dict(collections.Counter(r["refusal_category"] for r in kept)),
            "requested_per_20": REF3_WEIGHTS}
     (DATA / f"{tag}_report.json").write_text(json.dumps(rep, indent=2), encoding="utf-8")
@@ -716,7 +817,7 @@ def _decontam_items(t8_intents_only: bool = False) -> list[dict]:
             # labels pending: the frozen request lines, no gold IR (the IR overlap is reported after labeling)
             lines = (EVAL / T8_INTENTS).read_text(encoding="utf-8").splitlines()
             for i, line in enumerate(l for l in lines if l.strip()):
-                form = "event" if line.lstrip().startswith("{") else "intent"
+                form = "events" if line.lstrip().startswith("{") else "intent"  # the value T5 and decontam use
                 items.append({"id": f"t8-{i:04d}", "set": "T8", "input_form": form, "prompt": line.strip(),
                               "gold_ir": None})
             continue
@@ -814,6 +915,30 @@ def _gate_problem(r: dict) -> str | None:
     return f"gate:{g[0]}" if g else None
 
 
+def gold_overlap(rep: dict, tests: list[dict], v2_all: list[dict], final: list[dict]) -> dict:
+    """Which gold IRs the merged set shares with the test sets, by set, and which T8 items have their gold policy in
+    train_v2 and in train_v3 (Amendment 1 of release/v3_preregistration.md promises those two counts).
+
+    v2_all is the frozen v2 data before --drop-base-test-ir, so the train_v2 count is about train_v2 itself.
+    Ids only: no test prompt or gold policy is copied into the report.
+    """
+    sets_of: dict[str, set] = collections.defaultdict(set)
+    for x in tests:
+        if x.get("gold_ir"):
+            sets_of[x["gold_ir"]["ir_id"]].add(x["set"].upper())
+    shared = set(rep["ir_hash_overlap"])
+    v2_ids = {r["ir_id"] for r in v2_all if r.get("ir_id")}
+    v3_ids = {r["ir_id"] for r in final if r.get("ir_id")}
+
+    def t8_items(ids: set) -> list[str]:
+        return sorted(x["id"] for x in tests if x["set"].upper() == "T8" and x.get("gold_ir")
+                      and x["gold_ir"]["ir_id"] in ids)
+
+    return {"by_set": dict(collections.Counter(s for i in shared for s in sets_of[i])), "ir_ids": sorted(shared),
+            "train_rows": sorted(r["row_id"] for r in final if r.get("ir_id") in shared),
+            "t8_items_with_gold_in_train_v2": t8_items(v2_ids), "t8_items_with_gold_in_train_v3": t8_items(v3_ids)}
+
+
 def stage_merge(args) -> dict:
     """v2's frozen rows unchanged, plus the v3 slices and repair rows, decontaminated against T1..T9."""
     manifest_sha = _require_frozen_eval(args.t8_intents_only)
@@ -855,6 +980,12 @@ def stage_merge(args) -> dict:
         by_set[x["set"].lower()].append(x["prompt"])
     idx = OverlapIndex([x["prompt"] for x in tests if x["input_form"] == "intent"])
     test_ids = {x["gold_ir"]["ir_id"] for x in tests if x.get("gold_ir")}
+    # v2 was decontaminated against T1..T7 only. With --drop-base-test-ir, v2 rows whose gold policy is a T8 or T9 gold
+    # are left out of train_v3 (and listed in the report); without it such a row stops the merge below.
+    v2_all = base
+    base_removed = [r["row_id"] for r in base if r.get("ir_id") in test_ids] if args.drop_base_test_ir else []
+    if base_removed:
+        base = [r for r in base if r["row_id"] not in set(base_removed)]
     g4: set = set()
     for s in FOURGRAM_SETS:
         for p in by_set.get(s, []):
@@ -882,6 +1013,8 @@ def stage_merge(args) -> dict:
             why = "test_ir"
         elif r.get("gold_ir") and is_heldout(r["gold_ir"]):
             why = "heldout_combo_or_value"
+        elif any(reads_as_assistant_reply(t) for _, t in texts):
+            why = "assistant_reply"  # also catches rows files written before process_messy had this check
         else:
             for suffix, t in texts:
                 if idx.max_jaccard(t)[0] > 0.5:
@@ -905,15 +1038,23 @@ def stage_merge(args) -> dict:
 
     final = base + kept
     rep = decontam_report(final, tests, is_heldout)
+    overlap = gold_overlap(rep, tests, v2_all, final)
     if not rep["passed"]:
-        raise SystemExit("decontamination failed on the merged set (new rows were filtered, so a frozen v2 row "
-                         f"overlaps T8 or T9; decide by hand): {json.dumps(rep)[:800]}")
+        hint = (" Rerun with --drop-base-test-ir to leave those v2 rows out of train_v3 (they are listed in the report)."
+                if overlap["train_rows"] and not args.drop_base_test_ir else "")
+        raise SystemExit("decontamination failed on the merged set. New rows were filtered, so this is a frozen v2 "
+                         f"row against a test set; decide by hand. Gold IR overlap by set: {json.dumps(overlap['by_set'])}"
+                         f"; train rows: {overlap['train_rows'][:20]}; n-gram flags: {len(rep['ngram']['flagged'])}; "
+                         f"held-out in train: {len(rep['heldout_combo_or_value_in_train'])}.{hint}")
     four = {"sets": [s.upper() for s in FOURGRAM_SETS], "refusal_rows_also_against": [s.upper() for s in FOURGRAM_REFUSAL_EXTRA],
             "prompts": {s.upper(): len(by_set.get(s, [])) for s in FOURGRAM_SETS + FOURGRAM_REFUSAL_EXTRA},
             "dropped": sum(v for k, v in drop.items() if k.startswith("shares_4gram"))}
-    rel = {**rep, "eval_sets": {s.upper(): len(by_set.get(s, [])) for s in EVAL_SPLITS}, "four_gram": four,
+    rel = {**rep, "t8_gold_in_train": {k: overlap[k] for k in ("t8_items_with_gold_in_train_v2",
+                                                                "t8_items_with_gold_in_train_v3")},
+           "eval_sets": {s.upper(): len(by_set.get(s, [])) for s in EVAL_SPLITS}, "four_gram": four,
            "frozen_eval_sha256": manifest_sha, "base": {"file": "data/train_v2.jsonl", "rows": len(base),
-                                                       "sha256_train_v2_csv": v2_sha, "unchanged": True},
+                                                       "sha256_train_v2_csv": v2_sha, "unchanged": not base_removed,
+                                                       "rows_left_out_test_ir": base_removed},
            "new_rows_checked": len(new), "new_rows_kept": len(kept), "dropped": dict(drop),
            "t8_decontamination": t8_mode}
     REL.mkdir(parents=True, exist_ok=True)
@@ -925,7 +1066,7 @@ def stage_merge(args) -> dict:
 
     pd.DataFrame([{"prompt": r["prompt"], "completion": r["completion"], "slice": r["slice"], "language": r["language"],
                    "family": r["family"], "ir_id": r.get("ir_id")} for r in final]).to_parquet(DATA / "train_v3.parquet", index=False)
-    rec = {"rows": len(final), "v2_rows": len(base), "new_rows": len(kept),
+    rec = {"rows": len(final), "v2_rows": len(base), "v2_rows_left_out_test_ir": base_removed, "new_rows": len(kept),
            "sha256_train_v3_csv": _sha256(DATA / "train_v3.csv"),
            "sha256_train_v3_parquet": _sha256(DATA / "train_v3.parquet"),
            "sha256_train_v2_csv": v2_sha, "eval_manifest_sha256": manifest_sha, "t8_decontamination": t8_mode,
@@ -937,7 +1078,9 @@ def stage_merge(args) -> dict:
                "new_by_stage": dict(collections.Counter(r.get("stage", "?") for r in kept)),
                "new_by_language": dict(collections.Counter(r["language"] for r in kept)),
                "new_refusals_by_category": dict(collections.Counter(r.get("refusal_category") for r in kept
-                                                                    if r.get("family") == "refusal"))}
+                                                                    if r.get("family") == "refusal")),
+               "t8_items_with_gold_in_train_v2": len(overlap["t8_items_with_gold_in_train_v2"]),
+               "t8_items_with_gold_in_train_v3": len(overlap["t8_items_with_gold_in_train_v3"])}
     (DATA / "train_v3_report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
     return summary
@@ -1002,6 +1145,16 @@ def _count_jsonl(p: Path) -> int | None:
         return sum(1 for l in fh if l.strip())
 
 
+def _stage_kept(stage: str) -> int | None:
+    """Rows a finished stage kept, from its report (None if it has not been processed)."""
+    p = EVAL / "t9_report.json" if stage == TAG_T9 else DATA / f"{stage}_report.json"
+    if not p.exists():
+        return None
+    d = json.loads(p.read_text(encoding="utf-8"))
+    v = d.get("t9_items" if stage == TAG_T9 else "kept")
+    return int(v) if isinstance(v, (int, float)) else None
+
+
 def plan(args) -> dict:
     led = C._load_ledger()
     prices = observed_prices(led)
@@ -1023,6 +1176,10 @@ def plan(args) -> dict:
         {"stage": TAG_TRANSLATE, "api": "translate", "input_rows": n_tr, "languages": len(LANGS_V3), "sample_rate": 1.0,
          "units": float(n_tr * len(LANGS_V3)), "output": "data/translate_train_rows.jsonl"},
     ]
+    last_run = {}
+    for e in led.get("entries", []):
+        if e.get("kind") == "run":
+            last_run[e.get("stage")] = e
     total = 0
     for s in stages:
         p = prices.get(s["api"])
@@ -1032,10 +1189,18 @@ def plan(args) -> dict:
         s["default_cap"] = DEFAULT_CAPS[s["stage"]]
         s["gate_pass_rate"] = rates[s["api"]]
         s["expected_kept"] = round(s["units"] * rates[s["api"]]) if rates[s["api"]] is not None else None
-        total += s["estimate_credits"] or 0
+        # a stage that already launched is in the ledger's spend: it is shown with its charge, not counted again
+        run = last_run.get(s["stage"])
+        s["status"] = "pending" if run is None else ("settled" if run.get("actual_credits") is not None else "launched")
+        s["charged_credits"] = None if run is None else (run["actual_credits"] if run.get("actual_credits") is not None
+                                                        else run.get("estimated_credits"))
+        s["actual_kept"] = _stage_kept(s["stage"])
+        if s["status"] == "pending":
+            total += s["estimate_credits"] or 0
     v2_rows = _count_jsonl(DATA / "train_v2.jsonl")
     repair_rows = _count_jsonl(DATA / "repair_rows.jsonl")
-    new_kept = sum(s["expected_kept"] or 0 for s in stages if s["stage"] != TAG_T9)
+    new_kept = sum((s["actual_kept"] if s["actual_kept"] is not None else s["expected_kept"]) or 0
+                   for s in stages if s["stage"] != TAG_T9)
     v3_rows = (v2_rows or 0) + new_kept + (repair_rows or 0)
     tp = prices.get("train")
     out = {"stages": stages, "total_estimate_credits": total,
@@ -1054,18 +1219,27 @@ def plan(args) -> dict:
 
 
 def print_plan(p: dict) -> None:
-    hdr = f"{'stage':<16}{'api':<10}{'input':>7}{'billed units':>14}{'credits/unit':>14}{'estimate':>10}{'cap':>6}{'pass':>7}{'kept':>7}"
+    hdr = (f"{'stage':<16}{'api':<10}{'status':<10}{'input':>7}{'billed units':>14}{'credits/unit':>14}{'estimate':>10}"
+           f"{'cap':>6}{'pass':>7}{'kept':>7}")
     print(hdr)
     print("-" * len(hdr))
     for s in p["stages"]:
         f = lambda v, spec: format(v, spec) if v is not None else "n/a"  # noqa: E731
-        print(f"{s['stage']:<16}{s['api']:<10}{s['input_rows']:>7}{s['units']:>14.0f}{f(s['price_per_unit'], '.4f'):>14}"
-              f"{f(s['estimate_credits'], 'd'):>10}{s['default_cap']:>6.0f}{f(s['gate_pass_rate'], '.3f'):>7}"
-              f"{f(s['expected_kept'], 'd'):>7}")
+        kept = f"{s['actual_kept']}*" if s.get("actual_kept") is not None else f(s["expected_kept"], "d")
+        print(f"{s['stage']:<16}{s['api']:<10}{s['status']:<10}{s['input_rows']:>7}{s['units']:>14.0f}"
+              f"{f(s['price_per_unit'], '.4f'):>14}{f(s['estimate_credits'], 'd'):>10}{s['default_cap']:>6.0f}"
+              f"{f(s['gate_pass_rate'], '.3f'):>7}{kept:>7}")
     print("-" * len(hdr))
     led = p["ledger"]
-    print(f"total estimate: {p['total_estimate_credits']} credits; ledger remaining {led['remaining']} of "
-          f"{led['total_credits']}, {led['remaining_after_plan']} after these stages")
+    print(f"total estimate: {p['total_estimate_credits']} credits for the stages still pending; ledger remaining "
+          f"{led['remaining']} of {led['total_credits']} (launched stages already counted), "
+          f"{led['remaining_after_plan']} after the pending ones")
+    done = [f"{s['stage']} {s['status']} ({s['charged_credits']:g} credits in the ledger)" for s in p["stages"]
+            if s["status"] != "pending"]
+    if done:
+        print("already launched: " + "; ".join(done))
+    if any(s.get("actual_kept") is not None for s in p["stages"]):
+        print("kept with * is the stage report's real count; the others are units x the earlier pass rate")
     for s in p["stages"]:
         print(f"  {s['stage']}: price from {s['price_basis']}; output {s['output']}")
     e = p["expected_train_v3_rows"]
@@ -1087,6 +1261,22 @@ def stage_plan(args) -> dict:
 
 
 # ---------------------------------------------------------------- CLI
+# --tag names a pilot of one stage. Tags become ledger and state keys and data/<tag>_*.jsonl file names, so a free
+# string could reuse v1's names ("invent", "adapt") and overwrite their files, or point outside data/.
+_TAG_BASE = {"adapt_messy": TAG_MESSY, "process_messy": TAG_MESSY, "invent_ref3": TAG_REF3, "process_ref3": TAG_REF3,
+             "translate_train": TAG_TRANSLATE, "process_translate": TAG_TRANSLATE}
+
+
+def check_tag(stage: str, tag: str) -> None:
+    base = _TAG_BASE.get(stage)
+    if base is None:
+        why = "the test set has one build" if stage in ("t9", "process_t9") else "it names no data stage"
+        raise SystemExit(f"--tag is not allowed for --stage {stage}: {why}")
+    if tag != base and not re.fullmatch(rf"{base}(_[a-z0-9]+)+", tag):
+        raise SystemExit(f"--tag for --stage {stage} must be {base} or {base}_<name> (lowercase letters, digits and "
+                         f"underscores), got {tag!r}")
+
+
 PAID = {"t9": stage_t9, "adapt_messy": stage_adapt_messy, "invent_ref3": stage_invent_ref3,
         "translate_train": stage_translate_train}
 
@@ -1121,12 +1311,14 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--relaunch", action="store_true", help="allow paying again for a stage that already ran")
     ap.add_argument("--skip", default=None, help="merge: comma list of v3 slices to leave out on purpose")
     ap.add_argument("--json", action="store_true", help="plan: print JSON")
+    ap.add_argument("--drop-base-test-ir", action="store_true",
+                    help="merge: leave out v2 rows whose gold policy is a T8 or T9 gold (listed in the report)")
     ap.add_argument("--t8-intents-only", action="store_true",
                     help="merge: if eval_sets/t8.jsonl is not labeled yet, decontaminate against the frozen T8 request "
                          "lines (t8_blind_intents.txt) instead; see the amendment in release/v3_preregistration.md")
     args = ap.parse_args(argv)
-    if args.tag and args.stage in ("t9", "process_t9"):
-        raise SystemExit("--tag is not allowed for T9: the test set has one build")
+    if args.tag:
+        check_tag(args.stage, args.tag)
     if args.stage == "plan":
         stage_plan(args)
         return

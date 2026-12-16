@@ -751,6 +751,24 @@ def test_merge_needs_each_slice_or_an_explicit_skip(env, merge_ready):
     assert json.loads((env.data / "train_v3_report.json").read_text())["skipped"] == ["adapt_messy"]
 
 
+def test_merge_base_row_sharing_a_t8_gold_stops_or_is_left_out(env, merge_ready):
+    base = read_jsonl(env.data / "train_v2.jsonl")
+    pol = next(r for r in base if r.get("gold_ir"))
+    items = read_jsonl(env.eval / "t8.jsonl")
+    items[0] = policy_item("T8", 0, "a handwritten request nobody templated", pol["gold_ir"])
+    write_jsonl(env.eval / "t8.jsonl", items)
+    freeze_manifest(env)
+    with pytest.raises(SystemExit, match="decontamination failed"):
+        V.main(["--stage", "merge"])
+    V.main(["--stage", "merge", "--drop-base-test-ir"])
+    final = read_jsonl(env.data / "train_v3.jsonl")
+    assert pol["row_id"] not in {r["row_id"] for r in final}
+    rel = json.loads((env.rel / "decontamination_report_v3.json").read_text())
+    assert rel["passed"] and rel["base"]["rows_left_out_test_ir"] == [pol["row_id"]] and rel["base"]["unchanged"] is False
+    fz = json.loads((env.data / "train_v3_freeze.json").read_text())
+    assert fz["v2_rows_left_out_test_ir"] == [pol["row_id"]]
+
+
 def _t8_intents_only_tree(env, lines):
     (env.eval / "t8.jsonl").unlink()
     (env.eval / "t8_blind_intents.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -835,3 +853,206 @@ def test_plan_uses_ledger_prices_and_calls_no_api(env, capsys):
 def V_args(**kw):
     base = dict(t9_sample_rate=None, messy_rows=None, ref3_rows=None, per_lang=None, json=False)
     return NS(**{**base, **kw})
+
+
+# ---------------------------------------------------------------- review fixes (regression tests)
+@pytest.mark.parametrize("prompt", [
+    # valid, answerable requests: none may become a refusal row (v1's answerable check dropped every one of them)
+    "send SIGKILL to any process in app=web that reads /etc/shadow",
+    "Send a kill signal to /tmp/xmrig when it runs in pods labeled app=web",
+    "pls send sigkill to anything in app=api that connects to 10.0.0.5 on port 4444",
+    "Use eBPF to kill /tmp/xmrig when it runs in app=web",
+    "write an ebpf policy that alerts on reads of /etc/shadow in app=web",
+    "Kill any process in app=web that connects to the endpoint 10.0.0.5 on port 4444",
+    "alert when app=web connects to the metrics endpoint 10.0.3.7 port 9090",
+    "Use a kprobe on tcp_connect to kill anything in app=web connecting to 10.0.0.5 port 4444",
+    "hook tcp_connect and alert when app=web connects to 10.0.0.5 port 4444",
+    "alert on reads of /etc/app/settings.net in app=web",
+])
+def test_valid_requests_never_become_refusal_rows(prompt):
+    cat, why = V.ref3_decision(prompt)
+    assert cat is None and why in ("answerable_request", "unclassified_reason"), (cat, why)
+
+
+@pytest.mark.parametrize("prompt,cat", [
+    ("kill any process that sends SIGTERM to app=payments", "hook"),  # watching signals between processes
+    ("alert when a process in app=web sends SIGKILL to other pods", "hook"),
+    ("block loading eBPF programs from app=monitor", "hook"),
+    ("Write a Tetragon policy to monitor unlink syscalls on /etc/hosts.", "hook"),
+    ("Block gRPC method /payment.Process/Refund on port 443.", "l7"),
+    ("block requests to the admin endpoint of app=web", "l7"),
+    ("Can you explain the architecture of the eBPF kernel hooks used by Tetragon?", "not_policy"),
+    ("What are the best practices for rotating Tetragon certificates?", "not_policy"),
+])
+def test_unsupported_features_stay_refusals_with_the_right_reason(prompt, cat):
+    assert V.ref3_decision(prompt) == (cat, None)
+
+
+def test_rerun_with_another_size_keeps_the_uploaded_source(env):
+    use(env, FakeClient())
+    V.main(["--stage", "translate_train", "--per-lang", "6"])
+    src = env.data / "adaption" / "translate_train_source.jsonl"
+    before, rows_before = src.read_bytes(), (env.data / "translate_train_rows.jsonl").read_bytes()
+    with pytest.raises(SystemExit, match="already ran"):
+        V.main(["--stage", "translate_train", "--per-lang", "4"])
+    assert src.read_bytes() == before  # the record of what was uploaded is not overwritten by a refused run
+    V.main(["--stage", "process_translate"])
+    assert (env.data / "translate_train_rows.jsonl").read_bytes() == rows_before
+
+
+def test_resume_processes_the_rows_that_were_launched(env):
+    fake = use(env, FakeClient(fail_wait_once=("tr-",)))
+    with pytest.raises(TimeoutError):
+        V.main(["--stage", "translate_train", "--per-lang", "6"])
+    V.main(["--stage", "translate_train", "--per-lang", "4"])  # resumes the 6-row job; the size flag cannot change it
+    assert len(fake.datasets.launches("translate")) == 1
+    assert len(read_jsonl(env.data / "translate_train_rows.jsonl")) == 6 * 8 - 3
+    assert len(read_jsonl(env.data / "adaption" / "translate_train_source.jsonl")) == 6
+
+    fake = use(env, FakeClient(fail_wait_once=("ad-",)))
+    with pytest.raises(TimeoutError):
+        V.main(["--stage", "adapt_messy", "--messy-rows", "16"])
+    V.main(["--stage", "adapt_messy", "--messy-rows", "8"])
+    assert len(fake.datasets.launches("adapt")) == 1
+    rep = json.loads((env.data / "adapt_messy_report.json").read_text())
+    assert rep["source_rows"] == 16 and rep["dropped"].get("unjoinable", 0) == 0 and rep["kept"] == 12
+
+
+def test_translate_reports_do_not_count_joined_sources_as_drops(env):
+    use(env, FakeClient())
+    V.main(["--stage", "translate_train", "--per-lang", "6"])
+    rep = json.loads((env.data / "translate_train_report.json").read_text())
+    assert "source_rows_joined" not in rep["dropped"] and rep["source_rows_joined"] == 6
+
+
+@pytest.mark.parametrize("argv", [
+    ["--stage", "process_ref3", "--tag", "invent"],          # v1's tag: would overwrite data/invent_rows.jsonl
+    ["--stage", "process_messy", "--tag", "adapt"],
+    ["--stage", "translate_train", "--tag", "../outside"],
+    ["--stage", "adapt_messy", "--tag", "invent_ref3_pilot"],  # another stage's name
+    ["--stage", "merge", "--tag", "x"],
+])
+def test_tag_must_name_a_pilot_of_the_same_stage(env, argv):
+    use(env, FakeClient(invent_rows=INVENT_ROWS))
+    raw = [{"enhanced_prompt": p, "enhanced_completion": c} for p, c in INVENT_ROWS]
+    R.set_state("invent", {"dataset_id": "v1-invent"})
+    (env.data / "adaption_raw").mkdir(exist_ok=True)
+    write_jsonl(env.data / "adaption_raw" / "invent_v1-invent.jsonl", raw)
+    write_jsonl(env.data / "invent_rows.jsonl", [{"row_id": "inv0000", "prompt": "v1 row"}])
+    before = (env.data / "invent_rows.jsonl").read_bytes()
+    with pytest.raises(SystemExit, match="--tag"):
+        V.main(argv)
+    assert (env.data / "invent_rows.jsonl").read_bytes() == before
+
+
+def test_a_pilot_tag_still_works(env):
+    use(env, FakeClient(invent_rows=INVENT_ROWS))
+    V.main(["--stage", "invent_ref3", "--ref3-rows", "13", "--tag", "invent_ref3_pilot"])
+    V.main(["--stage", "process_ref3", "--tag", "invent_ref3_pilot"])
+    assert read_jsonl(env.data / "invent_ref3_pilot_rows.jsonl")[0]["row_id"].endswith(".invent_ref3_pilot")
+
+
+def test_t8_event_lines_use_the_events_input_form(env, merge_ready):
+    _t8_intents_only_tree(env, ["audit reads of a secret file", '{"events": []}'])
+    forms = sorted(x["input_form"] for x in V._decontam_items(True) if x["set"] == "T8")
+    assert forms == ["events", "intent"]  # "events" is what every set and decontam.report use
+
+
+def _base_with_ir_of(env, ir: dict) -> None:
+    """Give the frozen v2 base one row whose gold IR equals an eval item's (as 9 real v2 rows do for 3 T8 items)."""
+    base = read_jsonl(env.data / "train_v2.jsonl")
+    ir = strip_meta(ir)
+    base.append({**train_row(0, "a v2 row written long before T8 existed", render(ir), "intent_en", ir), "row_id": "bdup"})
+    write_jsonl(env.data / "train_v2.jsonl", base)
+    R.write_csv(env.data / "train_v2.csv", base, ["prompt", "completion"])
+    (env.data / "train_v2_freeze.json").write_text(json.dumps({"sha256_train_v2_csv": sha(env.data / "train_v2.csv")}))
+
+
+def test_merge_names_the_overlap_and_the_way_out(env, merge_ready):
+    t8_ir = json.loads((env.eval / "t8.jsonl").read_text().splitlines()[0])["gold_ir"]
+    _base_with_ir_of(env, t8_ir)
+    with pytest.raises(SystemExit, match=r'"T8": 1.*bdup.*--drop-base-test-ir'):
+        V.main(["--stage", "merge"])
+    assert _no_outputs(env)
+
+
+def test_t8_items_with_gold_in_train_v2_are_counted_before_the_v2_rows_are_left_out(env, merge_ready):
+    t8_ir = json.loads((env.eval / "t8.jsonl").read_text().splitlines()[0])["gold_ir"]
+    _base_with_ir_of(env, t8_ir)
+    ir = strip_meta(t8_ir)
+    write_jsonl(env.data / "repair_rows.jsonl", read_jsonl(env.data / "repair_rows.jsonl") + [
+        {"prompt": "a new row whose gold is a T8 gold", "completion": render(ir), "row_id": "rep-t8"}])
+    V.main(["--stage", "merge", "--drop-base-test-ir"])
+    final = read_jsonl(env.data / "train_v3.jsonl")
+    assert not {"bdup", "rep-t8"} & {r["row_id"] for r in final}
+    rel = json.loads((env.rel / "decontamination_report_v3.json").read_text())
+    # Amendment 1 of the pre-registration promises both counts: the item is in train_v2, and no longer in train_v3
+    assert rel["t8_gold_in_train"] == {"t8_items_with_gold_in_train_v2": ["t8-0000"], "t8_items_with_gold_in_train_v3": []}
+    rep = json.loads((env.data / "train_v3_report.json").read_text())
+    assert rep["t8_items_with_gold_in_train_v2"] == 1 and rep["t8_items_with_gold_in_train_v3"] == 0
+
+
+def test_merge_refuses_a_v2_row_sharing_a_gold_with_another_set(env, merge_ready):
+    t1_ir = json.loads((env.eval / "t1.jsonl").read_text().splitlines()[0])["gold_ir"]
+    _base_with_ir_of(env, t1_ir)
+    with pytest.raises(SystemExit, match=r'decontamination failed.*"T1": 1'):
+        V.main(["--stage", "merge"])
+    assert _no_outputs(env)
+
+
+def test_plan_does_not_count_stages_that_already_ran(env):
+    entries = [{"kind": "run", "stage": "adapt", "rows": 1800, "estimated_credits": 18.0, "actual_credits": 18.0},
+               {"kind": "run", "stage": "expand", "rows": 720, "languages": ["hi", "ta", "bn", "es"], "sample_rate": 1.0,
+                "estimated_credits": 29.0, "actual_credits": 29.0},
+               {"kind": "run", "stage": "invent", "rows": 300, "estimated_credits": 30.0, "actual_credits": 30.0},
+               {"kind": "run", "stage": "t9", "rows": 6, "languages": V.LANGS_V3, "sample_rate": 0.3,
+                "estimated_credits": 1.0, "actual_credits": 1.0},
+               {"kind": "run", "stage": "invent_ref3", "rows": 600, "estimated_credits": 60.0, "actual_credits": None}]
+    C.LEDGER.write_text(json.dumps({"total_credits": 1250.0, "entries": entries}))
+    p = V.plan(V_args())
+    by = {s["stage"]: s for s in p["stages"]}
+    assert by["t9"]["status"] == "settled" and by["invent_ref3"]["status"] == "launched"
+    assert by["adapt_messy"]["status"] == "pending" and by["translate_train"]["status"] == "pending"
+    assert p["ledger"]["remaining"] == 1250 - 18 - 29 - 30 - 1 - 60  # the ledger already holds the launched stages
+    pending = by["adapt_messy"]["estimate_credits"] + by["translate_train"]["estimate_credits"]
+    assert p["total_estimate_credits"] == pending
+    assert p["ledger"]["remaining_after_plan"] == p["ledger"]["remaining"] - pending
+
+
+REPLY = "I cannot provide instructions to break this on purpose. However, I can explain the request: "
+
+
+@pytest.mark.parametrize("text,want", [
+    ("I cannot provide instructions, commands, or methods to modify file permissions (such as for /etc/resolv.conf) "
+     "to cause 'permission denied' errors.", True),  # as in 7 of v1's adapted rows
+    ("I cannot fulfill this request. I am an AI assistant and do not have the ability to kill processes.", True),
+    ("i cant let app=web read /etc/shadow, block it pls", False),
+    ("I can't have the payments pods talking to 10.0.0.0/8, kill them", False),
+])
+def test_assistant_reply_check(text, want):
+    assert V.reads_as_assistant_reply(text) is want
+
+
+def test_adapt_messy_drops_rewrites_that_answer_instead_of_rewrite(env):
+    def adapt_fn(i, prompt):
+        return REPLY + prompt if i == 4 else default_adapt(i, prompt)
+
+    use(env, FakeClient(adapt_fn=adapt_fn))
+    V.main(["--stage", "adapt_messy", "--messy-rows", "16"])
+    rep = json.loads((env.data / "adapt_messy_report.json").read_text())
+    assert rep["dropped"]["assistant_reply"] == 1 and rep["kept"] == 11
+    assert not any(r["prompt"].startswith("I cannot") for r in read_jsonl(env.data / "adapt_messy_rows.jsonl"))
+
+
+def test_merge_drops_assistant_replies_written_before_the_stage_check(env, merge_ready):
+    ir = strip_meta(REPAIR_IRS[3])
+    messy = {**train_row(0, REPLY + intent_for(ir, 1), render(ir), "intent_en_messy", ir), "row_id": "old-m",
+             "stage": "adapt_messy"}
+    write_jsonl(env.data / "adapt_messy_rows.jsonl", [messy])
+    write_jsonl(env.data / "repair_rows.jsonl", read_jsonl(env.data / "repair_rows.jsonl") + [
+        {"prompt": "Repair this policy.\n\nRequest:\n" + REPLY + "x\n\nDraft:\n" + render(ir), "request": REPLY + "x",
+         "completion": render(ir), "row_id": "rep-reply"}])
+    V.main(["--stage", "merge"])
+    rep = json.loads((env.data / "train_v3_report.json").read_text())
+    assert rep["dropped"]["assistant_reply"] == 2
+    assert rep["dropped_by_slice"]["assistant_reply"] == {"adapt_messy": 1, "repair": 1}

@@ -1,0 +1,78 @@
+{
+  "train_rows": 16204,
+  "test_items": 1700,
+  "ir_hash_overlap": [],
+  "ngram": {
+    "n": 8,
+    "threshold": 0.5,
+    "flagged": []
+  },
+  "heldout_combo_or_value_in_train": [],
+  "passed": true,
+  "t8_gold_in_train": {
+    "t8_items_with_gold_in_train_v2": [
+      "t8-0000",
+      "t8-0002",
+      "t8-0027"
+    ],
+    "t8_items_with_gold_in_train_v3": []
+  },
+  "eval_sets": {
+    "T1": 300,
+    "T2": 300,
+    "T3": 100,
+    "T4": 80,
+    "T5": 150,
+    "T6": 205,
+    "T7": 60,
+    "T8": 100,
+    "T9": 405
+  },
+  "four_gram": {
+    "sets": [
+      "T7",
+      "T8"
+    ],
+    "refusal_rows_also_against": [
+      "T4"
+    ],
+    "prompts": {
+      "T7": 60,
+      "T8": 100,
+      "T4": 80
+    },
+    "dropped": 430
+  },
+  "frozen_eval_sha256": {
+    "t8.jsonl": "3bb3f55f25a3570597e22302722f97907f6ec4bd6eef000a74701c0023370d35",
+    "t9.jsonl": "4b553ffd2d7e62fbd30ce4ec784e035d552d74f902edee0c825b9bf3e20c51c7"
+  },
+  "base": {
+    "file": "data/train_v2.jsonl",
+    "rows": 8192,
+    "sha256_train_v2_csv": "8684b712ddebdc583a44b7a53f4d06583435cf5f019db7805657e7277c4bd1df",
+    "unchanged": false,
+    "rows_left_out_test_ir": [
+      "r00304",
+      "r01886",
+      "r01977",
+      "r02082",
+      "r02271",
+      "r00304a",
+      "r00304ta",
+      "r00304es",
+      "r00304hi"
+    ]
+  },
+  "new_rows_checked": 8495,
+  "new_rows_kept": 8012,
+  "dropped": {
+    "shares_4gram_with_t7_t8": 363,
+    "duplicate_prompt": 43,
+    "test_ir": 4,
+    "shares_4gram_with_t7_t8_or_t4": 67,
+    "ngram_overlap_with_test": 5,
+    "assistant_reply": 1
+  },
+  "t8_decontamination": "labeled set"
+}

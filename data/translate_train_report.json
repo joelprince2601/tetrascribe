@@ -1,0 +1,33 @@
+{
+  "source_rows": 400,
+  "downloaded": 3590,
+  "translated_rows_joined": 3190,
+  "kept": 3057,
+  "pass_rate": 0.958,
+  "by_lang": {
+    "fr": 393,
+    "gu": 380,
+    "ml": 376,
+    "mr": 388,
+    "pt": 390,
+    "de": 359,
+    "te": 384,
+    "kn": 387
+  },
+  "dropped": {
+    "source_rows_joined": 400,
+    "literal_lost": 127,
+    "literal_lost:missing": 130,
+    "literal_lost:added_literal": 6,
+    "wrong_script": 6
+  },
+  "columns_seen": [
+    "enhanced_completion",
+    "enhanced_prompt",
+    "original_completion",
+    "original_prompt",
+    "target_language",
+    "target_language_code",
+    "translation_join_id"
+  ]
+}

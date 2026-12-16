@@ -249,5 +249,47 @@
     "balance_after": 988.7387,
     "actual_credits": 21.0,
     "actual_basis": "balance_diff"
+  },
+  "invent_ref3": {
+    "dataset_id": "b6e90ffc-e39c-400f-94ab-9869aa596c09",
+    "launched_at": 1797415095.8991396,
+    "spec_sha256": "c7f9c6c5761447016f100d4a"
+  },
+  "t9": {
+    "source_dataset_id": "82619d1b-60c7-423e-9b5e-0959a6e4a6b0",
+    "dataset_id": "235109c3-f294-4d9a-b904-f701a5e0544f",
+    "languages": [
+      "te",
+      "mr",
+      "kn",
+      "ml",
+      "gu",
+      "fr",
+      "de",
+      "pt"
+    ],
+    "sample_rate": 0.3
+  },
+  "adapt_messy": {
+    "source_dataset_id": "7f45edaa-5ebe-4829-b372-49621f01a736",
+    "dataset_id": "2848a5de-3307-4aad-992c-3665753edb74",
+    "run_id": "dataset-2848a5de-3307-4aad-992c-3665753edb74-1797415178456",
+    "blueprint": "messy_v3",
+    "blueprint_sha256": "e49472302179f4cee97c88a4"
+  },
+  "translate_train": {
+    "source_dataset_id": "ba006aa5-2ab3-4ca5-81ee-aed1d84e1a1e",
+    "dataset_id": "b7d1aed8-a6fe-431e-948e-81fabb5a7aba",
+    "languages": [
+      "te",
+      "mr",
+      "kn",
+      "ml",
+      "gu",
+      "fr",
+      "de",
+      "pt"
+    ],
+    "sample_rate": 1.0
   }
 }

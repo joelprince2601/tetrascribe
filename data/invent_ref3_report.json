@@ -1,0 +1,36 @@
+{
+  "downloaded": 600,
+  "kept": 419,
+  "dropped": {
+    "prompt_is_a_refusal_line": 94,
+    "unclassified_reason": 29,
+    "refusal_contains_yaml": 2,
+    "duplicate_prompt": 50,
+    "refusal_format": 4,
+    "ambiguous_exec_of_tool": 1,
+    "answerable_request": 1
+  },
+  "refusal_text_stripped_from_prompt": 134,
+  "by_category": {
+    "underspecified": 31,
+    "hook": 60,
+    "kube_system": 90,
+    "l7": 73,
+    "dns": 91,
+    "unscoped": 3,
+    "sql": 10,
+    "icmp": 11,
+    "udp": 25,
+    "not_policy": 17,
+    "pid1": 8
+  },
+  "requested_per_20": {
+    "dns": 4,
+    "l7+sql": 4,
+    "udp+icmp": 2,
+    "hook": 3,
+    "kube_system+pid1": 3,
+    "underspecified": 2,
+    "not_policy": 2
+  }
+}

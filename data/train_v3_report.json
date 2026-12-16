@@ -1,0 +1,108 @@
+{
+  "rows": 16204,
+  "v2_rows": 8192,
+  "v2_rows_left_out_test_ir": [
+    "r00304",
+    "r01886",
+    "r01977",
+    "r02082",
+    "r02271",
+    "r00304a",
+    "r00304ta",
+    "r00304es",
+    "r00304hi"
+  ],
+  "new_rows": 8012,
+  "sha256_train_v3_csv": "92237246a2ac268324cec7db75ac670079992a6c54ee52bfff500656db748363",
+  "sha256_train_v3_parquet": "e46a29174159b48e3217e4d1b1afdc2bf05b127f3eccaa5c8a4c712bd5e4c689",
+  "sha256_train_v2_csv": "8684b712ddebdc583a44b7a53f4d06583435cf5f019db7805657e7277c4bd1df",
+  "eval_manifest_sha256": {
+    "t8.jsonl": "3bb3f55f25a3570597e22302722f97907f6ec4bd6eef000a74701c0023370d35",
+    "t9.jsonl": "4b553ffd2d7e62fbd30ce4ec784e035d552d74f902edee0c825b9bf3e20c51c7"
+  },
+  "t8_decontamination": "labeled set",
+  "frozen_at": "2026-12-16T16:36:43+0530",
+  "inputs": {
+    "adapt_messy": 2019,
+    "invent_ref3": 419,
+    "translate_train": 3057,
+    "repair": 3000
+  },
+  "skipped": [],
+  "dropped": {
+    "shares_4gram_with_t7_t8": 363,
+    "duplicate_prompt": 43,
+    "test_ir": 4,
+    "shares_4gram_with_t7_t8_or_t4": 67,
+    "ngram_overlap_with_test": 5,
+    "assistant_reply": 1
+  },
+  "dropped_by_slice": {
+    "shares_4gram_with_t7_t8": {
+      "adapt_messy": 161,
+      "repair": 202
+    },
+    "duplicate_prompt": {
+      "adapt_messy": 41,
+      "invent_ref3": 2
+    },
+    "test_ir": {
+      "adapt_messy": 2,
+      "repair": 2
+    },
+    "shares_4gram_with_t7_t8_or_t4": {
+      "invent_ref3": 24,
+      "repair": 43
+    },
+    "ngram_overlap_with_test": {
+      "translate_train": 5
+    },
+    "assistant_reply": {
+      "repair": 1
+    }
+  },
+  "new_by_slice": {
+    "intent_en_messy": 1815,
+    "refusal_invented": 393,
+    "intent_multilingual": 3052,
+    "repair": 2752
+  },
+  "new_by_stage": {
+    "adapt_messy": 1815,
+    "invent_ref3": 393,
+    "translate_train": 3052,
+    "repair": 2752
+  },
+  "new_by_language": {
+    "en": 3790,
+    "hi-Latn": 8,
+    "fr": 393,
+    "gu": 378,
+    "ml": 376,
+    "mr": 388,
+    "pt": 390,
+    "de": 359,
+    "te": 383,
+    "kn": 385,
+    "bn": 278,
+    "es": 294,
+    "hi": 295,
+    "ta": 295
+  },
+  "new_refusals_by_category": {
+    "underspecified": 70,
+    "hook": 72,
+    "kube_system": 120,
+    "l7": 87,
+    "dns": 135,
+    "unscoped": 25,
+    "sql": 9,
+    "icmp": 9,
+    "udp": 48,
+    "not_policy": 24,
+    "pid1": 25,
+    "injection": 26
+  },
+  "t8_items_with_gold_in_train_v2": 3,
+  "t8_items_with_gold_in_train_v3": 0
+}

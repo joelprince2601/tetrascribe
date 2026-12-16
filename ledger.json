@@ -511,6 +511,158 @@
       "actual_basis": "balance_diff",
       "settled_at": "2026-12-16T10:48:10",
       "settled_t": 1797398290.4776218
+    },
+    {
+      "kind": "estimate",
+      "stage": "invent_ref3",
+      "estimated_credits": 60.0,
+      "rows": 600,
+      "spec_sha256": "c7f9c6c5761447016f100d4a",
+      "ts": "2026-12-16T15:28:05"
+    },
+    {
+      "kind": "run",
+      "stage": "invent_ref3",
+      "estimated_credits": 60.0,
+      "actual_credits": 60.0,
+      "balance_before": null,
+      "balance_after_launch": null,
+      "launch_charge": null,
+      "ts": "2026-12-16T15:28:15",
+      "t": 1797415095.87985,
+      "rows": 600,
+      "spec_sha256": "c7f9c6c5761447016f100d4a",
+      "id": "b6e90ffc-e39c-400f-94ab-9869aa596c09",
+      "actual_basis": "estimate (balance probes off to save launch-rate quota; every pilot's charge equalled its estimate)",
+      "settled_at": "2026-12-16T16:04:35",
+      "settled_t": 1797417275.1216877
+    },
+    {
+      "kind": "estimate",
+      "stage": "t9",
+      "estimated_credits": 3.0,
+      "dataset_id": "82619d1b-60c7-423e-9b5e-0959a6e4a6b0",
+      "rows": 120,
+      "languages": [
+        "te",
+        "mr",
+        "kn",
+        "ml",
+        "gu",
+        "fr",
+        "de",
+        "pt"
+      ],
+      "sample_rate": 0.3,
+      "ts": "2026-12-16T15:28:18"
+    },
+    {
+      "kind": "run",
+      "stage": "t9",
+      "estimated_credits": 3.0,
+      "actual_credits": 3.0,
+      "balance_before": null,
+      "balance_after_launch": null,
+      "launch_charge": null,
+      "ts": "2026-12-16T15:28:19",
+      "t": 1797415099.167637,
+      "dataset_id": "235109c3-f294-4d9a-b904-f701a5e0544f",
+      "rows": 120,
+      "languages": [
+        "te",
+        "mr",
+        "kn",
+        "ml",
+        "gu",
+        "fr",
+        "de",
+        "pt"
+      ],
+      "sample_rate": 0.3,
+      "actual_basis": "estimate (balance probes off to save launch-rate quota; every pilot's charge equalled its estimate)",
+      "settled_at": "2026-12-16T15:30:57",
+      "settled_t": 1797415257.99161
+    },
+    {
+      "kind": "estimate",
+      "stage": "adapt_messy",
+      "estimated_credits": 30.0,
+      "dataset_id": "7f45edaa-5ebe-4829-b372-49621f01a736",
+      "rows": 3000,
+      "column_mapping": {
+        "prompt": "prompt",
+        "completion": "completion"
+      },
+      "blueprint_sha256": "e49472302179f4cee97c88a4",
+      "ts": "2026-12-16T15:29:26"
+    },
+    {
+      "kind": "run",
+      "stage": "adapt_messy",
+      "estimated_credits": 30.0,
+      "actual_credits": 30.0,
+      "balance_before": null,
+      "balance_after_launch": null,
+      "launch_charge": null,
+      "ts": "2026-12-16T15:29:33",
+      "t": 1797415173.3420875,
+      "dataset_id": "2848a5de-3307-4aad-992c-3665753edb74",
+      "rows": 3000,
+      "column_mapping": {
+        "prompt": "prompt",
+        "completion": "completion"
+      },
+      "blueprint_sha256": "e49472302179f4cee97c88a4",
+      "run_id": "dataset-2848a5de-3307-4aad-992c-3665753edb74-1797415178456",
+      "actual_basis": "estimate (balance probes off to save launch-rate quota; every pilot's charge equalled its estimate)",
+      "settled_at": "2026-12-16T16:02:47",
+      "settled_t": 1797417167.3718655
+    },
+    {
+      "kind": "estimate",
+      "stage": "translate_train",
+      "estimated_credits": 32.0,
+      "dataset_id": "ba006aa5-2ab3-4ca5-81ee-aed1d84e1a1e",
+      "rows": 400,
+      "languages": [
+        "te",
+        "mr",
+        "kn",
+        "ml",
+        "gu",
+        "fr",
+        "de",
+        "pt"
+      ],
+      "sample_rate": 1.0,
+      "ts": "2026-12-16T15:33:44"
+    },
+    {
+      "kind": "run",
+      "stage": "translate_train",
+      "estimated_credits": 32.0,
+      "actual_credits": 32.0,
+      "balance_before": null,
+      "balance_after_launch": null,
+      "launch_charge": null,
+      "ts": "2026-12-16T15:33:44",
+      "t": 1797415424.968242,
+      "dataset_id": "b7d1aed8-a6fe-431e-948e-81fabb5a7aba",
+      "rows": 400,
+      "languages": [
+        "te",
+        "mr",
+        "kn",
+        "ml",
+        "gu",
+        "fr",
+        "de",
+        "pt"
+      ],
+      "sample_rate": 1.0,
+      "actual_basis": "estimate (balance probes off to save launch-rate quota; every pilot's charge equalled its estimate)",
+      "settled_at": "2026-12-16T15:37:56",
+      "settled_t": 1797415676.1937442
     }
   ]
 }

@@ -1,0 +1,48 @@
+{
+  "source_rows": 3000,
+  "downloaded": 3000,
+  "kept": 2019,
+  "rows_failing_gate": 893,
+  "dropped": {
+    "audit_prompt_has_enforcement_verb": 250,
+    "retargeted_to_other_policy_language": 514,
+    "retargeted_to_other_tool": 112,
+    "unchanged_or_empty": 88,
+    "missing": 26,
+    "assistant_reply": 11,
+    "added_literal": 17,
+    "sigkill_prompt_lost_kill_verb": 27,
+    "too_long": 13,
+    "enforce_prompt_lost_enforcement_verb": 1,
+    "override_prompt_gained_kill_verb": 1
+  },
+  "dropped_note": "problem counts: one per lost literal, as v1's adapt report",
+  "checks": {
+    "joined_on_row_id": 3000,
+    "joined": 3000,
+    "original_completion_hash_match": 3000,
+    "adaption_generated_completion_discarded": 3000
+  },
+  "join_rate": 1.0,
+  "fact_preservation_pass_rate": 0.693,
+  "by_language": {
+    "en": 2019
+  },
+  "style_of_kept": {
+    "median_chars": 566,
+    "p90_chars": 1033,
+    "multi_line": 0.785,
+    "markdown_or_list": 0.781,
+    "starts_lowercase": 0.0,
+    "hinglish": 0.0
+  },
+  "columns_seen": [
+    "completion",
+    "enhanced_completion",
+    "enhanced_prompt",
+    "ir_id",
+    "persona_injection",
+    "prompt",
+    "row_id"
+  ]
+}
