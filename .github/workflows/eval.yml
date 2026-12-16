@@ -50,7 +50,7 @@ jobs:
           python3 - <<'EOF' >> "$GITHUB_OUTPUT"
           import json, os
           arms = [a.strip() for a in os.environ["ARMS"].split(",") if a.strip()]
-          ok = {"tuned", "base_fewshot", "base_zero"}
+          ok = {"tuned", "tuned_v2", "base_fewshot", "base_zero"}
           assert arms and set(arms) <= ok, f"arms must be from {sorted(ok)}"
           n = int(os.environ["SHARDS"])
           assert 1 <= n <= 30
