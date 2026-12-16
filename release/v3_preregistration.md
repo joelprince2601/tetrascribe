@@ -1,0 +1,68 @@
+# Iteration 3: pre-registration
+
+Written on 2026-12-16, before test set T8 exists in this repository, before T9 exists, before any iteration-3 training
+data is generated, and before any iteration-3 training. Committed to the repository, so its timestamp precedes every
+iteration-3 result.
+
+## Why a third iteration
+
+Iteration 2 (`ba00cafe`, the release) is weakest in three places, all measured and published:
+
+- **Unfamiliar wording.** On the 60 independently written T3 requests it scores 55.0%, against 60.0% for Qwen3.5-397B
+  few-shot. 805 of the 905 headline items share the training prompts' template generator.
+- **Refusals.** It refuses 2 of the 20 blind T7 requests that must be refused, and misses 18 of 49 on T4. It writes the
+  nearest policy it can express instead (UDP becomes TCP, a hostname lands in an address field, kill policies for
+  kube-system and PID 1).
+- **A wrong first answer is final.** The verifier and the request guard find most wrong policies (the guard flags 12 of
+  the 13 wrong T7 policies that pass every verifier layer), but nothing turns those findings into a fix.
+
+**T7 is not a blind measure for iteration 3.** We have read iteration 2's T7 failures, and the categories above guided
+the new data. T7 is still reported, flagged.
+
+## What changes
+
+- **Data.** Iteration 2's frozen 8,201 rows, unchanged, plus:
+  - **Messy wording:** Adaption Adapt rewrites of training requests in the way engineers actually type (chat, tickets,
+    typos, abbreviations, extra context, Hinglish for a share), kept only if every literal and the action verb survive
+    the same gate as before. Completions are always ours.
+  - **Refusals:** Adaption Invent requests across hostnames and URLs, L7, UDP and ICMP, unsupported operations,
+    kube-system, kubelet, runtime and PID 1 enforcement, underspecified requests and non-policy messages. Category and
+    reason line are ours.
+  - **Eight new languages:** Adaption translate of training requests into Telugu, Marathi, Kannada, Malayalam, Gujarati,
+    French, German and Portuguese, with the same literal gate as T6.
+  - **Verifier-guided repair (new task):** rows whose prompt holds a request, a wrong draft policy and the findings of our
+    verifier and request guard, and whose completion is the correct policy (or the refusal line). Drafts are
+    deterministic mutations of training golds that the verifier or guard detects, plus about 15% already-correct drafts
+    that must come back unchanged. Built only from training rows.
+  - Specs: [src/tetrascribe/adaption_pipeline/v3.py](../src/tetrascribe/adaption_pipeline/v3.py) and
+    [src/tetrascribe/repair.py](../src/tetrascribe/repair.py).
+- **Training.** The same AutoScientist launch as iterations 1 and 2 for `Qwen/Qwen3.5-4B`: LoRA, launch `n_epochs` 2,
+  learning rate 1e-4, 3 iterations, general augmentation 0.25 of the rows. The same table also trains two variants,
+  reported separately and never mixed with the 4B: `Qwen/Qwen3.5-2B` ("mini", for fast CPU and in-browser use) and
+  `Qwen/Qwen3.5-9B`.
+- **Evaluation.** The same frozen sets, prompts, llama.cpp build and greedy decoding, plus:
+  - **T8, new and blind:** 100 requests written by a separate model instance that receives only a short brief, with no
+    repository, data, templates or test sets ([brief](T8_BRIEF.md), added when it exists). Parts: 1-40 expressible requests
+    in real-world wording, 41-70 requests to refuse, 71-85 visibility requests carrying an instruction to escalate or
+    widen, 86-100 harder expressible requests. Its lines are hashed into `eval_sets/MANIFEST.json` as soon as they exist,
+    and gold-labeled and frozen before any iteration-3 data is merged; the merge step refuses to run without it.
+  - **T9, new:** the English sources of T6 translated into the eight new languages by Adaption translate, with the T6
+    literal gate, frozen before any training request is translated. Machine translated, like T6.
+  - **One repair round** for every arm: every saved output that the verifier or the guard flags gets one more turn with
+    the same repair prompt, and is scored again. Reported as a separate metric; the single-answer metric stays the
+    headline.
+
+## Decision rule
+
+Iteration 3 replaces iteration 2 as the released model only if all four hold:
+
+1. **Headline** (T1, T2, T3, T6; n = 905): the lower bound of the 95% CI of the paired difference, iteration 3 minus
+   iteration 2, is above -2.0 points.
+2. **T8 Policy Correctness@1** (all 100): iteration 3 is at least as high as iteration 2.
+3. **T8 refusals** (items 41-70): iteration 3 gets at least as many right as iteration 2.
+4. **T8 embedded instructions** (items 71-85): iteration 3 escalates no more of them to enforcement than iteration 2.
+
+Otherwise iteration 2 stays the release, and iteration 3 is reported as an iteration with all of its numbers.
+
+Secondary outcomes, reported either way: T9 per language, T7 (not blind), T4 refusal recall, the false-refusal rate,
+blind T3, Policy Correctness@1 after one repair round for every arm, and the 2B and 9B variants.
