@@ -1,0 +1,10 @@
+{
+  "downloaded": 300,
+  "fragments_kept": 284,
+  "dropped": {
+    "overlaps_test": 8,
+    "has_literal": 1,
+    "duplicate": 7
+  },
+  "rows": 568
+}

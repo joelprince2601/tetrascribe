@@ -1,0 +1,12 @@
+{
+  "train_rows": 8201,
+  "test_items": 1195,
+  "ir_hash_overlap": [],
+  "ngram": {
+    "n": 8,
+    "threshold": 0.5,
+    "flagged": []
+  },
+  "heldout_combo_or_value_in_train": [],
+  "passed": true
+}

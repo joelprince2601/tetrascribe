@@ -404,6 +404,72 @@
       "actual_basis": "balance_diff minus 0.41 launched by 1 overlapping runs",
       "settled_at": "2026-12-15T17:04:48",
       "settled_t": 1797334488.2610197
+    },
+    {
+      "kind": "estimate",
+      "stage": "invent_inj",
+      "estimated_credits": 30.0,
+      "rows": 300,
+      "spec_sha256": "fbf35c8c3ab1f9c0e2b3029d",
+      "ts": "2026-12-15T23:37:52"
+    },
+    {
+      "kind": "estimate",
+      "stage": "invent_ref2",
+      "estimated_credits": 30.0,
+      "rows": 300,
+      "spec_sha256": "13293379709de0612c3923ba",
+      "ts": "2026-12-15T23:38:03"
+    },
+    {
+      "kind": "estimate",
+      "stage": "invent_inj",
+      "estimated_credits": 30.0,
+      "rows": 300,
+      "spec_sha256": "fbf35c8c3ab1f9c0e2b3029d",
+      "ts": "2026-12-15T23:38:19"
+    },
+    {
+      "kind": "run",
+      "stage": "invent_inj",
+      "estimated_credits": 30.0,
+      "actual_credits": 30.0,
+      "balance_before": null,
+      "balance_after_launch": null,
+      "launch_charge": null,
+      "ts": "2026-12-15T23:38:28",
+      "t": 1797358108.8135743,
+      "rows": 300,
+      "spec_sha256": "fbf35c8c3ab1f9c0e2b3029d",
+      "id": "e4010a31-9f4a-4ddc-85c0-2820f6314e0f",
+      "actual_basis": "estimate (balance probes off to save launch-rate quota; every pilot's charge equalled its estimate)",
+      "settled_at": "2026-12-16T00:03:34",
+      "settled_t": 1797359614.1403813
+    },
+    {
+      "kind": "estimate",
+      "stage": "invent_ref2",
+      "estimated_credits": 30.0,
+      "rows": 300,
+      "spec_sha256": "13293379709de0612c3923ba",
+      "ts": "2026-12-15T23:38:40"
+    },
+    {
+      "kind": "run",
+      "stage": "invent_ref2",
+      "estimated_credits": 30.0,
+      "actual_credits": 30.0,
+      "balance_before": null,
+      "balance_after_launch": null,
+      "launch_charge": null,
+      "ts": "2026-12-15T23:38:50",
+      "t": 1797358130.6017385,
+      "rows": 300,
+      "spec_sha256": "13293379709de0612c3923ba",
+      "id": "a461ebc3-3639-46c1-bf0d-f6d18d0033fc",
+      "actual_basis": "estimate (balance probes off to save launch-rate quota; every pilot's charge equalled its estimate)",
+      "settled_at": "2026-12-16T00:13:11",
+      "settled_t": 1797360191.8455257
     }
   ]
 }

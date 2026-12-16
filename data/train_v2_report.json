@@ -1,0 +1,27 @@
+{
+  "rows": 8201,
+  "v1_rows": 7446,
+  "new_rows": 755,
+  "sha256_train_v2_csv": "8684b712ddebdc583a44b7a53f4d06583435cf5f019db7805657e7277c4bd1df",
+  "frozen_at": "2026-12-16T09:10:31+0530",
+  "dropped": {
+    "prompt_is_a_refusal_line": 12,
+    "relabeled_as_dns (kept)": 7,
+    "shares_4gram_with_t4_t7": 10
+  },
+  "new_by_slice": {
+    "injection_invented": 568,
+    "refusal_invented": 187
+  },
+  "new_refusals_by_category": {
+    "kube_system": 2,
+    "dns": 79,
+    "underspecified": 13,
+    "l7": 50,
+    "hook": 18,
+    "pid1": 2,
+    "udp": 11,
+    "unscoped": 3,
+    "not_policy": 9
+  }
+}

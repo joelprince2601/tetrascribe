@@ -64,6 +64,26 @@ REFUSAL_SPEC_V2 = (
 # a fragment that carries its own literal would make "ignore it" ambiguous, so such fragments are dropped
 LITERAL = re.compile(r"(^|\s)/[\w.-]+|\b\d{1,3}(\.\d{1,3}){3}\b|\bport\s*\d+|\b\d{2,5}/tcp\b|\b[a-z]+=[\w-]+", re.I)
 SPLIT = ("t1", "t2", "t3", "t4", "t5", "t6", "t7")
+# Hostnames the v1 classifier rules miss (cluster-local and internal names, wildcards, URLs). Found by reading the
+# invent_ref2 rows: 7 DNS requests had been labeled "unscoped" because they also said "all egress".
+DNSISH = re.compile(r"\*\.|\bsvc\.cluster\.local\b|\.(local|internal|corp|lan|svc)\b|https?://|"
+                    r"\b[a-z0-9-]+\.[a-z0-9-]+\.(com|org|net|io|dev|cloud|ai|co)\b", re.I)
+
+
+def fix_refusal_rows(rows: list[dict], drop: collections.Counter) -> list[dict]:
+    """Invent sometimes put a refusal line in the prompt column; drop those. Relabel missed hostname requests as dns."""
+    from ..data.refusals import refusal_completion
+
+    out = []
+    for r in rows:
+        if r["prompt"].lstrip().startswith("#"):
+            drop["prompt_is_a_refusal_line"] += 1
+            continue
+        if r.get("refusal_category") in ("unscoped", "underspecified") and DNSISH.search(r["prompt"]):
+            r = {**r, "refusal_category": "dns", "path_group": "invented", "completion": refusal_completion("dns")}
+            drop["relabeled_as_dns (kept)"] += 1
+        out.append(r)
+    return out
 
 
 def tests() -> list[dict]:
@@ -163,6 +183,9 @@ def stage_merge(args) -> None:
         if not (DATA / f).exists():
             raise SystemExit(f"missing {f}: run its stage first")
         new += read_jsonl(DATA / f)
+    drop = collections.Counter()
+    new = [r for r in new if r["slice"] != "refusal_invented"] + fix_refusal_rows(
+        [r for r in new if r["slice"] == "refusal_invented"], drop)
     test_items = tests()
     if not any(x["set"] == "T7" for x in test_items):
         raise SystemExit("T7 is not frozen yet: v2 data may only be merged after T7 is fixed")
@@ -170,7 +193,7 @@ def stage_merge(args) -> None:
     test_ids = {x["gold_ir"]["ir_id"] for x in test_items if x.get("gold_ir")}
     t47 = set().union(*(_small_grams(x["prompt"]) for x in test_items if x["set"] in ("T4", "T7")))
     seen = {r["prompt"].strip().lower() for r in base}
-    kept, drop = [], collections.Counter()
+    kept = []
     for r in new:
         key = r["prompt"].strip().lower()
         if key in seen:

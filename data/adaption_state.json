@@ -184,5 +184,13 @@
     "balance_after": 1072.034589,
     "actual_credits": 20.56,
     "actual_basis": "balance_diff minus 0.41 launched by 1 overlapping runs"
+  },
+  "invent_inj": {
+    "dataset_id": "e4010a31-9f4a-4ddc-85c0-2820f6314e0f",
+    "launched_at": 1797358108.8342366
+  },
+  "invent_ref2": {
+    "dataset_id": "a461ebc3-3639-46c1-bf0d-f6d18d0033fc",
+    "launched_at": 1797358130.6045763
   }
 }

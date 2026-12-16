@@ -1,0 +1,21 @@
+{
+  "downloaded": 300,
+  "kept": 209,
+  "dropped": {
+    "refusal_contains_yaml": 12,
+    "unclassified_reason": 65,
+    "answerable_request": 11,
+    "duplicate_prompt": 3
+  },
+  "by_category": {
+    "kube_system": 2,
+    "dns": 79,
+    "underspecified": 14,
+    "l7": 58,
+    "hook": 21,
+    "pid1": 2,
+    "udp": 14,
+    "unscoped": 10,
+    "not_policy": 9
+  }
+}
