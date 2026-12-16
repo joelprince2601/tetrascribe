@@ -198,7 +198,7 @@ emoji: 🛡️
 colorFrom: red
 colorTo: gray
 sdk: static
-app_file: verify.html
+app_file: index.html
 pinned: true
 license: apache-2.0
 short_description: Plain-language requests to verified Tetragon policies
@@ -211,9 +211,11 @@ datasets: [JoelPrince26/tetrascribe-data]
 
 Static pages, no server:
 
-- `verify.html` (opens first): paste any Tetragon TracingPolicy and check it with the TetraScribe verifier, which runs in
-  Python inside the page (Pyodide). Nothing is uploaded.
-- `index.html`: the results explorer. Every test item, every arm's raw output side by side, the verifier's verdict on each.
+- `index.html` (opens first): what TetraScribe is, one real request answered and checked, the numbers with their caveats.
+- `studio.html`: write, check and explain a TracingPolicy. The project's verifier, read-back, request guard, policy diff
+  and simulator run in Python inside the page (Pyodide). Nothing is uploaded.
+- `verify.html`: the simpler checker: paste a policy, get each layer's verdict.
+- `explorer.html`: the results explorer. Every test item, every arm's raw output side by side, the verifier's verdict on each.
 - `simulator.html`: four attacks played against real model outputs; edit a policy and replay the timeline.
 - `game.html`: ten rounds of "apply or reject" on real policies for real requests.
 - `cookbook.html`: 36 detection recipes mapped to MITRE ATT&CK, each checked by the same verifier.
@@ -227,9 +229,14 @@ Code, data and the full evaluation: https://github.com/joelprince2601/tetrascrib
 
 def site_files() -> dict[str, Path]:
     docs = ROOT / "docs"
-    files = {f: docs / f for f in ("index.html", "verify.html", "data.json", "simulator.html", "simulator-scenarios.json",
-                                  "game.html", "game-rounds.json", "cookbook.html") if (docs / f).exists()}
+    files = {f: docs / f for f in ("index.html", "explorer.html", "studio.html", "run.html", "verify.html", "data.json",
+                                  "simulator.html", "simulator-scenarios.json", "game.html", "game-rounds.json",
+                                  "cookbook.html") if (docs / f).exists()}
     files.update({f"py/{p.name}": p for p in (docs / "py").iterdir() if p.is_file()})
+    for sub in ("studio", "run", "assets/landing", "assets/demo"):  # page assets; model files are never in docs/
+        if (docs / sub).is_dir():
+            files.update({f"{sub}/{q.relative_to(docs / sub).as_posix()}": q for q in (docs / sub).rglob("*")
+                          if q.is_file() and q.suffix != ".gguf"})
     readme = Path(tempfile.mkdtemp(prefix="tetrascribe_site_")) / "README.md"
     readme.write_text(SITE_README, encoding="utf-8")
     files["README.md"] = readme
