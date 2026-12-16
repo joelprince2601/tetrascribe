@@ -171,6 +171,10 @@ def results_block(d: dict) -> str:
     if asi.get("best_win_rate") is not None:
         out += ["", f"AutoScientist's own metric for {'iteration 1' if 'tuned_v2' in d else 'this run'}: best_win_rate **{asi['best_win_rate']:.3f}** (a pairwise judge "
                 "against references, not YAML validity), run `" + str(asi["run_id"]) + "`."]
+    asi2 = d.get("autoscientist_v2") or {}
+    if asi2.get("best_win_rate") is not None:
+        out[-1] += (f" Iteration 2: **{asi2['best_win_rate']:.3f}**, run `{asi2['run_id']}`. The judge score and the executable "
+                    "metric need not move together, which is why the release decision uses only the pre-registered executable rule.")
     out += ["", f"Full tables, per-language T6, decompositions and failure breakdowns: [release/eval_{TAG}.md](release/eval_{TAG}.md). "
             "Every output is browsable in the [explorer](https://joelprince2601.github.io/tetrascribe/)."]
     return "\n".join(out)

@@ -47,12 +47,12 @@ def fmt(m: dict | None) -> str:
     return f"{100 * m['value']:.1f} [{100 * lo:.1f}, {100 * hi:.1f}]"
 
 
-def autoscientist_info(tag: str) -> dict | None:
+def autoscientist_info(tag: str, keys: tuple[str, ...] = ("autoscientist", "autoscientist_pilot")) -> dict | None:
     st_path = ROOT / "data" / "adaption_state.json"
     if not st_path.exists():
         return None
     st = json.loads(st_path.read_text())
-    for key in ("autoscientist", "autoscientist_pilot"):
+    for key in keys:
         r = st.get(key)
         if r and str(r.get("model", "")).split("/")[-1].lower() == tag:
             return {k: r.get(k) for k in ("run_id", "model", "best_win_rate", "wall_clock_minutes", "actual_credits")}
@@ -209,6 +209,10 @@ def report_model(model_dir: Path) -> None:
         lines += ["", "## AutoScientist (platform metric, reported alongside ours)", "",
                   f"- run id: `{asi['run_id']}`, best_win_rate (pairwise judge, not YAML validity): {asi['best_win_rate']}",
                   f"- wall clock launch to checkpoint: {asi['wall_clock_minutes']} min, credits used: {asi['actual_credits']}"]
+    asi2 = autoscientist_info(tag, ("autoscientist_v2",))
+    if asi2 and asi2.get("best_win_rate") is not None:
+        summary["autoscientist_v2"] = asi2
+        lines += [f"- iteration 2 run id: `{asi2['run_id']}`, best_win_rate: {asi2['best_win_rate']}"]
 
     REL.mkdir(exist_ok=True)
     (REL / f"eval_{tag}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
