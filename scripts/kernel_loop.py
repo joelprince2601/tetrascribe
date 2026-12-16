@@ -5,7 +5,7 @@ The verifier decides "none", "alert" or "block" for an event by simulating the p
 performs the same events for real inside pods that carry the event's labels and namespace, and compares.
 
     python scripts/kernel_loop.py plan                                # no cluster: show which policies and events would run
-    python scripts/kernel_loop.py run --out release/kernel_loop.json  # needs Linux, root docker, kind, kubectl, Tetragon
+    python scripts/kernel_loop.py run --out release/kernel_loop.json  # needs Linux, sudo, docker, kind, kubectl, helm, Tetragon
     python scripts/kernel_loop.py merge --out release/kernel_loop.json part0.json part1.json
     python scripts/kernel_loop.py report release/kernel_loop.json     # print the summary of a finished run
 
@@ -13,15 +13,18 @@ The cluster setup is in .github/workflows/kernel.yml.
 
 How one policy is tested:
 1. Each event of the item's frozen trace (matches and near misses) gets an actor: a static binary copied to the event's
-   process path, started inside a pod with the event's labels and namespace. Events marked as host processes run in a
-   plain container outside Kubernetes on the same kernel.
+   process path, started inside a pod with the event's labels and namespace. Events marked as host processes run as
+   plain processes on the node (own mount and network namespaces, no container cgroup), as node daemons do.
 2. Every actor starts and blocks before the policy exists, so starting it cannot trip the policy.
 3. A control actor performs the action with no policy loaded. If that fails, the event is reported as not runnable.
 4. The policy is loaded and the loop waits until Tetragon reports it ENABLED (or a load error). The measured actor
    performs the action once, and the policy is deleted.
 5. The kernel verdict comes from two independent places: the actor's wait status and errno (SIGKILL, or the policy's
    argError, EPERM by default, is "block"), and Tetragon's own process_kprobe events for this policy and this actor
-   ("alert" when the actor survived).
+   ("alert" when the actor survived). "none" also needs Tetragon's exit event for the actor: silence about a process
+   Tetragon never reported proves nothing.
+6. While the policy is loaded, the loop checks that the API server is ready and that `kubectl exec` works. The loop itself
+   reaches Tetragon through the agent's network namespace, so a policy that breaks the control plane is measured anyway.
 
 Tetragon runs with its default flags first. A policy that Tetragon refuses to load is a finding and stays in the report.
 Tetragon v1.8.0 refuses Override on security_ hooks while kprobe_multi is in use (it implements that Override with
@@ -36,6 +39,7 @@ import json
 import mmap
 import os
 import platform
+import shutil
 import signal
 import struct
 import subprocess
@@ -708,6 +712,10 @@ def summarize(policies: list[dict[str, Any]]) -> dict[str, Any]:
                 if e.get("effect") is not None:
                     effects[f"{p['action']} on {p['hook']}"]["happened" if e["effect"] else "did not happen"] += 1
         agree_by_policy += clean
+    broke: dict[str, list[str]] = defaultdict(list)
+    for p in loaded:
+        for problem in (p.get("control_plane") or {}).get("while_loaded") or []:
+            broke[problem.split(":", 1)[0]].append(f"{p['source']} {p['id']}")
     compared = sum(table.values())
     agree = sum(n for k, n in table.items() if k.split("/")[0] == k.split("/")[1])
     return {
@@ -720,6 +728,7 @@ def summarize(policies: list[dict[str, Any]]) -> dict[str, Any]:
         "disagreement_causes": dict(causes.most_common()), "not_compared": dict(not_run.most_common()),
         "how_blocks_ended": dict(sorted(fates.items())),
         "did_the_blocked_action_still_take_effect": {k: dict(v) for k, v in sorted(effects.items())},
+        "control_plane_broken_while_loaded": {k: sorted(v) for k, v in sorted(broke.items())},
     }
 
 
@@ -743,10 +752,33 @@ def wait_for(cond, timeout: float, step: float = 0.01) -> bool:
     return bool(cond())
 
 
+class Agent:
+    """How the loop talks to the Tetragon agent: the agent's own tetra, run in the agent's mount and network namespaces
+    against its gRPC socket (unix:///var/run/tetragon/tetragon.sock in chart 1.8.0). Neither the API server nor the
+    kubelet is on this path, so a policy that breaks them (run 49716191189: Override on reads under
+    /etc/kubernetes/pki stopped `kubectl exec`) cannot hide its own state from the loop."""
+
+    def __init__(self) -> None:
+        self.pid = ""
+
+    def find(self) -> str:
+        if self.pid and Path(f"/proc/{self.pid}").exists():
+            return self.pid
+        code, out = sh(["pgrep", "-xn", "tetragon"])
+        if code or not out.split():
+            raise SystemExit("no tetragon process on this machine")
+        self.pid = out.split()[0]
+        return self.pid
+
+    def cmd(self, *args: str) -> list[str]:
+        return ["sudo", "-n", "nsenter", "-t", self.find(), "-m", "-n", "--", "tetra", *args]
+
+
+AGENT: Agent | None = None
+
+
 class Events(threading.Thread):
     """Tetragon's own event stream (tetra getevents), kept only for our actors."""
-
-    CMD = ["kubectl", "-n", "kube-system", "exec", "ds/tetragon", "-c", "tetragon", "--", "tetra", "getevents", "-o", "json"]
 
     def __init__(self) -> None:
         super().__init__(daemon=True)
@@ -759,7 +791,12 @@ class Events(threading.Thread):
     def run(self) -> None:
         while not self.stopping:
             self.starts += 1
-            self.proc = subprocess.Popen(self.CMD, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
+            try:
+                cmd = AGENT.cmd("getevents", "-o", "json")
+            except SystemExit:  # Tetragon is restarting
+                time.sleep(1)
+                continue
+            self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
             for line in self.proc.stdout:
                 self.total += 1
                 self.alive.set()
@@ -806,7 +843,22 @@ def brief_event(b: dict[str, Any]) -> dict[str, Any]:
 
 
 def tetra(*args: str) -> tuple[int, str]:
-    return sh(["kubectl", "-n", "kube-system", "exec", "ds/tetragon", "-c", "tetragon", "--", "tetra", *args], timeout=30)
+    try:
+        return sh(AGENT.cmd(*args), timeout=30)
+    except SystemExit as e:  # no agent process while Tetragon restarts
+        return 1, str(e)
+
+
+def control_plane() -> list[str]:
+    """Whether the cluster still works: the API server's own readiness, and exec into a pod (API server to kubelet)."""
+    problems = []
+    code, out = sh(["kubectl", "get", "--raw=/readyz"], timeout=30)
+    if code:
+        problems.append(f"API server not ready: {out[-300:]}")
+    code, out = sh(["kubectl", "-n", "kube-system", "exec", "ds/tetragon", "-c", "tetragon", "--", "tetra", "version"], timeout=30)
+    if code:
+        problems.append(f"kubectl exec failed: {out[-300:]}")
+    return problems
 
 
 def policy_state(name: str) -> str | None:
@@ -869,11 +921,30 @@ def pod_yaml(name: str, ns: str, labels: dict[str, str], ctl: str, image: str) -
     }
 
 
-class Batch:
-    """The pods and host containers for a few policies, created together because creating pods is the slow part."""
+# A host actor is a plain process on the node, outside any container cgroup: Tetragon holds back events of a process
+# that has a container ID but no pod (pkg/eventcache, Needed) for up to 15 retries 2 s apart, so actors in a Docker
+# container outside Kubernetes were invisible within the loop's window (run 49716191189: no exit event for any of 144).
+# Own mount and network namespaces, and pivot_root into a directory that holds only the actor, so installing binaries
+# at /usr/bin/... or adding addresses never touches the runner.
+HOST_SH = r"""set -e
+mount --make-rprivate /
+mount --bind "$1" "$1"
+mkdir -p "$1/ctl" "$1/proc" "$1/oldroot"
+mount --bind "$2" "$1/ctl"
+mount -t proc proc "$1/proc"
+ip link set lo up
+cd "$1"
+pivot_root . oldroot
+exec /agent serve
+"""
 
-    def __init__(self, items: list[tuple[int, dict[str, Any]]], ctl: Path):
-        self.ctl, self.items, self.where, self.shm, self.pods, self.hosts = ctl, items, {}, {}, [], []
+
+class Batch:
+    """The pods and host processes for a few policies, created together because creating pods is the slow part."""
+
+    def __init__(self, items: list[tuple[int, dict[str, Any]]], ctl: Path, agent: Path):
+        self.ctl, self.agent, self.items, self.where, self.shm, self.pods, self.hosts = ctl, agent, items, {}, {}, [], []
+        self.procs: list[subprocess.Popen] = []
         for idx, item in items:
             groups: dict[str, list] = defaultdict(list)
             for j, ev in enumerate(item["events"]):
@@ -901,15 +972,24 @@ class Batch:
 
     def start(self) -> list[str]:
         for name, d, image in self.hosts:
-            code, out = sh(["docker", "run", "-d", "--privileged", "--name", name, "-v", f"{d}:/ctl", f"tetrascribe-actor:{image}", "serve"])
-            if code:
-                print(f"host container {name}: {out}")
+            assert image == "scratch", "host actors only get the bare actor binary"
+            root = d / "root"
+            root.mkdir()
+            shutil.copy(self.agent, root / "agent")
+            (root / "agent").chmod(0o755)
+            with open(d / "host.log", "wb") as log:
+                self.procs.append(subprocess.Popen(["sudo", "-n", "unshare", "--mount", "--net", "--fork", "--kill-child",
+                                                    "sh", "-c", HOST_SH, "sh", str(root), str(d)], stdout=log, stderr=subprocess.STDOUT))
         if self.pods:
             code, out = sh(["kubectl", "create", "-f", "-"], stdin=yaml.safe_dump_all(self.pods), timeout=300)
             if code:
                 print(f"pods: {out[-1500:]}")
         wait_for(lambda: all(s.head(H_READY) or s.head(H_FATAL) for s in self.shm.values()), 240, 0.1)
-        return [n for n, s in self.shm.items() if not s.head(H_READY)]
+        missing = [n for n, s in self.shm.items() if not s.head(H_READY)]
+        for name, d, _ in self.hosts:
+            if name in missing:
+                print(f"host actor {name}: {(d / 'host.log').read_text(errors='replace')[-1500:]}")
+        return missing
 
     def go(self, idx: int, j: int, role: str) -> None:
         name, i = self.where[(idx, j, role)]
@@ -934,8 +1014,12 @@ class Batch:
             by_ns[p["metadata"]["namespace"]].append(p["metadata"]["name"])
         for ns, names in by_ns.items():
             sh(["kubectl", "-n", ns, "delete", "pod", "--grace-period=0", "--force", "--wait=false", *names])
-        if self.hosts:
-            sh(["docker", "rm", "-f", *[h[0] for h in self.hosts]])
+        for p in self.procs:  # serve returns on quit; SIGTERM reaches unshare through sudo, and --kill-child ends the rest
+            try:
+                p.wait(10)
+            except subprocess.TimeoutExpired:
+                p.terminate()
+                p.wait(10)
         for s in self.shm.values():
             s.close()
 
@@ -966,7 +1050,7 @@ def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> 
         return dict(out, loaded=False, load_error=f"API server: {msg[-600:]}", events=[])
     state = wait_settled(name)
     ok = bool(state) and state.split()[0] == "TP_STATE_ENABLED"
-    seen_all = False
+    seen_all, broken = False, []
     try:
         if ok:
             time.sleep(0.5)
@@ -975,6 +1059,7 @@ def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> 
             tokens = [f"klp{idx}x{j}m" for j in range(n)]
             seen_all = wait_for(lambda: all(t in stream.exits for t in tokens), 10, 0.05)
             time.sleep(0.3)
+            broken = control_plane()
     finally:
         for attempt in range(6):
             code, msg = sh(["kubectl", "delete", *resource, "--ignore-not-found", "--timeout=20s"], timeout=40)
@@ -985,6 +1070,8 @@ def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> 
             raise SystemExit(f"could not delete policy {name}: {msg}")
     if not ok:
         return dict(out, loaded=False, load_error=f"Tetragon: {state}", events=[])
+    if broken:  # a side effect of the policy only if the cluster works again once it is gone
+        out["control_plane"] = {"while_loaded": broken, "after_delete": control_plane()}
     batch.collect(idx)
 
     rows = []
@@ -998,6 +1085,9 @@ def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> 
         actions = sorted({e["action"] for e in evs})
         control, measured = fate(kind, c, deny), fate(kind, m, deny)
         sim, kernel = sim_verdict(doc, ev), kernel_verdict(control, measured, actions)
+        unseen = kernel == "none" and token not in stream.exits
+        if unseen:  # silence about a process Tetragon never reported is not evidence of "none"
+            kernel = None
         row: dict[str, Any] = {"event": {k: v for k, v in ev.items() if k != "pid"}, "simulator": sim, "kernel": kernel,
                                "measured": measured, "tetragon_actions": actions, "tetragon_events": len(evs)}
         if m["effect"] is not None and measured in ("killed", "denied"):
@@ -1008,7 +1098,9 @@ def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> 
             row["resolved_process"] = m["exe"]
         if token not in stream.exits:
             row["no_exit_event"] = True
-        if kernel is None:
+        if unseen:
+            row["why"] = "Tetragon reported nothing about this process, not even its exit"
+        elif kernel is None:
             row["why"] = why_not(control, c, m, measured)
         elif kernel != sim and sim != "unsupported":
             row["cause"] = cause_of(doc, ev, m["resolved"], sim, kernel, actions, m["exe"])
@@ -1073,7 +1165,7 @@ def run_pass(group_items: list[tuple[int, dict[str, Any]]], work: Path, stream: 
     """Run policies batch by batch, appending one result per policy to done as soon as it is known."""
     for b in range(0, len(group_items), args.batch):
         group = group_items[b: b + args.batch]
-        batch = Batch(group, work)
+        batch = Batch(group, work, work.parent / "kernel-loop-build" / "agent")
         try:
             missing = batch.start()
             if missing:
@@ -1101,6 +1193,8 @@ def cmd_run(args: argparse.Namespace) -> None:
     done: list[dict[str, Any]] = []
     envs: list[dict[str, Any]] = []
     t0, aborted = time.time(), None
+    global AGENT
+    AGENT = Agent()
     stream = Events()
     try:
         build_images(work.parent / "kernel-loop-build")

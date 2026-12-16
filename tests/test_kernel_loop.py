@@ -128,15 +128,18 @@ def test_summary_counts_add_up():
     rows = [{"event": ev, "simulator": "block", "kernel": "block", "measured": "killed"},
             {"event": ev, "simulator": "alert", "kernel": "none", "measured": "ok", "cause": "because"},
             {"event": ev, "simulator": "none", "kernel": None, "measured": "error:errno 2", "why": "missing"}]
-    p = {"source": "gold", "hook": "security_bprm_check", "action": "Sigkill", "loaded": True, "events": rows}
+    p = {"source": "gold", "id": "t1-0001", "hook": "security_bprm_check", "action": "Sigkill", "loaded": True, "events": rows}
     multi = "TP_STATE_LOAD_ERROR ... with kprobe_multi, use --disable-kprobe-multi option"
-    second = dict(p, action="Override", tetragon_flags=["disable-kprobe-multi"], default_flags_load_error=multi)
+    second = dict(p, action="Override", tetragon_flags=["disable-kprobe-multi"], default_flags_load_error=multi,
+                  control_plane={"while_loaded": ["kubectl exec failed: read apiserver-kubelet-client.crt: operation not permitted"],
+                                 "after_delete": []})
     s = kl.summarize([p, dict(p, loaded=False, load_error="API server: no", events=[]), second])
     assert (s["policies"], s["policies_loaded"], s["events"], s["events_compared"], s["events_agree"], s["events_disagree"]) == (3, 2, 6, 4, 2, 2)
     assert s["disagreement_causes"] == {"because": 2} and s["not_compared"] == {"missing": 2}
     assert s["not_loaded"] == {"the Kubernetes API server rejected the object": 1}
     assert s["second_pass"] == {f"{kl.load_cause(multi)}; with --disable-kprobe-multi: loaded": 1}
     assert s["by_tetragon_flags"] == {"--disable-kprobe-multi": {"compared": 2, "agree": 1}, "default": {"compared": 2, "agree": 1}}
+    assert s["control_plane_broken_while_loaded"] == {"kubectl exec failed": ["gold t1-0001"]}
 
 
 @pytest.fixture(scope="module")
