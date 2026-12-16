@@ -209,11 +209,14 @@ datasets: [JoelPrince26/tetrascribe-data]
 
 # TetraScribe
 
-Two pages, no server:
+Static pages, no server:
 
 - `verify.html` (opens first): paste any Tetragon TracingPolicy and check it with the TetraScribe verifier, which runs in
   Python inside the page (Pyodide). Nothing is uploaded.
 - `index.html`: the results explorer. Every test item, every arm's raw output side by side, the verifier's verdict on each.
+- `simulator.html`: four attacks played against real model outputs; edit a policy and replay the timeline.
+- `game.html`: ten rounds of "apply or reject" on real policies for real requests.
+- `cookbook.html`: 36 detection recipes mapped to MITRE ATT&CK, each checked by the same verifier.
 
 Try the model itself on a free Colab GPU:
 https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb
@@ -224,7 +227,8 @@ Code, data and the full evaluation: https://github.com/joelprince2601/tetrascrib
 
 def site_files() -> dict[str, Path]:
     docs = ROOT / "docs"
-    files = {f: docs / f for f in ("index.html", "verify.html", "data.json")}
+    files = {f: docs / f for f in ("index.html", "verify.html", "data.json", "simulator.html", "simulator-scenarios.json",
+                                  "game.html", "game-rounds.json", "cookbook.html") if (docs / f).exists()}
     files.update({f"py/{p.name}": p for p in (docs / "py").iterdir() if p.is_file()})
     readme = Path(tempfile.mkdtemp(prefix="tetrascribe_site_")) / "README.md"
     readme.write_text(SITE_README, encoding="utf-8")
