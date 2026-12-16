@@ -158,7 +158,7 @@ def kaggle_dataset(model: dict[str, Path] | None = None) -> None:
             files[f"release/{f}"] = ROOT / "release" / f
     d = stage(files)
     meta = {"title": "TetraScribe: intent to Tetragon policy", "id": f"{user}/{KAGGLE_SLUG}-data", "licenses": [{"name": "CC-BY-4.0"}],
-            "subtitle": "Verified Tetragon TracingPolicy pairs in 5 languages, 7 frozen test sets, every raw output",
+            "subtitle": "Verified Tetragon policy pairs, 7 frozen test sets, every raw output",
             "description": (ROOT / "release" / "dataset_card.md").read_text(encoding="utf-8").split("---", 2)[-1].strip(),
             "keywords": ["nlp", "multilingual", "computer science", "text generation"]}
     (d / "dataset-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
