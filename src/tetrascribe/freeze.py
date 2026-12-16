@@ -20,7 +20,8 @@ from .build import EVAL, read_jsonl
 
 FROZEN = ["t1.jsonl", "t2.jsonl", "t3.jsonl", "t4.jsonl", "t5.jsonl", "t6.jsonl", "t3_blind_intents.txt"]
 # T7 (iteration 2): its blind lines are hashed as soon as they exist, its labels once written; both before v2 data is merged
-LATER = ["t7_blind_intents.txt", "t7.jsonl"]
+LATER = ["t7_blind_intents.txt", "t7.jsonl", "t8_blind_intents.txt", "t8.jsonl", "t9.jsonl"]
+# T8 and T9 (iteration 3): same rule as T7, see release/v3_preregistration.md
 BLIND = EVAL / "t3_blind_intents.txt"
 
 
