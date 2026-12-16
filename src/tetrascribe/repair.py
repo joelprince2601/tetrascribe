@@ -28,11 +28,20 @@ PER_LAYER = 4  # at most this many errors from one verifier layer
 MAX_FINDINGS = 12  # at most this many lines in a prompt
 MAX_FINDING_CHARS = 240
 # Prompt budgets in estimated tokens (see estimate_tokens). The eval runs at 4096 context with 700 new tokens, so a
-# prompt must stay below about 3,300 tokens; these budgets keep a repair prompt near 2,500 at most.
+# prompt must stay below 3,396 tokens. Request, draft and findings budgets plus the fixed text (about 200) come to at
+# most about 3,200 estimated tokens, and the estimate is above the real count for every training prompt.
 REQUEST_TOKENS = 900
 DRAFT_TOKENS = 1100
+FINDINGS_TOKENS = 1000
 REQUEST_CUT = "[request truncated: {what} not shown]"
 DRAFT_CUT = "# [draft truncated: {what} not shown]"
+FINDINGS_CUT = "- [{n} more finding{s} not shown]"
+# Unicode blocks counted as one token per character: Latin-1 and Latin Extended (Spanish), Greek and Cyrillic,
+# Devanagari to Tamil (Hindi, Bengali, Tamil), and General Punctuation (curly quotes, zero-width joiners). Hindi, Bengali
+# and Tamil requests average 1.6 to 1.9 characters per Qwen3.5 token; random code points from these blocks take 0.9 to
+# 1.7 tokens each. Any other character is counted as its UTF-8 bytes, which a byte-level BPE tokenizer never exceeds:
+# random emoji take 2.8 tokens each and random CJK 1.7, so one per character undercounted them.
+ONE_TOKEN_BLOCKS = ((0x80, 0x24F), (0x370, 0x4FF), (0x900, 0xBFF), (0x2000, 0x206F))
 
 INSTRUCTION = (
     "Answer with only the corrected TracingPolicy YAML, no prose and no code fence. Change only what the findings "
@@ -41,13 +50,21 @@ INSTRUCTION = (
 )
 
 
+def _wide(c: str) -> int:
+    """Estimated tokens for one non-ASCII character (see ONE_TOKEN_BLOCKS)."""
+    o = ord(c)
+    if any(a <= o <= b for a, b in ONE_TOKEN_BLOCKS):
+        return 1
+    return len(c.encode("utf-8", "surrogatepass"))
+
+
 def estimate_tokens(text: str) -> int:
     """A conservative token count for the Qwen3.5 tokenizer without loading it: ASCII text averages 2.9 (YAML) to 3.9
     (English) characters per token, Indic scripts 1.6 to 1.9, and no training row is denser than 1.14 characters per
-    token for any script or 2.25 for YAML. Counting 2.2 ASCII characters or 1 other character as a token
-    overestimates every one of them."""
+    token for any script or 2.25 for YAML. Counting 2.2 ASCII characters or 1 character of the scripts in
+    ONE_TOKEN_BLOCKS as a token overestimates every one of them; any other character counts as its UTF-8 bytes."""
     ascii_chars = sum(1 for c in text if ord(c) < 128)
-    return math.ceil(ascii_chars / 2.2 + (len(text) - ascii_chars))
+    return math.ceil(ascii_chars / 2.2 + sum(_wide(c) for c in text if ord(c) >= 128))
 
 
 def _lines(n: int) -> str:
@@ -76,7 +93,7 @@ def clip(text: str, budget: int, note: str) -> str:
     head: list[str] = []  # one enormous first line: keep as many characters as fit
     cost = 0.0
     for c in lines[0]:
-        cost += 1 if ord(c) >= 128 else 1 / 2.2
+        cost += _wide(c) if ord(c) >= 128 else 1 / 2.2
         if cost > budget:
             break
         head.append(c)
@@ -115,13 +132,37 @@ def needs_repair(request: str, draft: str) -> bool:
     return bool(findings_for(request, draft))
 
 
+def finding_lines(findings: list[str]) -> list[str]:
+    """The findings as prompt lines: at most MAX_FINDINGS lines of at most MAX_FINDING_CHARS characters, and at most
+    FINDINGS_TOKENS estimated tokens in all, with a last line counting the findings not shown. Deterministic."""
+    found = list(findings)
+    lines = [f"- {_short(f)}" for f in found[:MAX_FINDINGS]]
+    if not lines:
+        return ["- none"]
+    if estimate_tokens("\n".join(lines)) <= FINDINGS_TOKENS and len(found) == len(lines):
+        return lines
+    widest = FINDINGS_CUT.format(n=len(found), s="s")
+    budget = FINDINGS_TOKENS - estimate_tokens(widest) - 1
+    kept: list[str] = []
+    used = 0
+    for line in lines:
+        cost = estimate_tokens(line + "\n")
+        if used + cost > budget:
+            break
+        kept.append(line)
+        used += cost
+    rest = len(found) - len(kept)
+    return kept + [FINDINGS_CUT.format(n=rest, s="s" * (rest != 1))]
+
+
 def repair_prompt(request: str, draft: str, findings: list[str]) -> str:
     """The user turn of a repair round. The model must answer with only the corrected YAML, or with a single
-    "# CANNOT_GENERATE: <reason>" line. Long requests and drafts are cut deterministically (see clip)."""
+    "# CANNOT_GENERATE: <reason>" line. Long requests, drafts and findings are cut deterministically (see clip and
+    finding_lines)."""
     req = clip(str(request or "").strip(), REQUEST_TOKENS, REQUEST_CUT)
     body = strip_fence(str(draft or "")).rstrip("\n") if str(draft or "").strip() else "(empty)"
     body = clip(body, DRAFT_TOKENS, DRAFT_CUT)
-    lines = [f"- {_short(f)}" for f in list(findings)[:MAX_FINDINGS]] or ["- none"]
+    lines = finding_lines(findings)
     return "\n".join([
         "Repair this Tetragon TracingPolicy.",
         "",

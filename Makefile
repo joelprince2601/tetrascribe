@@ -31,5 +31,5 @@ explorer:        ## docs/data.json for the results explorer (docs/index.html)
 release:         ## model card, dataset card and the README proof-of-use table
 	$(PY) -m tetrascribe.release
 
-space:           ## assemble the Hugging Face Space folder
-	$(PY) scripts/build_space.py
+space:           ## stage the live demo Space (space/) into a temporary folder; publish.py hf-space pushes it
+	$(PY) scripts/build_live_space.py --ref HEAD

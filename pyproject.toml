@@ -23,8 +23,9 @@ dependencies = [
 adaption = ["adaption>=0.9.0"]
 release = ["huggingface_hub>=0.24", "kaggle>=1.6"]
 model = ["torch", "transformers>=4.45", "peft>=0.12", "accelerate>=0.33"]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "httpx>=0.27"]
 mcp = ["mcp>=1.28,<3"]
+api = ["fastapi>=0.110", "uvicorn>=0.29"]
 
 [project.scripts]
 tetrascribe = "tetrascribe.cli:app"
@@ -32,6 +33,14 @@ tetrascribe-mcp = "tetrascribe.mcp_server:main"
 tetrascribe-guard = "tetrascribe.guard:main"
 tetrascribe-diff = "tetrascribe.policy_diff:main"
 tetrascribe-ci = "tetrascribe.ci:main"
+tetrascribe-explain = "tetrascribe.explain:main"
+tetrascribe-coverage = "tetrascribe.coverage:main"
+tetrascribe-pack = "tetrascribe.pack:main"
+tetrascribe-from-logs = "tetrascribe.logs:main"
+tetrascribe-watch = "tetrascribe.watch:main"
+tetrascribe-serve = "tetrascribe.api:main"
+tetrascribe-toolbox = "tetrascribe.toolbox:main"
+tetrascribe-fix = "tetrascribe.fix_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

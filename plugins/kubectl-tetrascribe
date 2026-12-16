@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# kubectl tetrascribe: check the Tetragon TracingPolicies that are in a cluster with TetraScribe.
+#
+#   kubectl tetrascribe explain NAME [-n NAMESPACE] [--request TEXT] [--format text|markdown|json]
+#   kubectl tetrascribe verify [NAME...] [-n NAMESPACE | -A]
+#   kubectl tetrascribe diff NAME FILE [-n NAMESPACE] [--format text|markdown|json]
+#
+# Install: put this file on your PATH and make it executable (kubectl finds plugins named kubectl-*), and install
+# TetraScribe in a Python 3.11 or later environment (pip install -e . in the repository). The plugin runs
+# "$TETRASCRIBE_PYTHON -m tetrascribe...": set TETRASCRIBE_PYTHON to that environment's python if python3 on your PATH
+# is a different one.
+#
+# What each command does:
+#   explain  kubectl get the policy, drop the fields the API server adds (status, uid, managedFields, ...), and run
+#            tetrascribe-explain: read-back, the five verifier layers, risk summary and, with --request, the guard.
+#   verify   kubectl get the named policies (default: every TracingPolicy, and every TracingPolicyNamespaced in the
+#            namespace given with -n, or in all namespaces with -A), and run tetrascribe-ci over them: one status per
+#            policy (ok, partly checked, risky, broken).
+#   diff     compare the policy in the cluster (old) with a local file (new) by replayed events: what applying the file
+#            would change. spec.options disable-kprobe-multi is set aside on both sides (it changes how Tetragon
+#            attaches the hook, not which events match); any other option stops the diff. Exit 1 when behavior changes.
+#
+# Without -n, a NAME means a cluster-wide TracingPolicy; with -n NAMESPACE, a TracingPolicyNamespaced in it.
+# The plugin only reads from the cluster (kubectl get). It never applies, edits or deletes anything.
+# Exit status: that of the TetraScribe command (explain and verify: 0 nothing to act on, 1 findings; diff: 1 behavior
+# changes), 2 for a usage error, a failed kubectl get, or kubectl output that cannot be read.
+
+set -euo pipefail
+
+usage() {
+  awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
+}
+
+die() {
+  echo "kubectl-tetrascribe: $*" >&2
+  exit 2
+}
+
+pick_python() {
+  if [[ -n "${TETRASCRIBE_PYTHON:-}" ]]; then
+    echo "$TETRASCRIBE_PYTHON"
+    return
+  fi
+  local candidate
+  for candidate in python3 python; do
+    if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c "import tetrascribe" >/dev/null 2>&1; then
+      echo "$candidate"
+      return
+    fi
+  done
+  die "no Python with TetraScribe installed: pip install -e . in the TetraScribe repository, or set TETRASCRIBE_PYTHON"
+}
+
+command -v kubectl >/dev/null 2>&1 || die "kubectl is not on PATH"
+[[ $# -ge 1 ]] || { usage; exit 2; }
+
+cmd="$1"
+shift
+case "$cmd" in
+  -h|--help|help) usage; exit 0 ;;
+  explain|verify|diff) ;;
+  *) die "unknown command '$cmd' (explain, verify or diff)" ;;
+esac
+
+namespace=""
+all_namespaces=0
+request=""
+format="text"
+names=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -n|--namespace) [[ $# -ge 2 ]] || die "$1 needs a namespace"; namespace="$2"; shift 2 ;;
+    --namespace=*) namespace="${1#*=}"; shift ;;
+    -A|--all-namespaces) all_namespaces=1; shift ;;
+    --request) [[ $# -ge 2 ]] || die "--request needs text"; request="$2"; shift 2 ;;
+    --format) [[ $# -ge 2 ]] || die "--format needs text, markdown or json"; format="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) die "unknown option $1" ;;
+    *) names+=("$1"); shift ;;
+  esac
+done
+
+case "$format" in
+  text|markdown|json) ;;
+  *) die "--format takes text, markdown or json" ;;
+esac
+
+py="$(pick_python)"
+workdir="$(mktemp -d "${TMPDIR:-/tmp}/kubectl-tetrascribe.XXXXXX")"
+trap 'rm -rf "$workdir"' EXIT
+
+# kubectl get ARGS -o yaml into the file $1; a failure stops the plugin with status 2
+kget() {
+  local out="$1"
+  shift
+  kubectl get "$@" -o yaml >"$out" || die "kubectl get $* failed"
+}
+
+# kubectl get NAME... into $1, for the kind that matches the namespace options
+fetch() {
+  local out="$1"
+  shift
+  if [[ -n "$namespace" ]]; then
+    kget "$out" tracingpoliciesnamespaced.cilium.io -n "$namespace" "$@"
+  else
+    kget "$out" tracingpolicies.cilium.io "$@"
+  fi
+}
+
+case "$cmd" in
+  explain)
+    [[ ${#names[@]} -eq 1 ]] || die "explain takes exactly one policy name"
+    fetch "$workdir/live.yaml" "${names[0]}"
+    args=(-m tetrascribe.explain --live --format "$format" --label "cluster" "$workdir/live.yaml")
+    if [[ -n "$request" ]]; then
+      args+=(--request "$request")
+    fi
+    "$py" "${args[@]}"
+    ;;
+  verify)
+    if [[ ${#names[@]} -gt 0 ]]; then
+      fetch "$workdir/live.yaml" "${names[@]}"
+    elif [[ $all_namespaces -eq 1 || -n "$namespace" ]]; then
+      kget "$workdir/cluster.yaml" tracingpolicies.cilium.io
+      if [[ $all_namespaces -eq 1 ]]; then
+        kget "$workdir/namespaced.yaml" tracingpoliciesnamespaced.cilium.io -A
+      else
+        kget "$workdir/namespaced.yaml" tracingpoliciesnamespaced.cilium.io -n "$namespace"
+      fi
+      { cat "$workdir/cluster.yaml"; echo "---"; cat "$workdir/namespaced.yaml"; } >"$workdir/live.yaml"
+    else
+      kget "$workdir/live.yaml" tracingpolicies.cilium.io
+    fi
+    mkdir -p "$workdir/policies"
+    # kube-export exits 1 when the cluster has no policy, 2 when it cannot read kubectl's output: only the first is a pass
+    status=0
+    "$py" -m tetrascribe.toolbox kube-export "$workdir/live.yaml" --out "$workdir/policies" >/dev/null || status=$?
+    if [[ $status -eq 1 ]]; then
+      echo "No TracingPolicy found." >&2
+      exit 0
+    fi
+    [[ $status -eq 0 ]] || die "could not read the policies that kubectl returned (kube-export exit $status)"
+    "$py" -m tetrascribe.ci --root "$workdir/policies"
+    ;;
+  diff)
+    [[ ${#names[@]} -eq 2 ]] || die "diff takes a policy name and a local file"
+    [[ -f "${names[1]}" ]] || die "${names[1]} is not a file"
+    fetch "$workdir/live.yaml" "${names[0]}"
+    args=(-m tetrascribe.toolbox kube-diff "$workdir/live.yaml" "${names[1]}")
+    case "$format" in
+      json) args+=(--json) ;;
+      markdown) args+=(--markdown) ;;
+    esac
+    "$py" "${args[@]}"
+    ;;
+esac

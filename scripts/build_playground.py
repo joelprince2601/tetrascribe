@@ -1,8 +1,8 @@
-"""Bundle the pure-Python verifier for the in-browser playground (docs/verify.html, run by Pyodide).
+"""Bundle the pure-Python verifier for the in-browser pages (docs/verify.html, docs/simulator.html, docs/studio.html, run by Pyodide).
 
   python scripts/build_playground.py
 
-Writes docs/py/tetrascribe.zip (only the modules the verifier, read-back and replay import, plus the pinned CRD schemas)
+Writes docs/py/tetrascribe.zip (only the modules the verifier, read-back, replay, request guard and policy diff import, plus the pinned CRD schemas)
 and docs/py/examples.json (policies to try: test-set golds, deliberately broken variants and, once the evaluation has
 run, real outputs of the tuned model with their verdicts). Nothing here calls a model or the network.
 """
@@ -23,7 +23,9 @@ from tetrascribe.eval.metrics import score_item  # noqa: E402
 from tetrascribe.render import render  # noqa: E402
 
 PKG = ROOT / "src" / "tetrascribe"
-FILES = ["catalog.py", "ir.py", "parse_back.py", "render.py", "demo.py", "readback.py", "data/intents.py", "data/traces.py", "data/pools.py"]
+# guard.py and policy_diff.py are for the studio (docs/studio.html); everything they import is already in the list.
+FILES = ["catalog.py", "ir.py", "parse_back.py", "render.py", "demo.py", "readback.py", "guard.py", "policy_diff.py",
+         "data/intents.py", "data/traces.py", "data/pools.py"]
 OUT = ROOT / "docs" / "py"
 
 

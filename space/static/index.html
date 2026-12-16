@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>TetraScribe live: request in, checked Tetragon policy out</title>
+<meta name="description" content="Type a runtime-security request in plain language. A 4B model writes a Tetragon TracingPolicy on CPU, then the TetraScribe verifier, a plain-English read-back and the request guard check it.">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#req">Skip to the request box</a>
+<header class="band">
+ <div class="wrap">
+  <span class="tab">TetraScribe live</span>
+  <h1>Say what you want to stop. Get a Tetragon policy, checked before you apply it.</h1>
+  <p class="lede">Type a runtime-security request in English, Hindi, Tamil, Bengali or Spanish, or paste a short JSON
+   event log. A 4B model (Qwen3.5-4B with the TetraScribe LoRA) writes a <code>TracingPolicy</code> here, then the
+   TetraScribe verifier, a plain-English read-back and the request guard check what it wrote.</p>
+  <div class="expect" id="expect">
+   <p><b>What to expect.</b> This runs on free CPU hardware (2 vCPUs, no GPU), one request at a time.
+    <span id="expect-time">An answer takes about a minute.</span> When others are ahead of you, you see your place in line.
+    Treat every answer as a draft: run it in audit mode and review it before you enforce anything.</p>
+  </div>
+  <p class="model" id="model-status" role="status">Checking the model...</p>
+  <nav class="nav" aria-label="Other TetraScribe tools">
+   <a href="https://joelprince2601.github.io/tetrascribe/studio.html">Studio</a>
+   <a href="https://huggingface.co/spaces/JoelPrince26/tetrascribe">Policy checker (in your browser)</a>
+   <a href="https://joelprince2601.github.io/tetrascribe/">Results explorer</a>
+   <a href="https://github.com/joelprince2601/tetrascribe">Code and data</a>
+   <a href="https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b">Model</a>
+  </nav>
+ </div>
+</header>
+
+<main class="band rule">
+ <div class="wrap grid">
+  <section aria-labelledby="in-h">
+   <h2 id="in-h">Request</h2>
+   <label for="req">What should the policy watch or stop?</label>
+   <textarea id="req" rows="5" maxlength="2000" spellcheck="false" autocomplete="off"
+    placeholder="Kill any process in app=db pods that writes under /etc"></textarea>
+   <p class="count" id="count" aria-live="off">0 / 2000</p>
+   <p class="hint">An event log is <code>{"events": [...], "goal": "audit"}</code> (or <code>"kill"</code>, <code>"block"</code>), with one event marked <code>"suspicious": true</code>. The Event log example shows the fields.</p>
+   <p class="chips-label" id="chips-label">Examples (click to fill the box)</p>
+   <div class="chips" id="chips" role="group" aria-labelledby="chips-label"></div>
+   <div class="row">
+    <button id="go" type="button" disabled>Write policy</button>
+    <button id="stop" type="button" class="ghost" hidden>Stop</button>
+    <span class="kbd">Ctrl+Enter</span>
+   </div>
+   <p class="status" id="status" role="status" aria-live="polite"></p>
+   <h3 id="stream-h">Model output, as it is written</h3>
+   <pre class="stream" id="stream" aria-labelledby="stream-h" tabindex="0"></pre>
+   <p class="meter" id="meter"></p>
+  </section>
+  <section aria-labelledby="out-h">
+   <h2 id="out-h">Checked answer</h2>
+   <div id="out"><p class="empty">The policy and its checks appear here.</p></div>
+  </section>
+ </div>
+</main>
+
+<footer class="band rule">
+ <div class="wrap">
+  <h2>What the checks mean</h2>
+  <ol class="legend">
+   <li><b>Syntax</b>: the text parses into one <code>TracingPolicy</code> or <code>TracingPolicyNamespaced</code> with a valid name.</li>
+   <li><b>CRD schema</b>: it validates against the Tetragon v1.8.0 CRDs, pinned in the repository.</li>
+   <li><b>Hook catalog</b>: every kprobe is one of the seven hooks TetraScribe supports, with the kernel's argument layout and operators the argument type allows.</li>
+   <li><b>Event replay</b>: sample events built around the policy's own values, replayed in a simulator of Tetragon's matching. There is no gold answer here: a pass means every event got the verdict the policy's parsed meaning predicts. Whether that is what you asked for is what the read-back and the guard help you judge.</li>
+   <li><b>Blast-radius lint</b>: no enforcement on kube-system, PID 1, the kubelet or the container runtime, and no node-wide enforcement over whole system directories or all destinations.</li>
+  </ol>
+  <p><b>Request guard</b>: compares the policy with your request (alert or enforce, read or write, the paths, programs, addresses, ports and labels you named) and lists where they disagree. It only reports; "clear" is not proof that the policy is right.</p>
+  <p class="note">Your request is sent to this Space, answered and checked, and not stored. The server log keeps only its length, the timings, the token count and the verdict. Limits per address: <span id="limits">a few answers per half hour</span>.</p>
+  <p class="note" id="provenance"></p>
+ </div>
+</footer>
+</body>
+</html>

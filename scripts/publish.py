@@ -251,7 +251,8 @@ def main() -> None:
     elif a.what == "hf-site":
         hf_upload(HF_SPACE, "space", site_files(), "TetraScribe explorer and in-browser policy checker", space_sdk="static")
     elif a.what == "hf-space":
-        subprocess.check_call([sys.executable, str(ROOT / "scripts" / "build_space.py"), "--push", HF_SPACE])
+        # the live demo (model + verifier over HTTP), a separate Space from the static site above
+        subprocess.check_call([sys.executable, str(ROOT / "scripts" / "build_live_space.py"), "--ref", "HEAD", "--push"])
     elif a.what == "kaggle-dataset":
         kaggle_dataset(model_files(Path(a.checkpoint), gguf) if a.with_model else None)
     elif a.what == "kaggle-model":

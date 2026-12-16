@@ -1,0 +1,29 @@
+# Hooks for pre-commit (https://pre-commit.com). In your repository's .pre-commit-config.yaml:
+#
+#   repos:
+#     - repo: https://github.com/joelprince2601/tetrascribe
+#       rev: <a tag or commit of this repository>
+#       hooks:
+#         - id: tetrascribe-ci
+#
+# The hook runs tetrascribe-ci (tetrascribe.ci, the same checker as the GitHub Action) on the YAML files in the commit.
+# Files that hold no TracingPolicy are skipped. It fails on warnings by default (a broken or risky policy); pass
+# args: [--fail-on, error] to fail only on broken ones, or use the second hook. No model and no network are used.
+
+- id: tetrascribe-ci
+  name: Check Tetragon TracingPolicies (TetraScribe)
+  description: CRD schema, whether Tetragon can load the policy, and blast radius, for the TracingPolicy files in the commit.
+  entry: tetrascribe-ci
+  language: python
+  files: \.ya?ml$
+  require_serial: true
+  minimum_pre_commit_version: "2.9.0"
+
+- id: tetrascribe-ci-errors-only
+  name: Check Tetragon TracingPolicies, fail only on broken ones (TetraScribe)
+  description: Like tetrascribe-ci, but only a policy that is broken (does not parse, schema rejects it, cannot load) fails the commit.
+  entry: tetrascribe-ci --fail-on error
+  language: python
+  files: \.ya?ml$
+  require_serial: true
+  minimum_pre_commit_version: "2.9.0"

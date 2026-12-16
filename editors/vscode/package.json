@@ -1,0 +1,200 @@
+{
+  "name": "tetrascribe-vscode",
+  "displayName": "TetraScribe for Tetragon policies",
+  "description": "Write Tetragon TracingPolicy YAML by hand with the CRD schema, snippets for every hook and cookbook recipe, the TetraScribe verifier's findings, a plain-English read-back and a behavior diff against git HEAD.",
+  "version": "0.1.0",
+  "publisher": "tetrascribe",
+  "license": "Apache-2.0",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/joelprince2601/tetrascribe",
+    "directory": "editors/vscode"
+  },
+  "homepage": "https://github.com/joelprince2601/tetrascribe/tree/main/editors/vscode",
+  "bugs": {
+    "url": "https://github.com/joelprince2601/tetrascribe/issues"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Linters",
+    "Snippets",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "tetragon",
+    "tracingpolicy",
+    "ebpf",
+    "kubernetes",
+    "runtime security"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:yaml"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In Restricted Mode the schema and the snippets work, but no Python is run, so there are no findings, read-backs or diffs.",
+      "restrictedConfigurations": [
+        "tetrascribe.pythonPath"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "The checker runs in a local Python on the file's text."
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "tetrascribe.verify",
+        "title": "Verify policy",
+        "category": "TetraScribe"
+      },
+      {
+        "command": "tetrascribe.showReadback",
+        "title": "Show read-back",
+        "category": "TetraScribe"
+      },
+      {
+        "command": "tetrascribe.diffWithHead",
+        "title": "Diff with git HEAD",
+        "category": "TetraScribe"
+      },
+      {
+        "command": "tetrascribe.openInStudio",
+        "title": "Open in TetraScribe Studio",
+        "category": "TetraScribe"
+      },
+      {
+        "command": "tetrascribe.copyStudioLink",
+        "title": "Copy TetraScribe Studio link",
+        "category": "TetraScribe"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "tetrascribe.verify",
+          "when": "editorLangId == yaml"
+        },
+        {
+          "command": "tetrascribe.showReadback",
+          "when": "editorLangId == yaml"
+        },
+        {
+          "command": "tetrascribe.diffWithHead",
+          "when": "editorLangId == yaml && resourceScheme == file"
+        },
+        {
+          "command": "tetrascribe.openInStudio",
+          "when": "editorLangId == yaml"
+        },
+        {
+          "command": "tetrascribe.copyStudioLink",
+          "when": "editorLangId == yaml"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "tetrascribe.showReadback",
+          "when": "editorLangId == yaml",
+          "group": "tetrascribe@1"
+        },
+        {
+          "command": "tetrascribe.diffWithHead",
+          "when": "editorLangId == yaml && resourceScheme == file",
+          "group": "tetrascribe@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "TetraScribe",
+      "properties": {
+        "tetrascribe.pythonPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Python that has the `tetrascribe` package installed (`pip install -e .` in a clone of the repository). Empty: `.venv` or `venv` in the workspace folder, else `python` on Windows and `python3` elsewhere. `~` and `${workspaceFolder}` are expanded."
+        },
+        "tetrascribe.checkOnOpen": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check a YAML file that mentions TracingPolicy or cilium.io when it is opened."
+        },
+        "tetrascribe.checkOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check a YAML file that mentions TracingPolicy or cilium.io when it is saved."
+        },
+        "tetrascribe.timeoutSeconds": {
+          "type": "number",
+          "default": 60,
+          "minimum": 5,
+          "description": "Stop a check, read-back or diff that runs longer than this."
+        },
+        "tetrascribe.showAllowedFindings": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show warnings that a `# tetrascribe: allow <rule> <reason>` comment allows, as hints with the reason."
+        },
+        "tetrascribe.hover.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the plain-English read-back when the pointer is on a policy name or a hook entry."
+        },
+        "tetrascribe.schema.detectByContent": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "With the Red Hat YAML extension: give the TracingPolicy schema to any open YAML file that has `kind: TracingPolicy` or `kind: TracingPolicyNamespaced`, not only to files whose names match the patterns in the README."
+        },
+        "tetrascribe.studio.url": {
+          "type": "string",
+          "default": "https://joelprince2601.github.io/tetrascribe/studio.html",
+          "description": "Address of TetraScribe Studio, for Open in TetraScribe Studio."
+        },
+        "tetrascribe.studio.linkFormat": {
+          "type": "string",
+          "default": "both",
+          "enum": [
+            "both",
+            "lz-string",
+            "studio-share"
+          ],
+          "enumDescriptions": [
+            "Both forms in one fragment: p=<lz-string>&s=z.<deflate>.",
+            "#p= followed by lz-string compressToEncodedURIComponent of the policy text.",
+            "#s=z. followed by the raw-DEFLATE, base64url form that the Studio's own Share button writes."
+          ],
+          "description": "How the policy is put into the Studio link's fragment."
+        }
+      }
+    },
+    "snippets": [
+      {
+        "language": "yaml",
+        "path": "./snippets/tetragon.json"
+      }
+    ],
+    "yamlValidation": [
+      {
+        "fileMatch": [
+          "*.tracingpolicy.yaml",
+          "*.tracingpolicy.yml",
+          "**/tracingpolicy/*.yaml",
+          "**/tracingpolicy/*.yml",
+          "**/tracingpolicies/*.yaml",
+          "**/tracingpolicies/*.yml"
+        ],
+        "url": "./schemas/tracingpolicy.schema.json"
+      }
+    ]
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "package": "npx --yes @vscode/vsce package --no-dependencies"
+  }
+}

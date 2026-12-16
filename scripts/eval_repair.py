@@ -16,7 +16,9 @@ the eval item is read only to score the outputs, after generation.
 Writes outputs/<tag>/<arm>_repair1/<set>.jsonl with the original record format {"id", "prompt", "output",
 "gen_seconds"} (gen_seconds is the original generation time plus the repair time), a <set>.meta.json, and
 repair_log_<set>.jsonl with the findings and the draft for each item (a name the report and merge_shards.py do not read).
-Per item progress goes to <set>.partial.jsonl, so an interrupted run resumes where it stopped. --dry-run writes nothing.
+Per item progress goes to <set>.partial.jsonl, so an interrupted run resumes where it stopped. A repair is reused only
+if the log shows it was made from the output saved now; items that need no repair always keep their original record.
+--dry-run writes nothing.
 """
 from __future__ import annotations
 
@@ -77,6 +79,14 @@ def run_set(gen: Generator, plan: list[dict[str, Any]], out_path: Path, log_path
         done.update({r["id"]: r for r in read_jsonl(part) if r["id"] in want})
     if log_path.exists():
         logs.update({r["id"]: r for r in read_jsonl(log_path) if r["id"] in want})
+    # A kept record must belong to the output saved now (the arm may have been generated again since): an item that
+    # needs no repair always takes its original record, and a repair is resumed only if its log shows the same draft.
+    by_id = {p["item"]["id"]: p for p in plan}
+    for i in list(done):
+        p, log = by_id[i], logs.get(i) or {}
+        if not p["findings"] or not log.get("needs_repair") or log.get("draft") != (p["orig"].get("output") or ""):
+            del done[i]
+            logs.pop(i, None)
     lock = threading.Lock()
     total = len(plan)
 
@@ -120,7 +130,7 @@ def run_set(gen: Generator, plan: list[dict[str, Any]], out_path: Path, log_path
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")
     with log_path.open("w", encoding="utf-8", newline="\n") as fh:
         for p in plan:
-            if p["item"]["id"] in logs:  # a set finished by an earlier session without a log has no entry to keep
+            if p["item"]["id"] in logs:  # every kept or new record has its log entry
                 fh.write(json.dumps(logs[p["item"]["id"]], ensure_ascii=False) + "\n")
     part.unlink()
     return rows

@@ -10,6 +10,7 @@ import copy
 import importlib.util
 import io
 import json
+import math
 import random
 import sys
 from contextlib import redirect_stdout
@@ -26,8 +27,8 @@ from tetrascribe.build import policy_item, refusal_item  # noqa: E402
 from tetrascribe.data.gate import gate_policy  # noqa: E402
 from tetrascribe.data.handwritten import BP, FP, TC, f, mk, net, x  # noqa: E402
 from tetrascribe.render import render  # noqa: E402
-from tetrascribe.repair import (DRAFT_CUT, MAX_FINDING_CHARS, MAX_FINDINGS, REQUEST_CUT, clip, estimate_tokens,  # noqa: E402
-                                findings_for, needs_repair, repair_prompt)
+from tetrascribe.repair import (DRAFT_CUT, FINDINGS_TOKENS, MAX_FINDING_CHARS, MAX_FINDINGS, REQUEST_CUT, clip,  # noqa: E402
+                                estimate_tokens, finding_lines, findings_for, needs_repair, repair_prompt)
 from tetrascribe.verify import verify_text  # noqa: E402
 
 
@@ -158,6 +159,39 @@ def test_estimate_tokens_overestimates_yaml_and_indic():
     # measured with the Qwen3.5 tokenizer: rendered YAML averages 2.9 characters per token, Tamil 1.6
     assert estimate_tokens(render(SHADOW)) >= len(render(SHADOW)) / 2.9
     assert estimate_tokens("கோப்பு" * 10) == 60
+    assert estimate_tokens("नीति señal Ω") == math.ceil(6 / 2.2 + 6)  # 6 ASCII, 4 Devanagari, ñ and Ω one each
+
+
+def test_estimate_tokens_counts_other_characters_as_bytes():
+    """Regression: every non-ASCII character counted as one token, but the Qwen3.5 tokenizer spends about 2.8 tokens on
+    an emoji. A request and draft of emoji gave a prompt estimated at 4,989 tokens that the server counted as 13,371,
+    far past the eval's 4,096 context. A byte-level BPE never needs more tokens than UTF-8 bytes."""
+    assert estimate_tokens("\U0001f9e8") == 4 and estimate_tokens("当") == 3 and estimate_tokens("") == 3
+    assert estimate_tokens("\ud800") == 3  # a lone surrogate from JSON does not raise
+    emoji = "\U0001f6e1️\U0001f525\U0001f6a8\U0001f9e8" * 400
+    cases = [(emoji, emoji, ["guard: X: " + "\U0001f9e8" * 300] * 12),
+             ("当带有标签的容器读取时发出警报" * 200, "值: " + "禁止执行" * 600, ["guard: X: " + "执行" * 150] * 12),
+             ("" * 900, "" * 2000, ["guard: X: " + "" * 300] * 12),
+             ("Kill it. " * 900, "a: b\n" * 3000, ["lint: U_X: " + "y" * 300] * 12)]
+    for request, draft, found in cases:
+        assert estimate_tokens(repair_prompt(request, draft, found)) <= 4096 - 700 - 150
+
+
+def test_findings_section_has_a_budget():
+    """Regression: the findings had no token budget, so 12 findings of 240 emoji each came on top of the request and
+    draft budgets with no limit at all (11,520 estimated tokens when an emoji counts as its 4 bytes)."""
+    plain = [f"lint: U_X{i}: " + "y" * 150 for i in range(12)]
+    assert finding_lines(plain) == [f"- {f}" for f in plain]  # all 12 fit; real findings on T1 to T6 reach 348
+    longest = finding_lines([f"lint: U_X{i}: " + "y" * 300 for i in range(12)])
+    assert len(longest) == 9 and longest[-1] == "- [4 more findings not shown]"
+    assert all(len(x) == MAX_FINDING_CHARS + 2 for x in longest[:-1])
+    heavy = finding_lines(["guard: X: " + "\U0001f9e8" * 300] * 12)
+    assert heavy[-1] == "- [11 more findings not shown]" and len(heavy) == 2
+    assert estimate_tokens("\n".join(heavy)) <= FINDINGS_TOKENS
+    assert finding_lines(["a"] * 15)[-1] == "- [3 more findings not shown]"
+    assert finding_lines([]) == ["- none"]
+    one = finding_lines(["b"] * 12 + ["c"])
+    assert one[-1] == "- [1 more finding not shown]" and len(one) == 13
 
 
 # --------------------------------------------------------------------------- emitter and mutations
@@ -411,10 +445,36 @@ def test_shards_split_the_items_and_resume_skips_done_items(tmp_path):
     dest.mkdir()
     (dest / "t1.partial.jsonl").write_text(json.dumps({"id": "t1-0000", "prompt": SHADOW_REQ, "output": render(SHADOW),
                                                        "gen_seconds": 1.0}) + "\n", encoding="utf-8")
+    draft = E.read_jsonl(out_dir / "tuned_v2" / "t1.jsonl")[0]["output"]
+    (dest / "repair_log_t1.jsonl").write_text(json.dumps({"id": "t1-0000", "needs_repair": True, "findings": ["x"],
+                                                          "draft": draft, "repair_seconds": 1.0}) + "\n", encoding="utf-8")
     gen = FakeGen(answers)
     with redirect_stdout(io.StringIO()):
         summary = E.evaluate(out_dir, "tuned_v2", ["t1"], gen, eval_dir)
     assert len(gen.prompts) == 2 and summary["sets"]["t1"]["after"] == 4
+
+
+def test_resume_never_reuses_a_repair_of_an_older_output(tmp_path):
+    """Regression: after the base arm was generated again, a rerun reused the old repaired record, so an item that no
+    longer needed repair lost its (correct) original output and was counted as broken."""
+    eval_dir, out_dir, answers = _fixture(tmp_path)
+    wrong = render(SHADOW).replace('        - "4"\n', '        - "4"\n      matchActions:\n      - action: Sigkill\n')
+    with redirect_stdout(io.StringIO()):
+        E.evaluate(out_dir, "tuned_v2", ["t1"], FakeGen({**answers, SHADOW_REQ: wrong}), eval_dir)
+    base = out_dir / "tuned_v2" / "t1.jsonl"
+    rows = E.read_jsonl(base)
+    rows[0]["output"] = render(SHADOW)  # t1-0000 is now right and needs no repair
+    rows[2]["output"] = render(EGRESS).replace("app", "tier")  # t1-0002 is now wrong in another way
+    base.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    gen = FakeGen(answers)
+    with redirect_stdout(io.StringIO()):
+        s = E.evaluate(out_dir, "tuned_v2", ["t1"], gen, eval_dir)["sets"]["t1"]
+    out = {r["id"]: r["output"] for r in E.read_jsonl(out_dir / "tuned_v2_repair1" / "t1.jsonl")}
+    assert out["t1-0000"] == render(SHADOW) and s["broken"] == 0
+    assert len(gen.prompts) == 1 and "tier" in gen.prompts[0]  # t1-0002 repaired again from its new draft
+    assert out["t1-0002"] == render(EGRESS)
+    log = {x["id"]: x for x in E.read_jsonl(out_dir / "tuned_v2_repair1" / "repair_log_t1.jsonl")}
+    assert log["t1-0000"]["needs_repair"] is False and "tier" in log["t1-0002"]["draft"]
 
 
 def test_dry_run_writes_nothing(tmp_path):
@@ -524,6 +584,59 @@ def test_fix_cli_usage_errors():
     with pytest.raises(SystemExit) as e:
         fix_cli.main([SHADOW_REQ, "--file", "x.yaml", "--rounds", "-1"])
     assert e.value.code == 2
+
+
+def test_fix_cli_unreadable_files_are_usage_errors(tmp_path, capsys):
+    """Regression: a missing --file or @request file ended in a FileNotFoundError traceback."""
+    latin1 = tmp_path / "latin1.yaml"
+    latin1.write_bytes("name: caf\xe9".encode("latin-1"))
+    for argv, words in (([SHADOW_REQ, "--file", str(tmp_path / "nope.yaml")], "cannot read the draft"),
+                        (["@" + str(tmp_path / "nope.txt"), "--file", str(latin1)], "cannot read the request file"),
+                        ([SHADOW_REQ, "--file", str(tmp_path)], "cannot read the draft"),
+                        ([SHADOW_REQ, "--file", str(latin1)], "is not UTF-8 text")):
+        with pytest.raises(SystemExit) as e:
+            fix_cli.main(argv)
+        err = capsys.readouterr().err
+        assert e.value.code == 2 and words in err and "Traceback" not in err
+
+
+def test_fix_cli_json_escapes_bidi_and_c1_controls(tmp_path):
+    """Regression: --json printed U+202E (right-to-left override) and U+009B (a one-character escape sequence
+    introducer) from the policy as raw characters, although the module promises escapes."""
+    p = tmp_path / "evil.yaml"
+    p.write_text(render(SHADOW).replace("/etc/shadow", "/etc/sha‮dow\u009b2J\x7f"), encoding="utf-8")
+    code, out = _run([SHADOW_REQ, "--file", str(p), "--json"])
+    assert code == 1
+    assert not any(c in out for c in "‮\u009b\x7f") and "\\u202e" in out and "\\u009b" in out
+    d = json.loads(out)
+    assert "/etc/sha‮dow\u009b2J\x7f" in d["final"]  # the same JSON value, only written with escapes
+    assert fix_cli.safe_json({"a": "हिंदी é"}) == '{\n  "a": "हिंदी é"\n}'
+
+
+def test_fix_cli_server_failure_is_a_message_not_a_traceback(monkeypatch, capsys, tmp_path):
+    """Regression: with an unreachable --server the command ended in an httpx.ConnectError traceback."""
+
+    class Down:
+        def one(self, prompt, max_new_tokens):
+            raise ConnectionError("connection refused")
+
+    monkeypatch.setattr(fix_cli, "make_generator", lambda *a: Down())
+    assert fix_cli.main([SHADOW_REQ, "--server", "http://127.0.0.1:1/v1"]) == 1
+    err = capsys.readouterr().err
+    assert "the model server at http://127.0.0.1:1/v1 did not answer (ConnectionError: connection refused)" in err
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(render(EGRESS).replace("Sigkill", "Override"), encoding="utf-8")
+    assert fix_cli.main([EGRESS_REQ, "--file", str(bad), "--server", "http://127.0.0.1:1/v1"]) == 1
+    out, err = capsys.readouterr()
+    assert "Round 0, the draft from --file: " in out and "did not answer" in err
+
+
+def test_fix_cli_refusal_from_a_file_is_not_called_the_models(tmp_path):
+    """Regression: a refusal line given with --file and no model was reported as "the model declined"."""
+    p = tmp_path / "refusal.yaml"
+    p.write_text("# CANNOT_GENERATE: no.\n", encoding="utf-8")
+    code, out = _run([SHADOW_REQ, "--file", str(p)])
+    assert code == 1 and "the draft from --file is a refusal line" in out and "the model declined" not in out
 
 
 def test_fix_cli_reads_the_request_from_a_file(tmp_path):

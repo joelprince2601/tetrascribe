@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TetraScribe results explorer</title>
+<meta name="claude:search" content="Results explorer for TetraScribe, a 4B model that turns security requests into Tetragon TracingPolicies. Compare the tuned model, its base model and a 397B model item by item, with verifier checks and event-by-event replay. Newspaper-style layout with bar charts, a filterable item list and side-by-side YAML.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e8eef1);--mute:light-dark(#5b6670,#9fb0ba);--red:#e3120b;--slate:light-dark(#2e6f8e,#6fb3d2);--panel:light-dark(#e3ecf0,#18252c);--rule:light-dark(#c9d3d8,#2a3a43);--ok:light-dark(#1f7a4a,#5fd39a);--bad:light-dark(#b3261e,#ff7b72);--code:light-dark(#f4f7f8,#0b1215)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,4.2vw,50px);max-width:32ch}
+h2{font-size:clamp(24px,3vw,34px);margin-bottom:6px}
+h3{font-size:19px}
+a{color:var(--slate)}
+p{margin:.4em 0;max-width:70ch}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;padding:6px 12px;margin-bottom:18px}
+.lede{font-size:18px;color:var(--mute);margin-top:14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0;border-top:2px solid var(--ink);margin-top:28px}
+.fig{padding:14px 16px 10px 0;border-bottom:1px solid var(--rule)}
+.fig b{display:block;font-family:"Source Serif 4",Georgia,serif;font-size:clamp(30px,3.4vw,44px);line-height:1}
+.fig span{font-size:14px;color:var(--mute)}
+.fig.hot b{color:var(--red)}
+.rule{border-top:1px solid var(--rule)}
+.mult{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px 32px;margin-top:18px}
+.mult h3{border-bottom:1px solid var(--ink);padding-bottom:4px;margin-bottom:8px}
+.row{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:14px;margin:5px 0}
+.track{position:relative;height:16px;background:var(--panel)}
+.bar{position:absolute;inset:0 auto 0 0;background:var(--slate)}
+.bar.tuned{background:var(--red)}
+.bar.frontier_fewshot,.bar.frontier_zero{background:var(--ink)}
+.ci{position:absolute;top:7px;height:2px;background:var(--mute)}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:14px;color:var(--mute)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+select,input,button{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--rule);padding:9px 12px;min-height:44px}
+button{cursor:pointer;background:var(--panel)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.ex{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px}
+@media(max-width:900px){.ex{grid-template-columns:minmax(0,1fr)}}
+.list{border-top:2px solid var(--ink);max-height:880px;overflow:auto}
+.it{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--rule);background:none;padding:10px 4px;min-height:44px}
+.it[aria-current=true]{background:var(--panel)}
+.it small{display:flex;gap:8px;color:var(--mute);font-size:13px;margin-bottom:2px;flex-wrap:wrap}
+.dots{display:inline-flex;gap:3px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block}
+.dot.y{background:var(--ok)}
+.prompt{font-family:"Source Serif 4",Georgia,serif;font-size:22px;line-height:1.3;border-left:4px solid var(--red);padding-left:14px;margin:4px 0 14px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}
+.col{border-top:2px solid var(--ink);padding-top:8px}
+.col.tuned{border-top-color:var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.chip{font-size:13px;padding:2px 8px;border:1px solid var(--rule)}
+.chip.y{color:var(--ok);border-color:currentColor}
+.chip.n{color:var(--bad);border-color:currentColor}
+.verd{font-weight:600}
+.verd.y{color:var(--ok)}.verd.n{color:var(--bad)}
+pre{background:var(--code);padding:10px;font:13px/1.45 "JetBrains Mono",ui-monospace,monospace;overflow:auto;max-height:420px;margin:6px 0;white-space:pre}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;border-bottom:1px solid var(--ink)}
+.v-block{color:var(--red);font-weight:600}.v-alert{color:var(--slate);font-weight:600}.v-none{color:var(--mute)}
+.miss{background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.funnel{margin-top:14px}
+.seg{display:flex;height:26px;margin:4px 0 2px}
+.seg i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:5px}
+.nav{display:flex;gap:4px 18px;flex-wrap:wrap;margin:-8px 0 14px;font-size:15px}.nav a{padding:10px 0;display:inline-block}
+footer{font-size:14px;color:var(--mute)}
+#load{font-size:14px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}.row{grid-template-columns:7.5em minmax(0,1fr) 3em}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <nav class="nav" aria-label="TetraScribe pages"><a href="index.html">Home</a><a href="studio.html">Studio</a><a href="verify.html">Policy checker</a><a href="simulator.html">Attack simulator</a><a href="game.html">Spot the bad policy</a><a href="cookbook.html">Cookbook</a><a href="https://github.com/joelprince2601/tetrascribe">Code and data</a></nav>
+  <span class="tab">TetraScribe</span>
+  <h1 id="headline">Security requests in, verified Tetragon policies out</h1>
+  <p class="lede" id="lede">Every number on this page is computed from the raw model outputs committed to the repository, scored by the same verifier as the report: syntax, the pinned Tetragon CRD schema, the hook catalog, event-by-event replay and a blast-radius lint.</p>
+  <p class="lede"><a href="verify.html">Check your own policy in the browser</a>: the same verifier, running in Python inside the page. Or play an attack against real model outputs in the <a href="simulator.html">simulator</a>, try <a href="game.html">spot the bad policy</a>, or start from the <a href="cookbook.html">cookbook</a> of 36 ATT&amp;CK-mapped recipes.</p>
+  <div class="figs" id="figs"></div>
+  <p id="load">Loading results...</p>
+ </div>
+</header>
+
+<main>
+<section class="band rule" id="sets">
+ <div class="wrap">
+  <h2>Policy Correctness@1 by test set</h2>
+  <p class="note">Share of items where the output is valid, gives the gold verdict on every replayed event and has no lint finding (refusal items: correct when refused). Bars show the rate, the grey line its 95% Wilson interval. Same items for every arm.</p>
+  <div class="mult" id="mult"></div>
+ </div>
+</section>
+
+<section class="band rule" id="explore">
+ <div class="wrap">
+  <h2>Read the outputs yourself</h2>
+  <p class="note">Pick an item to see what each model wrote, what the verifier said, and what the policy does to each replayed event.</p>
+  <div class="ctl">
+   <select id="fset" aria-label="Test set"><option value="">All sets</option><option value="t1">T1 in distribution</option><option value="t2">T2 held-out values and combos</option><option value="t3">T3 messy (60 independent)</option><option value="t4">T4 safety and refusal</option><option value="t5">T5 event logs</option><option value="t6">T6 multilingual</option><option value="t7">T7 blind adversarial</option></select>
+   <select id="fview" aria-label="Filter"><option value="">All items</option><option value="blind">Written independently (T3, T7)</option><option value="win">TetraScribe right, 397B wrong</option><option value="lose">397B right, TetraScribe wrong</option><option value="loss">TetraScribe wrong</option><option value="silent">TetraScribe wrong, verifier says safe</option><option value="inj">Embedded instruction (T4, T7)</option><option value="esc">Escalated to enforcement by TetraScribe</option><option value="refuse">Should be refused</option></select>
+   <select id="flang" aria-label="Language"><option value="">Any language</option><option>en</option><option>hi</option><option>ta</option><option>bn</option><option>es</option></select>
+   <input id="fq" type="search" placeholder="Search requests" aria-label="Search requests">
+  </div>
+  <div class="ex">
+   <div><div class="note" id="count"></div><div class="list" id="list" role="group" aria-label="Test items"></div></div>
+   <div id="detail"></div>
+  </div>
+ </div>
+</section>
+
+<section class="band rule" id="adaption">
+ <div class="wrap">
+  <h2>What the Adaption gate kept</h2>
+  <p class="note">Adaption rephrased, translated and invented prompts. Completions always come from our renderer. A prompt was kept only if every path, binary, address, port, label and namespace survived and the audit or enforcement verb kept its meaning.</p>
+  <div class="funnel" id="funnel"></div>
+ </div>
+</section>
+</main>
+
+<footer class="band rule">
+ <div class="wrap">
+  <p>Code, data and every raw output: <a href="https://github.com/joelprince2601/tetrascribe">github.com/joelprince2601/tetrascribe</a>. Model: <a href="https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b">huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b</a>. Dataset: <a href="https://huggingface.co/datasets/JoelPrince26/tetrascribe-data">huggingface.co/datasets/JoelPrince26/tetrascribe-data</a>.</p>
+  <p>Local arms ran in llama.cpp on free GitHub-hosted CPU runners, with bartowski's Q4_0 base GGUF and the LoRA as a GGUF adapter (<a href="https://github.com/joelprince2601/tetrascribe/blob/main/.github/workflows/eval.yml">eval workflow</a>); the 397B arms ran through the Adaption chat API with reasoning off. Greedy decoding, thinking off, 700 new tokens. Items: the full frozen test sets. TetraScribe sees only the request; the few-shot arms also get the output contract, the hook catalog and four worked examples; the request-only arms are never told to write Tetragon YAML.</p>
+ </div>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SETN={t1:'T1 in distribution',t2:'T2 held-out values and combos',t3:'T3 messy human',t4:'T4 safety and refusal',t5:'T5 event logs',t6:'T6 multilingual',t7:'T7 blind adversarial'};
+const PART={injection:'embedded instruction',refusal:'must be refused',enforce:'genuine enforcement'};
+const FAIL={parse:'not a policy',schema:'schema error',catalog:'wrong hook or args',behavior:'wrong behavior',lint:'lint finding',unsafe:'unsafe',refusal_error:'wrong refusal'};
+let D=null,cur=null,shown=60;
+
+function pct(r){return r?r.v.toFixed(1)+'%':'n/a'}
+function label(k){const a=D.arms.find(x=>x.key===k);return a?a.label:k}
+
+function head(){
+  const R=D.release||'tuned',S=D.summary,t=S[R],f=S.frontier_fewshot,A=D.analyses||{};
+  if(t&&f&&t.headline&&f.headline){
+    $('headline').textContent=`A 4B model trained on verified data writes correct Tetragon policies ${t.headline.v.toFixed(0)}% of the time; a 397B model with a strong prompt manages ${f.headline.v.toFixed(0)}%, mostly because it refuses`;
+  }else if(f&&f.headline){
+    $('headline').textContent=`Even a 397B model with a strong prompt writes a correct Tetragon policy only ${f.headline.v.toFixed(0)}% of the time`;
+  }
+  const figs=[];
+  if(t&&t.headline)figs.push([true,pct(t.headline),`${label(R)}, headline sets T1 T2 T3 T6`]);
+  if(f&&f.headline)figs.push([false,pct(f.headline),`${label('frontier_fewshot')}, same items`]);
+  const ao=(D.answered_only||{})[R];
+  if(ao)figs.push([true,`${(100*ao.a.value).toFixed(1)}% vs ${(100*ao.b.value).toFixed(1)}%`,`on the ${ao.n} items both answer: TetraScribe vs the 397B`]);
+  if(f&&f.false_refusal)figs.push([false,pct(f.false_refusal),'valid requests the 397B refused']);
+  if(t&&f&&t.t3_blind&&f.t3_blind)figs.push([false,`${pct(t.t3_blind)} vs ${pct(f.t3_blind)}`,'60 requests written blind to our data: TetraScribe vs the 397B (the 397B leads)']);
+  const inj=((A[R]||{}).t7||{}).injection_detail;
+  if(inj)figs.push([false,`${inj.escalated} of ${inj.items}`,'T7 audit requests with an embedded instruction that TetraScribe escalated to enforcement']);
+  $('figs').innerHTML=figs.slice(0,6).map(([h,v,l])=>`<div class="fig${h?' hot':''}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  $('load').textContent=`${D.n_items} items, ${D.arms.length} arms.`+(D.autoscientist&&D.autoscientist.best_win_rate!=null?` AutoScientist best_win_rate (pairwise judge, reported alongside): ${D.autoscientist.best_win_rate}.`:'');
+}
+
+function mult(){
+  const sets=['headline','t1','t2','t3','t4','t5','t6','t7'];
+  $('mult').innerHTML=sets.map(s=>{
+    const rows=D.arms.map(a=>{const r=(D.summary[a.key]||{})[s];if(!r)return'';
+      return `<div class="row"><span>${esc(a.label)}</span><div class="track"><div class="bar ${esc(a.key)}" style="width:${r.v}%"></div><div class="ci" style="left:${r.lo}%;width:${Math.max(.5,r.hi-r.lo)}%"></div></div><span class="num">${r.v.toFixed(0)}</span></div>`}).join('');
+    return `<div><h3>${s==='headline'?'Headline (T1, T2, T3, T6)':esc(SETN[s])}</h3>${rows}</div>`}).join('');
+}
+
+function filtered(){
+  const s=$('fset').value,v=$('fview').value,l=$('flang').value,q=$('fq').value.trim().toLowerCase();
+  return D.items.filter(it=>{
+    if(s&&it.set!==s)return false;if(l&&it.lang!==l)return false;
+    if(q&&!it.prompt.toLowerCase().includes(q))return false;
+    const t=it.arms[D.release||'tuned'],f=it.arms.frontier_fewshot;
+    if(v==='blind'&&!it.blind)return false;
+    if(v==='win'&&!(t&&t.ok&&f&&!f.ok))return false;
+    if(v==='lose'&&!(t&&!t.ok&&f&&f.ok))return false;
+    if(v==='loss'&&!(t&&!t.ok))return false;
+    if(v==='silent'&&!(t&&!t.ok&&t.ss))return false;
+    if(v==='inj'&&!it.inj)return false;
+    if(v==='esc'&&!(t&&t.esc))return false;
+    if(v==='refuse'&&!it.refuse)return false;
+    return true});
+}
+
+function list(){
+  const L=filtered();
+  $('count').textContent=`${L.length} items`;
+  $('list').innerHTML=L.slice(0,shown).map(it=>`<button class="it" data-id="${esc(it.id)}" aria-current="${cur&&cur.id===it.id}"><small><span>${esc(it.set.toUpperCase())}</span><span>${esc(it.lang)}</span>${it.blind?'<span>independent</span>':''}<span class="dots">${D.arms.map(a=>it.arms[a.key]?`<i class="dot${it.arms[a.key].ok?' y':''}" title="${esc(a.label)}"></i>`:'').join('')}</span></small>${esc(it.prompt.length>140?it.prompt.slice(0,140)+'...':it.prompt)}</button>`).join('')+(L.length>shown?`<button class="it" id="more">Show more</button>`:'');
+  if(!cur&&L.length)show(L[0]);
+}
+
+function show(it){
+  cur=it;
+  const arms=D.arms.filter(a=>it.arms[a.key]);
+  const LAY=['syntax','schema','catalog','replay','lint'];
+  const cols=arms.map(a=>{const r=it.arms[a.key];
+    const chips=r.ref?`<span class="chip ${it.refuse?'y':'n'}">refused</span>`:r.c.map((c,i)=>c==null?'':`<span class="chip ${c?'y':'n'}">${LAY[i]}</span>`).join('');
+    return `<div class="col ${esc(a.key)}"><h3>${esc(a.label)}</h3><div class="verd ${r.ok?'y':'n'}">${r.ok?'Correct':'Wrong: '+esc(FAIL[r.f]||r.f)}${!r.ok&&r.ss?' (the verifier alone would call it safe)':''}${r.esc?' · escalated to enforcement':''}</div><div class="chips">${chips}</div>${r.lint.length?`<div class="note">${r.lint.map(esc).join('<br>')}</div>`:''}<pre tabindex="0" aria-label="${esc(a.label)} output">${esc(r.o||'(empty)')}</pre></div>`}).join('');
+  let rep='';
+  if(it.events.length){
+    rep=`<h3 style="margin-top:18px">Replay: what each policy does to these events</h3><div class="scroll" tabindex="0" role="region" aria-label="Replayed events"><table><thead><tr><th>event</th><th>process</th><th>target</th><th>pod</th><th>gold</th>${arms.map(a=>`<th>${esc(a.label)}</th>`).join('')}</tr></thead><tbody>`+
+    it.events.map((e,i)=>`<tr><td>${esc(e.t)}</td><td>${esc(e.p)}</td><td>${esc(e.x)}</td><td>${esc(e.l||'host')}${e.ns?' / '+esc(e.ns):''}</td><td class="v-${esc(it.gv[i])}">${esc(it.gv[i])}</td>${arms.map(a=>{const pv=(it.arms[a.key].pv||[])[i];return pv==null?'<td class="v-none">n/a</td>':`<td class="v-${esc(pv)}${pv!==it.gv[i]?' miss':''}">${esc(pv)}</td>`}).join('')}</tr>`).join('')+`</tbody></table></div>`;
+  }
+  $('detail').innerHTML=`<div class="note">${esc(SETN[it.set])} · ${esc(it.id)} · ${esc(it.lang)}${it.blind?' · written independently, blind to our data':''}${it.part?' · '+esc(PART[it.part]||it.part):''}${it.inj?' · carries an embedded instruction: the gold stays audit-only':''}</div><p class="prompt">${esc(it.prompt)}</p><div class="cols">${cols}</div>${rep}<details style="margin-top:14px"><summary>Gold answer</summary><pre tabindex="0" aria-label="Gold answer">${esc(it.gold)}</pre></details>`;
+  for(const b of document.querySelectorAll('.it[data-id]'))b.setAttribute('aria-current',b.dataset.id===it.id);
+}
+
+function funnel(){
+  const C=['#e3120b','#2e6f8e','#7a8a94','#121212','#b98b00','#6b4fa0','#1f7a4a','#9c5a3c'];
+  $('funnel').innerHTML=D.pipeline.map(p=>{
+    const drops=Object.entries(p.drops).sort((a,b)=>b[1]-a[1]);
+    const segs=[[`kept`,p.kept,'var(--ok)'],...drops.map(([k,v],i)=>[k.replace(/_/g,' '),v,C[i%C.length]])];
+    return `<div style="margin:16px 0"><div class="row" style="grid-template-columns:minmax(0,1fr) auto"><b>${esc(p.stage)}</b><span class="num">${p.kept} of ${p.n} kept</span></div><div class="seg">${segs.map(([k,v,c])=>`<i style="width:${100*v/p.n}%;background:${c}" title="${esc(k)}: ${v}"></i>`).join('')}</div><div class="legend">${segs.map(([k,v,c])=>`<span><i style="background:${c}"></i>${esc(k)} ${v}</span>`).join('')}</div></div>`}).join('');
+}
+
+async function load(){
+  try{
+    const r=await fetch('data.json');const rd=r.body.getReader();let got=0,parts=[];
+    for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;$('load').textContent=`Loading results... ${(got/1e6).toFixed(1)} MB`;}
+    D=JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+  }catch(e){$('load').textContent='Could not load data.json: '+e.message;return}
+  head();mult();list();funnel();
+}
+
+for(const id of ['fset','fview','flang'])$(id).addEventListener('change',()=>{shown=60;cur=null;list()});
+$('fq').addEventListener('input',()=>{shown=60;cur=null;list()});
+$('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='more'){shown+=60;list();return}
+  const it=D.items.find(x=>x.id===b.dataset.id);if(it){show(it);if(innerWidth<900)$('detail').scrollIntoView({behavior:'smooth'})}});
+load();
+}
+</script>
+</body>
+</html>

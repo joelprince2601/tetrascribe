@@ -8,9 +8,11 @@ Each round prints the findings (tetrascribe.repair.findings_for). While there ar
 model gets repair_prompt(request, policy, findings) and its answer becomes the next policy. At the end it prints the
 final policy and the plain-English read-back (tetrascribe.readback). Exit status 0 when the final policy passes every
 check (syntax, CRD schema, hook catalog, lint, request guard), 1 otherwise, including when the final answer is a
-refusal, since there is then nothing to apply. 2 for a usage error.
+refusal, since there is then nothing to apply, and when the model server does not answer. 2 for a usage error,
+including a --file or @request file that cannot be read.
 
-Policy and model text is untrusted: control characters and bidi overrides in it are printed as escapes such as \\x1b.
+Policy and model text is untrusted: control characters and bidi overrides in it are printed as escapes such as \\x1b,
+in the text report and in --json output (as \\u001b).
 """
 from __future__ import annotations
 
@@ -61,6 +63,31 @@ def safe(s: object, keep: str = "\n\t") -> str:
     return "".join(c if c in keep or (unicodedata.category(c) != "Cc" and c not in BIDI) else repr(c)[1:-1] for c in str(s))
 
 
+def safe_json(obj: object) -> str:
+    """JSON for a terminal: json.dumps escapes only U+0000 to U+001F, so DEL, the C1 controls (U+0080 to U+009F, which
+    include a one-character escape sequence introducer) and bidi overrides are written as \\uXXXX escapes too. Outside
+    strings the text holds only structural spaces and newlines, so the result is the same JSON value."""
+    text = json.dumps(obj, ensure_ascii=False, indent=2)
+    return "".join(f"\\u{ord(c):04x}" if c != "\n" and (unicodedata.category(c) == "Cc" or c in BIDI) else c for c in text)
+
+
+class ModelError(Exception):
+    """The model server did not answer."""
+
+
+class CheckedGenerator:
+    """A generator whose failures (after its own retries) become one ModelError naming the server."""
+
+    def __init__(self, gen: Generator, server: str):
+        self.gen, self.server = gen, server
+
+    def one(self, prompt: str, max_new_tokens: int) -> str:
+        try:
+            return self.gen.one(prompt, max_new_tokens)
+        except Exception as e:  # noqa: BLE001 - any transport or server error ends the run with one clear message
+            raise ModelError(f"the model server at {self.server} did not answer ({type(e).__name__}: {e})") from e
+
+
 def passes(request: str, policy: str) -> bool:
     """A policy, not a refusal, that every verifier layer we can run without gold accepts and the guard does not flag."""
     r = verify_text(policy)
@@ -107,7 +134,8 @@ def fix(request: str, draft: str, gen: Generator | None, rounds: int = 2, max_ne
 def report(res: FixResult, rounds: int, say: Callable[[str], None] = print) -> None:
     say("")
     if res.refusal:
-        say("Final answer: the model declined.")
+        from_file = bool(res.rounds) and res.rounds[-1].source == "file"
+        say("Final answer: the draft from --file is a refusal line." if from_file else "Final answer: the model declined.")
         say(safe(res.final.strip()))
         say("Result: no policy to apply.")
         return
@@ -132,11 +160,22 @@ def make_generator(server: str, api_model: str, api_key_env: str | None) -> Gene
     return OpenAIGenerator(server, api_model, api_key_env)
 
 
-def _text_arg(value: str) -> str:
+def _read(p: argparse.ArgumentParser, path: str, what: str) -> str:
+    """A UTF-8 text file, or a usage error (exit status 2) that names it."""
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        p.error(f"{what} {path} is not UTF-8 text")
+    except OSError as e:
+        p.error(f"cannot read {what} {path}: {e.strerror or type(e).__name__}")
+    raise AssertionError("unreachable")  # p.error exits
+
+
+def _text_arg(p: argparse.ArgumentParser, value: str) -> str:
     if value == "-":
         return sys.stdin.read()
     if value.startswith("@"):
-        return Path(value[1:]).read_text(encoding="utf-8")
+        return _read(p, value[1:], "the request file")
     return value
 
 
@@ -159,26 +198,35 @@ def main(argv: list[str] | None = None) -> int:
         p.error("--rounds must be 0 or more")
     if a.file is None and a.server is None:
         p.error("give --file with a draft policy, or --server so the model can write one")
-    request = _text_arg(a.request)
+    request = _text_arg(p, a.request)
     if not request.strip():
         p.error("the request is empty")
-    gen = make_generator(a.server, a.api_model, a.api_key_env) if a.server else None
-    if a.file is not None:
-        draft, first = Path(a.file).read_text(encoding="utf-8"), "file"
-    else:
-        draft, first = gen.one(request, a.max_new_tokens), "model draft"  # type: ignore[union-attr]
+    draft_text = _read(p, a.file, "the draft") if a.file is not None else None
+    gen = CheckedGenerator(make_generator(a.server, a.api_model, a.api_key_env), a.server) if a.server else None
     lines: list[str] = []
     say: Callable[[str], None] = lines.append if a.json else print
-    if not a.json:
-        print("Request: " + safe(request.strip(), keep=""))
-        print("")
-    res = fix(request, draft, gen, a.rounds, a.max_new_tokens, first, say)
+    try:
+        if draft_text is not None:
+            draft, first = draft_text, "file"
+        else:
+            draft, first = gen.one(request, a.max_new_tokens), "model draft"  # type: ignore[union-attr]
+        if not a.json:
+            print("Request: " + safe(request.strip(), keep=""))
+            print("")
+        res = fix(request, draft, gen, a.rounds, a.max_new_tokens, first, say)
+    except ModelError as e:
+        print(f"tetrascribe-fix: stopped, {safe(e, keep='')}.", file=sys.stderr)
+        return 1
     if a.json:
-        print(json.dumps(res.to_dict(), ensure_ascii=False, indent=2))
+        print(safe_json(res.to_dict()))
     else:
         report(res, a.rounds)
     if a.out:
-        Path(a.out).write_text(res.final, encoding="utf-8")
+        try:
+            Path(a.out).write_text(res.final, encoding="utf-8")
+        except OSError as e:
+            print(f"tetrascribe-fix: cannot write {safe(a.out, keep='')}: {e.strerror or type(e).__name__}", file=sys.stderr)
+            return 1
     return 0 if res.passes else 1
 
 

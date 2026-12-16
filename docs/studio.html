@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TetraScribe Studio: write, check and explain Tetragon policies</title>
+<meta name="description" content="Write a Tetragon TracingPolicy or generate one from a plain-language request, then check it in your browser: the pinned CRD schema, the hook catalog, a blast-radius lint, a plain-English read-back, a request check, event replay, a behavioural diff, one-click fixes and ATT&amp;CK coverage. The project's own Python runs inside the page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="studio/studio.css">
+<script>
+// Theme before first paint: the saved choice, else the system's (prefers-color-scheme), with no flash.
+try { const t = localStorage.getItem("tetrascribe.studio.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body>
+<a class="skip" href="#editor-h">Skip to the policy editor</a>
+<header class="top">
+ <div class="top-row">
+  <p class="brand"><span class="tab">TetraScribe</span> <span class="brand-name">Studio</span></p>
+  <p class="py" id="pystatus" role="status"><span class="dot" aria-hidden="true"></span><span id="pytext">Loading Python</span></p>
+  <div class="top-tools">
+   <button type="button" class="ghost small" id="theme-btn" aria-describedby="theme-now">Theme</button>
+   <span class="sr" id="theme-now">follows your system</span>
+   <button type="button" class="ghost small" id="help-btn" aria-keyshortcuts="Shift+?">Shortcuts <kbd>?</kbd></button>
+  </div>
+ </div>
+ <h1>Write, check and explain a Tetragon policy</h1>
+ <p class="lede">Paste or write a <code>TracingPolicy</code>, generate one from a request, or start from a cookbook recipe. The project's verifier, request guard, policy diff and simulator run in Python inside this page. Nothing you type leaves it, unless you ask a model server to write a policy.</p>
+ <nav class="nav" aria-label="TetraScribe pages"><a href="index.html">Home</a><a href="explorer.html">Results explorer</a><a href="verify.html">Simple checker</a><a href="simulator.html">Attack simulator</a><a href="game.html">Spot the bad policy</a><a href="cookbook.html">Cookbook page</a><a href="https://github.com/joelprince2601/tetrascribe/blob/main/docs/studio.md">How the studio works</a><a href="https://github.com/joelprince2601/tetrascribe">Code and data</a></nav>
+</header>
+
+<main id="main">
+ <section class="request" aria-labelledby="request-h">
+  <h2 id="request-h" class="sr">Request</h2>
+  <label for="request" class="req-label">Request <span class="mute">what the policy should do, in English, Hindi, Tamil, Bengali or Spanish (optional)</span></label>
+  <div class="req-row">
+   <textarea id="request" rows="2" spellcheck="true" aria-describedby="request-help" placeholder="For example: alert when anything in app=web reads /etc/shadow"></textarea>
+   <div class="req-actions">
+    <button type="button" id="guard-btn">Check against request</button>
+    <button type="button" class="ghost" id="gen-btn">Generate a policy</button>
+   </div>
+  </div>
+  <p class="hint" id="request-help">The request check compares the policy with this text: enforcement nobody asked for, instructions hidden in the request, values that changed on the way. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> here runs it.</p>
+ </section>
+
+ <div class="work">
+  <section class="pane editor-pane" aria-labelledby="editor-h">
+   <div class="pane-head">
+    <h2 id="editor-h" tabindex="-1">Policy</h2>
+    <span class="chip" id="verdict-chip" data-tone="wait">Waiting for Python</span>
+   </div>
+   <div class="toolbar" aria-label="Load and export the policy" role="group">
+    <label class="sr" for="example-pick">Example policies</label>
+    <select id="example-pick"><option value="">Examples</option></select>
+    <button type="button" class="ghost small" id="example-load">Load</button>
+    <label class="ghost small file-btn">Open file<input type="file" id="file-open" accept=".yaml,.yml,.txt,text/yaml,text/plain"></label>
+    <button type="button" class="ghost small" id="download-btn" aria-keyshortcuts="Control+S">Download</button>
+    <button type="button" class="ghost small" id="kubectl-btn">Copy kubectl</button>
+    <button type="button" class="ghost small" id="share-btn">Share link</button>
+    <button type="button" class="ghost small" id="bundle-btn">Export bundle</button>
+    <button type="button" class="ghost small" id="history-btn">History</button>
+   </div>
+   <p class="note example-note" id="example-note" aria-live="polite"></p>
+   <div class="editor" id="editor"></div>
+   <p class="hint" id="editor-help">Checked as you type. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> checks now, <kbd>F8</kbd> jumps to the next finding, <kbd>Esc</kbd> then <kbd>Tab</kbd> leaves the editor.</p>
+  </section>
+
+  <section class="pane results" aria-labelledby="results-h">
+   <h2 id="results-h" class="sr">Results and tools</h2>
+   <div class="tabs" role="tablist" aria-label="Studio views">
+    <button type="button" role="tab" id="t-check" aria-controls="p-check" aria-selected="true">Check</button>
+    <button type="button" role="tab" id="t-request" aria-controls="p-request" aria-selected="false" tabindex="-1">Request</button>
+    <button type="button" role="tab" id="t-replay" aria-controls="p-replay" aria-selected="false" tabindex="-1">Replay</button>
+    <button type="button" role="tab" id="t-diff" aria-controls="p-diff" aria-selected="false" tabindex="-1">Diff</button>
+    <button type="button" role="tab" id="t-generate" aria-controls="p-generate" aria-selected="false" tabindex="-1">Generate</button>
+    <button type="button" role="tab" id="t-cookbook" aria-controls="p-cookbook" aria-selected="false" tabindex="-1">Cookbook</button>
+    <button type="button" role="tab" id="t-coverage" aria-controls="p-coverage" aria-selected="false" tabindex="-1">Coverage</button>
+   </div>
+
+   <div class="panel" role="tabpanel" id="p-check" aria-labelledby="t-check" tabindex="0">
+    <div id="check-out"><p class="empty">The checks appear here once Python has loaded.</p></div>
+   </div>
+
+   <div class="panel" role="tabpanel" id="p-request" aria-labelledby="t-request" tabindex="0" hidden>
+    <div id="guard-out"><p class="empty">Type the request the policy was written for in the Request box above, then press Check against request.</p></div>
+   </div>
+
+   <div class="panel" role="tabpanel" id="p-replay" aria-labelledby="t-replay" tabindex="0" hidden>
+    <h3>Sample events</h3>
+    <p class="note" id="replay-basis">Events built around the policy's own values, each with the verdict the simulator gives and why.</p>
+    <div id="replay-out"><p class="empty">Waiting for the checks.</p></div>
+    <h3 id="custom-h">Your own events</h3>
+    <p class="note">Describe an event and see what the policy does with it. Tetragon sees paths, programs, IP addresses and ports, not host names or URLs.</p>
+    <form id="event-form" class="event-form" aria-labelledby="custom-h" novalidate>
+     <div class="fields">
+      <div class="field"><label for="ev-t">Event</label>
+       <select id="ev-t"><option value="file_read">File read</option><option value="file_write">File write</option><option value="exec">Program start (exec)</option><option value="connect">Outgoing TCP connection</option><option value="syscall">System call</option></select></div>
+      <div class="field"><label for="ev-process">Calling process</label><input id="ev-process" value="/usr/bin/cat" autocomplete="off" spellcheck="false"></div>
+      <div class="field" data-for="file_read file_write exec"><label for="ev-path">Path <span class="mute" id="ev-path-hint">of the file</span></label><input id="ev-path" value="/etc/shadow" autocomplete="off" spellcheck="false"></div>
+      <div class="field" data-for="connect"><label for="ev-addr">Destination address</label><input id="ev-addr" value="10.0.0.5" autocomplete="off" spellcheck="false" inputmode="decimal"></div>
+      <div class="field" data-for="connect"><label for="ev-port">Destination port</label><input id="ev-port" value="443" inputmode="numeric" autocomplete="off"></div>
+      <div class="field" data-for="syscall"><label for="ev-syscall">System call</label>
+       <select id="ev-syscall"><option value="sys_mount">sys_mount</option><option value="sys_ptrace">sys_ptrace</option><option value="sys_setuid">sys_setuid</option><option value="sys_pivot_root">sys_pivot_root</option></select></div>
+      <div class="field" data-for="syscall"><label for="ev-args">Arguments <span class="mute">index=value, comma separated</span></label><input id="ev-args" value="0=/dev/sda1, 1=/mnt" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="ev-labels">Pod labels <span class="mute">key=value, comma separated</span></label><input id="ev-labels" value="app=web" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="ev-ns">Namespace</label><input id="ev-ns" value="prod" autocomplete="off" spellcheck="false"></div>
+      <div class="field check"><input type="checkbox" id="ev-host"><label for="ev-host">A process on the node, outside any pod</label></div>
+     </div>
+     <p class="form-error" id="ev-error" role="alert"></p>
+     <div class="row">
+      <button type="submit" id="ev-add">Add event</button>
+      <button type="button" class="ghost" id="ev-cancel" hidden>Cancel editing</button>
+      <button type="button" class="ghost" id="ev-clear">Remove all</button>
+     </div>
+    </form>
+    <div id="custom-out"></div>
+   </div>
+
+   <div class="panel" role="tabpanel" id="p-diff" aria-labelledby="t-diff" tabindex="0" hidden>
+    <p class="note">Compare the policy in the editor with another one by what they do, not by which lines moved: both are checked, then events at the edges of every value are replayed through both.</p>
+    <fieldset class="radios">
+     <legend>The policy in the editor is</legend>
+     <label><input type="radio" name="diff-dir" value="new" checked> the new version (paste the old one below)</label>
+     <label><input type="radio" name="diff-dir" value="old"> the old version (paste the new one below)</label>
+    </fieldset>
+    <label for="diff-other" id="diff-other-label">The old version</label>
+    <textarea id="diff-other" class="code-area" rows="12" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    <div class="row">
+     <button type="button" id="diff-run">Compare</button>
+     <label class="sr" for="diff-pick">Fill the box above from</label>
+     <select id="diff-pick"><option value="">Fill the box from...</option></select>
+     <button type="button" class="ghost" id="diff-swap">Swap with the editor</button>
+    </div>
+    <div id="diff-out" aria-live="polite"></div>
+   </div>
+
+   <div class="panel" role="tabpanel" id="p-generate" aria-labelledby="t-generate" tabindex="0" hidden>
+    <div id="gen-endpoint"></div>
+    <div class="row">
+     <button type="button" id="gen-run">Generate from the request</button>
+     <button type="button" class="ghost" id="gen-stop" hidden>Stop</button>
+     <span class="note" id="gen-clock" aria-hidden="true"></span>
+    </div>
+    <div id="gen-out" aria-live="polite"></div>
+    <details class="settings" id="gen-settings">
+     <summary>Model server settings</summary>
+     <div class="fields">
+      <div class="field wide"><label for="set-api">Base address <span class="mute">OpenAI-compatible, for example http://127.0.0.1:8080/v1</span></label><input id="set-api" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8080/v1"></div>
+      <div class="field"><label for="set-model">Model name</label><input id="set-model" value="tetrascribe" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="set-key">API key <span class="mute">optional, kept for this tab only</span></label><input id="set-key" type="password"></div>
+     </div>
+     <div class="row">
+      <button type="button" id="set-save">Save</button>
+      <button type="button" class="ghost" id="set-test">Test the connection</button>
+      <button type="button" class="ghost" id="set-clear">Clear</button>
+     </div>
+     <p class="note" id="set-out" role="status"></p>
+    </details>
+   </div>
+
+   <div class="panel" role="tabpanel" id="p-cookbook" aria-labelledby="t-cookbook" tabindex="0" hidden>
+    <p class="note">36 detection recipes mapped to MITRE ATT&amp;CK, each an audit policy and, where it is safe, an enforcing one. Every policy passes the verifier; what each recipe misses is listed with it.</p>
+    <div class="fields search-row">
+     <div class="field wide"><label for="cb-search">Search by technique, tactic, title or hook</label><input id="cb-search" type="search" autocomplete="off" spellcheck="false" placeholder="T1552, credential, shadow, tcp_connect" aria-keyshortcuts="/"></div>
+     <div class="field"><label for="cb-tactic">Tactic</label><select id="cb-tactic"><option value="">All tactics</option></select></div>
+    </div>
+    <p class="note" id="cb-count" role="status"></p>
+    <div id="cb-out"></div>
+   </div>
+
+   <div class="panel" role="tabpanel" id="p-coverage" aria-labelledby="t-coverage" tabindex="0" hidden>
+    <p class="note">Load several policies and see which ATT&amp;CK techniques from the cookbook they cover.</p>
+    <div class="row">
+     <button type="button" id="cov-add-editor">Add the editor's policy</button>
+     <label class="ghost file-btn">Add files<input type="file" id="cov-files" multiple accept=".yaml,.yml,.txt,text/yaml,text/plain"></label>
+     <button type="button" class="ghost" id="cov-add-cookbook">Add every cookbook audit policy</button>
+     <button type="button" class="ghost" id="cov-clear">Remove all</button>
+    </div>
+    <div id="cov-set"></div>
+    <details class="rule-box" open><summary>How a technique counts as covered</summary><p id="cov-rule" class="note"></p></details>
+    <div id="cov-out" aria-live="polite"></div>
+   </div>
+  </section>
+ </div>
+ <div class="toast" id="toast" role="status" aria-live="polite"></div>
+ <dialog id="dlg-fix" aria-labelledby="fix-h">
+  <form method="dialog" class="dlg">
+   <h2 id="fix-h">Fix</h2>
+   <div id="fix-body"></div>
+   <div class="row end">
+    <button type="button" id="fix-apply">Apply this change</button>
+    <button value="cancel" class="ghost">Cancel</button>
+   </div>
+  </form>
+ </dialog>
+
+ <dialog id="dlg-help" aria-labelledby="help-h">
+  <form method="dialog" class="dlg">
+   <h2 id="help-h">Keyboard shortcuts</h2>
+   <table class="keys">
+    <caption class="sr">Keyboard shortcuts</caption>
+    <thead><tr><th scope="col">Keys</th><th scope="col">What they do</th></tr></thead>
+    <tbody>
+     <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Check the policy now (in the request box: check it against the request)</td></tr>
+     <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Download the policy as YAML</td></tr>
+     <tr><td><kbd>Esc</kbd> then <kbd>Tab</kbd></td><td>Leave the editor (Tab alone indents inside it)</td></tr>
+     <tr><td><kbd>F8</kbd></td><td>Next finding in the editor</td></tr>
+     <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd></td><td>List every finding under the editor</td></tr>
+     <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Search inside the editor</td></tr>
+     <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo, also after loading an example or applying a fix</td></tr>
+     <tr><td colspan="2" class="keys-sub">When the focus is not in a text field</td></tr>
+     <tr><td><kbd>1</kbd> to <kbd>7</kbd></td><td>Open a view: Check, Request, Replay, Diff, Generate, Cookbook, Coverage</td></tr>
+     <tr><td><kbd>e</kbd></td><td>Go to the editor</td></tr>
+     <tr><td><kbd>r</kbd></td><td>Go to the request box</td></tr>
+     <tr><td><kbd>/</kbd></td><td>Search the cookbook</td></tr>
+     <tr><td><kbd>h</kbd></td><td>Open the history</td></tr>
+     <tr><td><kbd>t</kbd></td><td>Change the theme: system, light, dark</td></tr>
+     <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
+     <tr><td><kbd>Esc</kbd></td><td>Close a dialog</td></tr>
+    </tbody>
+   </table>
+   <div class="row end"><button value="close">Close</button></div>
+  </form>
+ </dialog>
+
+ <dialog id="dlg-history" aria-labelledby="hist-h">
+  <form method="dialog" class="dlg">
+   <h2 id="hist-h">History</h2>
+   <p class="note">The last 30 versions you checked, kept in this browser only (localStorage).</p>
+   <div id="hist-body"></div>
+   <div class="row end"><button type="button" class="ghost" id="hist-clear">Clear history</button><button value="close">Close</button></div>
+  </form>
+ </dialog>
+
+ <dialog id="dlg-share" aria-labelledby="share-h">
+  <form method="dialog" class="dlg">
+   <h2 id="share-h">Share link</h2>
+   <p class="note">The policy and the request are compressed into the part of the link after <code>#</code>, which browsers do not send to the server. Anyone with the link can read them.</p>
+   <label for="share-url">Link</label>
+   <input id="share-url" readonly>
+   <p class="note" id="share-out" role="status"></p>
+   <div class="row end"><button type="button" id="share-copy">Copy</button><button value="close" class="ghost">Close</button></div>
+  </form>
+ </dialog>
+
+ <dialog id="dlg-bundle" aria-labelledby="bundle-h">
+  <form method="dialog" class="dlg">
+   <h2 id="bundle-h">Export a manifest bundle</h2>
+   <p class="note">One YAML file with every chosen policy as its own document, for <code>kubectl apply -f</code>. The header lists what the checks said about each.</p>
+   <fieldset class="bundle-list"><legend>Policies to include</legend><div id="bundle-items"></div></fieldset>
+   <p class="note" id="bundle-out" role="status"></p>
+   <div class="row end"><button type="button" id="bundle-go">Download the bundle</button><button value="close" class="ghost">Close</button></div>
+  </form>
+ </dialog>
+</main>
+
+<footer class="foot">
+ <p>What runs here: <code>tetrascribe.verify</code> (syntax, the pinned Tetragon v1.8.0 CRD schema, the hook catalog, replay, the blast-radius lint), <code>tetrascribe.guard</code>, <code>tetrascribe.policy_diff</code> and <code>tetrascribe.readback</code>, from <a href="https://github.com/joelprince2601/tetrascribe">the repository</a>, in Python through Pyodide. The simulator models the policy language, not the kernel: no kernel versions, timing or rate limits.</p>
+ <p>Passing every check is not permission to enforce. Run a policy in audit mode first and read its plain-English read-back: a well-formed kill policy is well-formed even when nobody asked for it. <code>Override</code> needs <code>CONFIG_BPF_KPROBE_OVERRIDE</code>; <code>Sigkill</code> kills the whole process.</p>
+</footer>
+
+
+<script type="module" src="studio/app.js"></script>
+</body>
+</html>

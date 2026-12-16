@@ -1,0 +1,11 @@
+# The image needs the package, its metadata and the cookbook, nothing else. An allowlist keeps the .env file with API
+# keys, model checkpoints, outputs, test sets and the virtual environment out of the build context.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!src
+!cookbook
+**/__pycache__
+**/*.pyc
+**/*.egg-info
