@@ -91,3 +91,23 @@ work, and waiting for it would have pushed training past the time left before th
 - **Disclosure:** at about 15:55 IST, while checking agent progress, the orchestrating session saw the first three
   T8 request lines in a log excerpt. It writes no training rows by hand: every iteration-3 row comes from Adaption
   runs launched before that moment, from the repair-row builder (mutations of training golds), or from v2's frozen data.
+
+## Amendment 2 (16 December 2026, 16:30 IST)
+
+Written before the iteration-3 merge and before any iteration-3 model existed.
+
+- **T8 was labeled in time after all.** `eval_sets/t8.jsonl` was frozen at 16:20 IST (sha256 3bb3f55f...), before the
+  merge ran, so the merge decontaminates against the labeled set and `--t8-intents-only` is not used.
+- **What the labeled check found:** three T8 gold policies (t8-0000, t8-0002, t8-0027, all in the expressible part)
+  are also the gold of 9 rows in the frozen v2 data (5, 3 and 1 rows). v2 was decontaminated against T1 to T7 only,
+  since T8 did not exist yet.
+- **What we do about it:** those 9 rows are left out of `train_v3` (`--drop-base-test-ir`, listed in
+  `release/decontamination_report_v3.json`), so no iteration-3 training row shares a gold policy with T8 or T9.
+  Iteration 2 was trained on them and cannot be changed now. So T8 is reported twice: on all 100 items, which is what
+  the decision rule uses, unchanged; and on the 97 items without that overlap, next to it.
+- **Two data fixes, both made before the merge and with no new data requested:** 134 invented prompts had Adaption's
+  own refusal line pasted into the request; the line is removed and our classifier assigns the reason. 112 messy
+  rewrites asked for a different tool or for a script (auditd, sysdig, "a command-line one-liner"); they are dropped,
+  because our gold policy would answer a different question. The messy Blueprint mostly produced long structured
+  specs rather than chat-style text (median 566 characters, no Hinglish); `data/adapt_messy_report.json` has the
+  style numbers.
