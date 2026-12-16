@@ -383,6 +383,13 @@ gh workflow run eval.yml -f arms=tuned,base_fewshot,base_zero -f shards=10   # f
 gh run download <run-id> -n eval-merged -D outputs && python -m tetrascribe.eval.report
 ```
 
+**Or on Kaggle, offline.** [notebooks/kaggle/tetrascribe_kaggle.ipynb](notebooks/kaggle/tetrascribe_kaggle.ipynb) runs on
+Kaggle's free CPU with no internet, from two Kaggle datasets: `joelprince1/tetrascribe-data` (test sets, every raw output,
+the code) and `joelprince1/tetrascribe-runtime` (the pinned base GGUF and llama.cpp build). It re-scores all 5,975 outputs
+in 14 seconds and matches the published report cell for cell, runs the verifier on a good and a dangerous policy, then
+serves the model and answers four test requests: all four answers are byte-identical to the evaluation outputs from the
+GitHub runners ([transcript of the run](release/kaggle_run.txt)).
+
 ## Safety notes
 
 - **Audit first.** The model emits enforcement only when the request asks to kill, block, deny or prevent. Review every
