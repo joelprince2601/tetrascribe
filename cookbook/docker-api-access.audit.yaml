@@ -1,0 +1,22 @@
+# TetraScribe cookbook: Connection to a Docker daemon over TCP
+# MITRE ATT&CK: T1610 (Deploy Container), T1609 (Container Administration Command)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe docker-api-access
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "docker-api-access-audit"
+spec:
+  kprobes:
+  - call: "tcp_connect"
+    syscall: false
+    args:
+    - index: 0
+      type: "sock"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "DPort"
+        values:
+        - "2375"
+        - "2376"

@@ -1,0 +1,35 @@
+# TetraScribe cookbook: Workload connects outside private networks
+# MITRE ATT&CK: T1041 (Exfiltration Over C2 Channel), T1048 (Exfiltration Over Alternative Protocol)
+# Enforcement: it kills the process. Run the audit variant first.
+# Change the pod label: "app: web" is an example.
+# What it misses and what trips it by accident: cookbook/index.json, recipe egress-private-only
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "egress-private-only-enforce"
+spec:
+  podSelector:
+    matchLabels:
+      app: "web"
+  kprobes:
+  - call: "tcp_connect"
+    syscall: false
+    args:
+    - index: 0
+      type: "sock"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "NotDAddr"
+        values:
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
+        - "127.0.0.0/8"
+        - "::ffff:10.0.0.0/104"
+        - "::ffff:172.16.0.0/108"
+        - "::ffff:192.168.0.0/112"
+        - "::ffff:127.0.0.0/104"
+        - "::1"
+      matchActions:
+      - action: Sigkill

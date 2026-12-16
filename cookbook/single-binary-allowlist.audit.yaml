@@ -1,0 +1,25 @@
+# TetraScribe cookbook: Anything but the one program this container exists for
+# MITRE ATT&CK: T1609 (Container Administration Command), T1059.004 (Command and Scripting Interpreter: Unix Shell)
+# Audit only: it reports and blocks nothing.
+# Change the pod label: "app: web" is an example.
+# What it misses and what trips it by accident: cookbook/index.json, recipe single-binary-allowlist
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "single-binary-allowlist-audit"
+spec:
+  podSelector:
+    matchLabels:
+      app: "web"
+  kprobes:
+  - call: "security_bprm_check"
+    syscall: false
+    args:
+    - index: 0
+      type: "linux_binprm"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "NotEqual"
+        values:
+        - "/usr/sbin/nginx"

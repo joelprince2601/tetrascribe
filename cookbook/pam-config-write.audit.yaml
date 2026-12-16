@@ -1,0 +1,36 @@
+# TetraScribe cookbook: PAM login modules changed
+# MITRE ATT&CK: T1556.003 (Modify Authentication Process: Pluggable Authentication Modules)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe pam-config-write
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "pam-config-write-audit"
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    returnArg:
+      index: 0
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values:
+        - "/etc/pam.d/"
+        - "/lib/x86_64-linux-gnu/security/"
+        - "/usr/lib/x86_64-linux-gnu/security/"
+        - "/lib64/security/"
+        - "/usr/lib64/security/"
+        - "/usr/lib/security/"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "2"

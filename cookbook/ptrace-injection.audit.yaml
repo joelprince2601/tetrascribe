@@ -1,0 +1,23 @@
+# TetraScribe cookbook: Process attached to with ptrace
+# MITRE ATT&CK: T1055.008 (Process Injection: Ptrace System Calls)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe ptrace-injection
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "ptrace-injection-audit"
+spec:
+  kprobes:
+  - call: "sys_ptrace"
+    syscall: true
+    args:
+    - index: 2
+      type: "int"
+    selectors:
+    - matchBinaries:
+      - operator: "NotIn"
+        values:
+        - "/usr/bin/gdb"
+        - "/usr/bin/strace"
+        - "/go/bin/dlv"
+        - "/usr/local/bin/dlv"

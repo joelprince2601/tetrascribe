@@ -1,0 +1,37 @@
+# TetraScribe cookbook: Cron job written
+# MITRE ATT&CK: T1053.003 (Scheduled Task/Job: Cron)
+# Enforcement: it denies the call with EPERM (needs CONFIG_BPF_KPROBE_OVERRIDE and kernel 5.7 or later). Run the audit variant first.
+# Change the namespace: "prod" is an example.
+# What it misses and what trips it by accident: cookbook/index.json, recipe cron-write
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: "cron-write-enforce"
+  namespace: "prod"
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    returnArg:
+      index: 0
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values:
+        - "/etc/cron"
+        - "/var/spool/cron/"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "2"
+      matchActions:
+      - action: Override
+        argError: -1

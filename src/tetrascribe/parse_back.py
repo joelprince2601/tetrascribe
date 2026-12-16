@@ -26,6 +26,9 @@ def _parse(doc: dict[str, Any]) -> IR | None:
     if ps is not None and set(ps) - {"matchLabels"}:
         return None
     labels = {str(k): str(v) for k, v in ((ps or {}).get("matchLabels") or {}).items()}
+    if ps is not None and not labels:
+        # an empty podSelector selects every pod and no host process; the IR's {} means no podSelector at all
+        return None
     kps = spec["kprobes"]
     if len(kps) != 1:
         return None

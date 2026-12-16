@@ -1,0 +1,38 @@
+# TetraScribe cookbook: Another process's memory changed through /proc
+# MITRE ATT&CK: T1055.009 (Process Injection: Proc Memory)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe process-memory-write
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "process-memory-write-audit"
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    returnArg:
+      index: 0
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Postfix"
+        values:
+        - "/mem"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "2"
+      matchBinaries:
+      - operator: "NotIn"
+        values:
+        - "/usr/bin/gdb"
+        - "/usr/bin/strace"
+        - "/go/bin/dlv"
+        - "/usr/local/bin/dlv"

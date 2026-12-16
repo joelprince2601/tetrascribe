@@ -1,0 +1,25 @@
+# TetraScribe cookbook: Pod connects to an SSH server
+# MITRE ATT&CK: T1021.004 (Remote Services: SSH)
+# Enforcement: it kills the process. Run the audit variant first.
+# Change the namespace: "prod" is an example.
+# What it misses and what trips it by accident: cookbook/index.json, recipe ssh-lateral-movement
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: "ssh-lateral-movement-enforce"
+  namespace: "prod"
+spec:
+  kprobes:
+  - call: "tcp_connect"
+    syscall: false
+    args:
+    - index: 0
+      type: "sock"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "DPort"
+        values:
+        - "22"
+      matchActions:
+      - action: Sigkill

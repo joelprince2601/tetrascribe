@@ -6,10 +6,15 @@
 
 For --server, start llama.cpp with the base GGUF and the adapter GGUF from the model repo:
   llama-server -m Qwen_Qwen3.5-4B-Q4_0.gguf --lora tetrascribe-lora-f16.gguf --port 8080
+
+Everything printed from the policy or the model (YAML, findings, read-back, replayed events) is untrusted text: it goes
+to the terminal as rich.text.Text, never as Rich markup, so square brackets in it are shown, not interpreted. Control
+characters in it (an escape sequence, NUL, a bidi override) are printed as escapes such as \x1b, never sent raw.
 """
 from __future__ import annotations
 
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Optional
 
@@ -17,49 +22,69 @@ import typer
 from rich.console import Console
 from rich.syntax import Syntax
 from rich.table import Table
+from rich.text import Text
 
+from . import readback
 from .data.traces import traces_for
-from .demo import read_back
-from .parse_back import parse_back
 from .verify import verify_text
-from .verify.simulate import Unsupported, simulate
+from .verify.simulate import simulate
 
 app = typer.Typer(add_completion=False)
 con = Console()
 
 
-def _layer(ok: bool | None) -> str:
-    return "[green]pass[/]" if ok else "[red]fail[/]"
+def _layer(ok: bool | None) -> Text:
+    return Text("pass", style="green") if ok else Text("fail", style="red")
+
+
+BIDI = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+
+def _safe(s: object, keep: str = "") -> str:
+    """The text with every control character and bidi override written as an escape (except those in `keep`), so
+    nothing in it can drive the terminal or reorder what is shown."""
+    return "".join(c if c in keep or (unicodedata.category(c) != "Cc" and c not in BIDI) else repr(c)[1:-1]
+                   for c in str(s))
+
+
+def _plain(s: object) -> Text:
+    return Text(_safe(s))
+
+
+def _replay(r) -> tuple[list[dict], list[str]] | str:
+    """(events, verdicts) for the policy as written, or why behavior was not checked."""
+    if r.ir is None:
+        return "the policy has more than one hook or selector, or a filter the event sampler does not cover"
+    try:
+        events, _ = traces_for(r.ir)
+        return events, simulate(r.doc, events)
+    except Exception as e:  # noqa: BLE001 - untrusted policy: any failure is reported, never a traceback
+        return f"{type(e).__name__}: {e}"
 
 
 def show(text: str) -> int:
     r = verify_text(text)
     if r.refusal:
-        con.print(f"[yellow]{text.strip()}[/]")
+        con.print(Text(_safe(text.strip(), keep="\n\t"), style="yellow"))
         return 0
-    con.print(Syntax(text.strip(), "yaml", theme="ansi_dark"))
+    con.print(Syntax(_safe(text.strip(), keep="\n\t"), "yaml", theme="ansi_dark"))
     t = Table(title="Verifier", show_header=True)
     t.add_column("layer")
     t.add_column("result")
     t.add_column("detail", overflow="fold")
-    t.add_row("1 syntax", _layer(r.syntax_ok), "; ".join(r.errors.get("syntax", [])))
-    t.add_row("2 CRD schema (Tetragon v1.8.0)", _layer(r.schema_ok), "; ".join(r.errors.get("schema", [])[:3]))
-    t.add_row("3 hook catalog", _layer(r.catalog_ok), "; ".join(r.errors.get("catalog", [])[:3]))
-    t.add_row("5 blast-radius lint", _layer(r.lint_ok), "; ".join(r.lint_findings))
+    t.add_row("1 syntax", _layer(r.syntax_ok), _plain("; ".join(r.errors.get("syntax", []))))
+    t.add_row("2 CRD schema (Tetragon v1.8.0)", _layer(r.schema_ok), _plain("; ".join(r.errors.get("schema", [])[:3])))
+    t.add_row("3 hook catalog", _layer(r.catalog_ok), _plain("; ".join(r.errors.get("catalog", [])[:3])))
+    t.add_row("5 blast-radius lint", _layer(r.lint_ok), _plain("; ".join(r.lint_findings)))
     con.print(t)
-    if r.ir is not None:
-        said = read_back(r.ir)
-        if said:
-            con.print(f"[bold]Reads back as:[/] {said}  [dim](check this matches what you asked for)[/]")
-    if r.doc is not None and r.valid:
-        ir = parse_back(r.doc)
-        if ir is not None:
-            events, _ = traces_for(ir)
-            try:
-                verdicts = simulate(r.doc, events)
-            except Unsupported as e:
-                con.print(f"[yellow]simulator: {e}[/]")
-                return 1
+    if r.valid and r.doc is not None:
+        said = readback.read_back(r.doc)
+        con.print(Text.assemble(("Reads back as:", "bold"), " ", _plain(said), "  ", ("(check this matches what you asked for)", "dim")))
+        got = _replay(r)
+        if isinstance(got, str):
+            con.print(Text.assemble(("behavior not checked", "yellow"), ": ", _plain(got)))
+        else:
+            events, verdicts = got
             tt = Table(title="4 behavior replay (simulated, not the kernel)")
             for c in ("event", "process", "object", "pod", "verdict"):
                 tt.add_column(c, overflow="fold")
@@ -68,10 +93,10 @@ def show(text: str) -> int:
                 pod = ",".join(f"{k}={v2}" for k, v2 in (e.get("pod_labels") or {}).items()) or "host"
                 color = {"block": "red", "alert": "yellow", "none": "dim"}[v]
                 ns = f" ns={e['namespace']}" if e.get("namespace") else ""
-                tt.add_row(e["t"], e["process"], str(obj), pod + ns, f"[{color}]{v}[/]")
+                tt.add_row(_plain(e["t"]), _plain(e["process"]), _plain(obj), _plain(pod + ns), Text(v, style=color))
             con.print(tt)
     ok = r.valid and r.lint_ok
-    con.print("[bold green]Safe to review and apply.[/]" if ok else "[bold red]Do not apply.[/]")
+    con.print(Text("Safe to review and apply.", style="bold green") if ok else Text("Do not apply.", style="bold red"))
     return 0 if ok else 1
 
 

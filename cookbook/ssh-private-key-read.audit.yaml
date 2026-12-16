@@ -1,0 +1,42 @@
+# TetraScribe cookbook: SSH private key read by something other than SSH
+# MITRE ATT&CK: T1552.004 (Unsecured Credentials: Private Keys)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe ssh-private-key-read
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "ssh-private-key-read-audit"
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    returnArg:
+      index: 0
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Postfix"
+        values:
+        - "/id_rsa"
+        - "/id_ecdsa"
+        - "/id_ed25519"
+        - "/ssh-privatekey"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "4"
+      matchBinaries:
+      - operator: "NotIn"
+        values:
+        - "/usr/bin/ssh"
+        - "/usr/bin/ssh-add"
+        - "/usr/bin/ssh-agent"
+        - "/usr/bin/ssh-keygen"
+        - "/usr/sbin/sshd"

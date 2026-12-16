@@ -1,0 +1,39 @@
+# Two policies that cannot work: a misspelled field, and an action that Tetragon refuses to load.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: misspelled-field
+spec:
+  kprobes:
+  - call: sys_setuid
+    syscall: true
+    args:
+    - index: 0
+      type: int
+    selector:
+    - matchActions:
+      - action: Post
+---
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: override-a-connect
+spec:
+  podSelector:
+    matchLabels:
+      app: web
+  kprobes:
+  - call: tcp_connect
+    syscall: false
+    args:
+    - index: 0
+      type: sock
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: DPort
+        values:
+        - "25"
+      matchActions:
+      - action: Override
+        argError: -1

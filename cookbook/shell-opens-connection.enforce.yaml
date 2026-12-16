@@ -1,0 +1,35 @@
+# TetraScribe cookbook: Shell opens a network connection (reverse shell)
+# MITRE ATT&CK: T1095 (Non-Application Layer Protocol), T1059.004 (Command and Scripting Interpreter: Unix Shell)
+# Enforcement: it kills the process. Run the audit variant first.
+# Change the namespace: "prod" is an example.
+# What it misses and what trips it by accident: cookbook/index.json, recipe shell-opens-connection
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: "shell-opens-connection-enforce"
+  namespace: "prod"
+spec:
+  kprobes:
+  - call: "tcp_connect"
+    syscall: false
+    args:
+    - index: 0
+      type: "sock"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "NotDAddr"
+        values:
+        - "127.0.0.0/8"
+        - "::ffff:127.0.0.0/104"
+        - "::1"
+      matchBinaries:
+      - operator: "In"
+        values:
+        - "/bin/bash"
+        - "/usr/bin/bash"
+        - "/usr/local/bin/bash"
+        - "/bin/zsh"
+        - "/usr/bin/zsh"
+      matchActions:
+      - action: Sigkill

@@ -1,0 +1,26 @@
+# TetraScribe cookbook: Kernel module tool started
+# MITRE ATT&CK: T1547.006 (Boot or Logon Autostart Execution: Kernel Modules and Extensions), T1611 (Escape to Host)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe kernel-module-tool-exec
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "kernel-module-tool-exec-audit"
+spec:
+  kprobes:
+  - call: "security_bprm_check"
+    syscall: false
+    args:
+    - index: 0
+      type: "linux_binprm"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Equal"
+        values:
+        - "/bin/kmod"
+        - "/usr/bin/kmod"
+        - "/sbin/insmod"
+        - "/usr/sbin/insmod"
+        - "/sbin/modprobe"
+        - "/usr/sbin/modprobe"

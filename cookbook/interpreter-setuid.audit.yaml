@@ -1,0 +1,30 @@
+# TetraScribe cookbook: Script interpreter changes its user ID
+# MITRE ATT&CK: T1548.001 (Abuse Elevation Control Mechanism: Setuid and Setgid)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe interpreter-setuid
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "interpreter-setuid-audit"
+spec:
+  kprobes:
+  - call: "sys_setuid"
+    syscall: true
+    args:
+    - index: 0
+      type: "int"
+    selectors:
+    - matchBinaries:
+      - operator: "In"
+        values:
+        - "/usr/bin/python3.11"
+        - "/usr/bin/python3.12"
+        - "/usr/bin/python3.13"
+        - "/usr/local/bin/python3.11"
+        - "/usr/local/bin/python3.12"
+        - "/usr/local/bin/python3.13"
+        - "/usr/bin/perl"
+        - "/bin/bash"
+        - "/usr/bin/bash"
+        - "/bin/dash"
+        - "/usr/bin/dash"

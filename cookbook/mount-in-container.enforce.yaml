@@ -1,0 +1,36 @@
+# TetraScribe cookbook: Filesystem mounted from inside a container (escape)
+# MITRE ATT&CK: T1611 (Escape to Host)
+# Enforcement: it denies the call with EPERM (needs CONFIG_BPF_KPROBE_OVERRIDE). Run the audit variant first.
+# Change the namespace: "prod" is an example.
+# What it misses and what trips it by accident: cookbook/index.json, recipe mount-in-container
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: "mount-in-container-enforce"
+  namespace: "prod"
+spec:
+  kprobes:
+  - call: "sys_mount"
+    syscall: true
+    args:
+    - index: 0
+      type: "string"
+    - index: 1
+      type: "string"
+    selectors:
+    - matchBinaries:
+      - operator: "In"
+        values:
+        - "/bin/mount"
+        - "/usr/bin/mount"
+        - "/bin/busybox"
+        - "/usr/bin/busybox"
+        - "/usr/bin/nsenter"
+        - "/usr/bin/unshare"
+        - "/usr/bin/bash"
+        - "/usr/bin/python3.11"
+        - "/usr/bin/python3.12"
+        - "/usr/bin/python3.13"
+      matchActions:
+      - action: Override
+        argError: -1

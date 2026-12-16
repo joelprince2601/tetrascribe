@@ -23,7 +23,7 @@ from tetrascribe.eval.metrics import score_item  # noqa: E402
 from tetrascribe.render import render  # noqa: E402
 
 PKG = ROOT / "src" / "tetrascribe"
-FILES = ["catalog.py", "ir.py", "parse_back.py", "render.py", "demo.py", "data/intents.py", "data/traces.py", "data/pools.py"]
+FILES = ["catalog.py", "ir.py", "parse_back.py", "render.py", "demo.py", "readback.py", "data/intents.py", "data/traces.py", "data/pools.py"]
 OUT = ROOT / "docs" / "py"
 
 
@@ -72,7 +72,7 @@ def examples() -> list[dict]:
     ref = [x for x in t4 if x["gold_kind"] == "refusal"][:1]
     for x in ref:
         ex.append({"label": "refusal", "kind": "refusal", "intent": x["prompt"], "yaml": x["gold_yaml"]})
-    tuned = ROOT / "outputs" / "qwen3.5-4b" / "tuned" / "t3.jsonl"
+    tuned = ROOT / "outputs" / "qwen3.5-4b" / "tuned_v2" / "t3.jsonl"  # the release (iteration 2)
     if tuned.exists():  # real outputs on the blind intents: the first correct ones by id, then the first failure, unpicked
         items = {x["id"]: x for x in read_jsonl(EVAL / "t3.jsonl")}
         good, bad = [], []

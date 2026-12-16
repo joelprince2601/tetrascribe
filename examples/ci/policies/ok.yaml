@@ -1,0 +1,35 @@
+# Two documents: the Service is skipped, the policy passes.
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  ports:
+  - port: 5432
+---
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: kill-direct-postgres
+spec:
+  podSelector:
+    matchLabels:
+      app: web
+  kprobes:
+  - call: tcp_connect
+    syscall: false
+    args:
+    - index: 0
+      type: sock
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: DAddr
+        values:
+        - 10.20.0.0/16
+      - index: 0
+        operator: DPort
+        values:
+        - "5432"
+      matchActions:
+      - action: Sigkill

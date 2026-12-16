@@ -1,0 +1,50 @@
+# TetraScribe cookbook: Password hashes read from /etc/shadow
+# MITRE ATT&CK: T1003.008 (OS Credential Dumping: /etc/passwd and /etc/shadow)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe shadow-file-read
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "shadow-file-read-audit"
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    returnArg:
+      index: 0
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Equal"
+        values:
+        - "/etc/shadow"
+        - "/etc/shadow-"
+        - "/etc/gshadow"
+        - "/etc/gshadow-"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "4"
+      matchBinaries:
+      - operator: "NotIn"
+        values:
+        - "/usr/sbin/sshd"
+        - "/usr/lib/openssh/sshd-session"
+        - "/usr/libexec/openssh/sshd-session"
+        - "/bin/su"
+        - "/usr/bin/su"
+        - "/bin/login"
+        - "/usr/bin/login"
+        - "/bin/passwd"
+        - "/usr/bin/passwd"
+        - "/usr/bin/sudo"
+        - "/usr/bin/chage"
+        - "/sbin/unix_chkpwd"
+        - "/usr/sbin/unix_chkpwd"

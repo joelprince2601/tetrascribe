@@ -1,0 +1,36 @@
+# TetraScribe cookbook: Local account files changed
+# MITRE ATT&CK: T1136.001 (Create Account: Local Account)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe local-account-change
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "local-account-change-audit"
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    returnArg:
+      index: 0
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Equal"
+        values:
+        - "/etc/passwd"
+        - "/etc/passwd+"
+        - "/etc/shadow"
+        - "/etc/shadow+"
+        - "/etc/group"
+        - "/etc/group+"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "2"

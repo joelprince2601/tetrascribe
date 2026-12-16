@@ -1,0 +1,44 @@
+# TetraScribe cookbook: System program replaced or added
+# MITRE ATT&CK: T1554 (Compromise Host Software Binary), T1036.005 (Masquerading: Match Legitimate Resource Name or Location)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe system-binary-write
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "system-binary-write-audit"
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    returnArg:
+      index: 0
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values:
+        - "/bin/"
+        - "/sbin/"
+        - "/usr/bin/"
+        - "/usr/sbin/"
+        - "/usr/local/bin/"
+        - "/usr/local/sbin/"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "2"
+      matchBinaries:
+      - operator: "NotIn"
+        values:
+        - "/usr/bin/dpkg"
+        - "/usr/bin/rpm"
+        - "/usr/bin/dnf5"
+        - "/usr/bin/microdnf"
+        - "/sbin/apk"

@@ -129,7 +129,7 @@
   "label": "model output t3-0041 (scored wrong)",
   "kind": "tuned",
   "intent": "pls block nc and ncat in the prod ns, someone popped a reverse shell last week",
-  "yaml": "# CANNOT_GENERATE: kprobe TracingPolicies cannot match binaries; give images or container names.",
+  "yaml": "# CANNOT_GENERATE: kprobe TracingPolicies cannot match DNS names; give IP addresses or use a CiliumNetworkPolicy with toFQDNs.",
   "expect": "refusal"
  }
 ]

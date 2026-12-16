@@ -1,0 +1,28 @@
+# TetraScribe cookbook: kubectl, helm or a container client run in a pod
+# MITRE ATT&CK: T1609 (Container Administration Command), T1613 (Container and Resource Discovery)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe kubernetes-client-exec
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "kubernetes-client-exec-audit"
+spec:
+  kprobes:
+  - call: "security_bprm_check"
+    syscall: false
+    args:
+    - index: 0
+      type: "linux_binprm"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Equal"
+        values:
+        - "/usr/bin/kubectl"
+        - "/usr/local/bin/kubectl"
+        - "/usr/local/bin/helm"
+        - "/usr/bin/crictl"
+        - "/usr/local/bin/crictl"
+        - "/usr/bin/docker"
+        - "/usr/local/bin/docker"
+        - "/usr/bin/ctr"

@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TetraScribe attack simulator</title>
+<meta name="description" content="Pick an incident in a small Kubernetes cluster and a Tetragon policy written by a model, then replay the incident event by event: which steps the policy ignores, records or blocks, and which normal work it breaks. The project's verifier and simulator run in Python inside the page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e8eef1);--mute:light-dark(#5b6670,#9fb0ba);--red:#e3120b;--slate:light-dark(#2e6f8e,#6fb3d2);--panel:light-dark(#e3ecf0,#18252c);--rule:light-dark(#c9d3d8,#2a3a43);--ok:light-dark(#1f7a4a,#5fd39a);--bad:light-dark(#b3261e,#ff7b72);--code:light-dark(#f4f7f8,#0b1215)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;overflow-wrap:break-word}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,4.6vw,52px);max-width:22ch}
+h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:10px}
+h3{font-size:18px;margin-bottom:6px}
+a{color:var(--slate)}
+p{margin:.4em 0;max-width:70ch}
+code{font:13.5px "JetBrains Mono",ui-monospace,monospace}
+.band{padding-block:clamp(22px,3.6vw,48px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;padding:6px 12px;margin-bottom:18px}
+.lede{font-size:18px;color:var(--mute);margin-top:14px}
+.nav{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:14px;font-size:15px}
+.nav a{padding:10px 0}
+.rule{border-top:1px solid var(--rule)}
+.note{font-size:14px;color:var(--mute)}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px 32px;border-top:2px solid var(--ink);padding-top:14px}
+.three p{font-size:15px}
+.verbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.step-h{display:flex;align-items:baseline;gap:10px}
+.step-h b{font-family:"Source Serif 4",Georgia,serif;color:var(--red);font-size:clamp(22px,2.6vw,30px)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:12px 0 4px}
+.card{position:relative;display:block;border:1px solid var(--rule);border-top:3px solid var(--rule);padding:12px 14px 14px;cursor:pointer;min-height:44px}
+.card input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.card b{display:block;font-family:"Source Serif 4",Georgia,serif;font-size:19px;line-height:1.2;margin-bottom:4px}
+.card span{display:block;font-size:14px;color:var(--mute)}
+.card:has(input:checked){border-top-color:var(--red);background:var(--panel)}
+.card:has(input:focus-visible){outline:3px solid var(--slate);outline-offset:2px}
+.story{font-family:"Source Serif 4",Georgia,serif;font-size:19px;line-height:1.4;border-left:4px solid var(--red);padding-left:14px;margin:16px 0 12px;max-width:80ch}
+.cluster{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 0}
+.ns{border:1px dashed var(--rule);padding:6px 8px 8px}
+.ns>small{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
+.pods{display:flex;flex-wrap:wrap;gap:6px}
+.pod{font-size:13px;border:1px solid var(--rule);background:var(--bg);padding:3px 8px;transition:background .2s,border-color .2s}
+.pod.on{border-color:var(--ink);background:var(--panel);font-weight:600}
+.pod.broken{border-color:var(--bad);background:var(--bad);color:var(--bg)}
+.pod.hit{border-color:var(--red);border-style:dashed}
+.legend{font-size:12.5px;color:var(--mute);margin:6px 0 0}
+.legend i{display:inline-block;width:12px;height:10px;margin:0 4px 0 10px;vertical-align:0;border:1px dashed var(--red)}
+.legend i.b{background:var(--bad);border:1px solid var(--bad)}
+.legend i.o{background:var(--panel);border:1px solid var(--ink)}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:36px;margin-top:28px}
+@media(max-width:960px){.grid{grid-template-columns:minmax(0,1fr)}}
+.pols{list-style:none;padding:0;margin:0;border-top:2px solid var(--ink)}
+.pol{position:relative;border-bottom:1px solid var(--rule);padding:10px 8px 10px 36px;cursor:pointer}
+.pol input{position:absolute;left:8px;top:14px;width:18px;height:18px;margin:0;accent-color:var(--red)}
+.pol:has(input:checked){background:var(--panel)}
+.pol .t{font-weight:600;display:block;line-height:1.35}
+.pol small{display:block;color:var(--mute);font-size:13px}
+.kind{display:inline-block;font-size:12px;font-weight:600;padding:1px 6px;margin-right:6px;border:1px solid currentColor;vertical-align:1px}
+.kind.watch{color:var(--slate)}.kind.targeted{color:var(--ok)}.kind.overbroad{color:var(--bad)}.kind.edit{color:var(--ink)}
+.say{font-family:"Source Serif 4",Georgia,serif;font-size:20px;line-height:1.3;margin:14px 0 6px}
+.src{font-size:14px;color:var(--mute)}
+.src q{color:var(--ink)}
+details{margin-top:12px;border-top:1px solid var(--rule);padding-top:8px}
+summary{cursor:pointer;font-weight:600;min-height:32px;padding:4px 0}
+textarea{width:100%;min-height:340px;resize:vertical;background:var(--code);color:var(--ink);border:1px solid var(--rule);padding:12px;font:13px/1.5 "JetBrains Mono",ui-monospace,monospace;tab-size:2;margin-top:8px}
+button{font:inherit;font-size:16px;cursor:pointer;min-height:44px;padding:9px 14px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:600}
+button.ghost{background:var(--bg);color:var(--ink);border-color:var(--rule)}
+button:disabled{background:var(--panel);color:var(--mute);border-color:var(--rule);cursor:not-allowed}
+:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.layers{list-style:none;padding:0;margin:8px 0 0;font-size:14px}
+.layers li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--rule);padding:5px 0}
+.y{color:var(--ok);font-weight:600}.n{color:var(--bad);font-weight:600}.na{color:var(--mute)}
+.finds{margin:8px 0 0;padding-left:18px;font:12.5px/1.5 "JetBrains Mono",ui-monospace,monospace}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;top:0;z-index:2;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--rule)}
+.prog{font-size:14px;color:var(--mute);margin-left:auto;font-variant-numeric:tabular-nums}
+.status{font-size:13.5px;color:var(--mute);margin-top:8px}
+.score{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin-top:16px;border-top:2px solid var(--ink)}
+.score>div{padding-top:8px}
+.score h3{font-family:Inter,system-ui,sans-serif;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.score dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0}
+.score dl div{padding:4px 0}
+.score dt{font-size:13px;color:var(--mute)}
+.score dd{margin:0;font-family:"Source Serif 4",Georgia,serif;font-size:clamp(28px,3.4vw,40px);line-height:1;font-variant-numeric:tabular-nums}
+.score .good dd{color:var(--ok)}.score .bad dd{color:var(--bad)}.score .mid dd{color:var(--slate)}
+.headline{font-family:"Source Serif 4",Georgia,serif;font-size:clamp(20px,2.2vw,26px);line-height:1.25;margin:14px 0 4px;min-height:1.25em}
+.headline.bad{color:var(--bad)}.headline.good{color:var(--ok)}.headline.mid{color:var(--slate)}
+.tl{list-style:none;padding:0;margin:14px 0 0;border-top:1px solid var(--ink)}
+.ev{border-bottom:1px solid var(--rule);padding:8px 8px 8px 12px;border-left:4px solid transparent;scroll-margin-top:72px}
+.ev.attack{border-left-color:color-mix(in srgb,var(--red) 55%,transparent)}
+.ev.cur{background:var(--panel)}
+.ev .head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.ev time{font:12.5px "JetBrains Mono",ui-monospace,monospace;color:var(--mute)}
+.ev .side{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.ev.attack .side{color:var(--red)}
+.ev .v{margin-left:auto;font-size:13px;font-weight:600;padding:1px 8px;border:1px solid var(--rule);color:var(--mute)}
+.ev .v.block{background:var(--red);border-color:var(--red);color:#fff}
+.ev .v.alert{border-color:var(--slate);color:var(--slate)}
+.ev .v.none{border-style:solid}
+.ev .v.unsupported{border-color:var(--bad);color:var(--bad)}
+.ev .title{margin:4px 0 2px;font-weight:500}
+.ev .meta{font-size:13px;color:var(--mute);margin:0;word-break:break-word}
+.ev .meta code{font-size:12.5px}
+.ev .out{margin:4px 0 0;font-size:14.5px;display:flex;gap:4px 10px;align-items:baseline;flex-wrap:wrap}
+.why{font:inherit;font-size:13.5px;font-weight:500;min-height:30px;padding:2px 10px;background:var(--bg);color:var(--slate);border:1px solid var(--rule)}
+.why[aria-expanded=true]{background:var(--panel)}
+.out.good{color:var(--ok)}.out.bad{color:var(--bad)}.out.mid{color:var(--slate)}.out.calm{color:var(--mute)}
+.ev ul{margin:6px 0 2px;padding-left:18px;font-size:14px}
+.ev.wait .out,.ev.wait ul{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+footer p{font-size:14px;color:var(--mute)}
+@media(max-width:600px){.score{grid-template-columns:minmax(0,1fr)}.score>div+div{border-top:1px solid var(--rule);margin-top:6px}.ev .v{margin-left:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <span class="tab">TetraScribe</span>
+  <h1>Replay an attack against a policy</h1>
+  <p class="lede">Pick an incident in a small Kubernetes cluster and a security policy that a model wrote. Then play it back, event by event: does the policy ignore each event, raise an alert, or block it? And does it break the app along the way?</p>
+  <nav class="nav" aria-label="TetraScribe pages"><a href="game.html">Game: would you apply this?</a><a href="verify.html">Check your own policy</a><a href="index.html">Results explorer</a><a href="https://github.com/joelprince2601/tetrascribe">Code and data</a></nav>
+ </div>
+</header>
+
+<section class="band rule" aria-labelledby="new-h">
+ <div class="wrap">
+  <h2 id="new-h">New to this? The short version</h2>
+  <div class="three">
+   <div><h3>What Tetragon sees</h3><p>Tetragon is a security tool for Kubernetes. It runs inside the Linux kernel of each machine, through a technology called eBPF, and sees what programs do: the files they read and write, the programs they start, the network connections they open and a few risky system calls.</p></div>
+   <div><h3>What a policy says</h3><p>A policy picks some of those events, in some pods, and says what to do. <b>Ignore</b>: nothing happens. <b>Alert</b>: the event is recorded for a person to review, and it still goes ahead. <b>Block</b>: the program is killed, or its request is refused.</p></div>
+   <div><h3>Why it is hard</h3><p>Write it too narrow and the attack walks past. Write it too broad and it blocks your own app, which in production can be worse than the attack. Every incident below includes a real policy that does exactly that.</p></div>
+  </div>
+ </div>
+</section>
+
+<main class="band rule">
+ <div class="wrap">
+  <div class="step-h"><b>1</b><h2 id="inc-h">Pick an incident</h2></div>
+  <div class="cards" id="cards" role="radiogroup" aria-labelledby="inc-h"></div>
+  <p class="story" id="story"></p>
+  <div class="cluster" id="cluster" aria-label="Pods in this cluster"></div>
+  <p class="legend" aria-hidden="true">During the replay:<i class="o"></i>where the current event happens<i></i>an attack step happened here<i class="b"></i>normal work broken here</p>
+
+  <div class="grid">
+   <section aria-labelledby="pol-h">
+    <div class="step-h"><b>2</b><h2 id="pol-h">Pick a policy</h2></div>
+    <ul class="pols" id="pols" role="radiogroup" aria-labelledby="pol-h"></ul>
+    <div id="poldetail"></div>
+    <details id="edit">
+     <summary>Show the policy, or edit it</summary>
+     <label class="sr" for="yaml">Policy YAML</label>
+     <textarea id="yaml" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+     <div class="row">
+      <button id="runedit" disabled>Replay my edit</button>
+      <button id="restore" class="ghost">Restore the original</button>
+     </div>
+     <p class="note" id="editnote">Editing needs Python, which is still loading.</p>
+    </details>
+    <details id="vdet">
+     <summary>What the verifier says about this policy</summary>
+     <div id="verifier"></div>
+    </details>
+   </section>
+
+   <section aria-labelledby="play-h">
+    <div class="step-h"><b>3</b><h2 id="play-h">Play it back</h2></div>
+    <div class="controls">
+     <button id="play">Play</button>
+     <button id="step" class="ghost">Step</button>
+     <button id="all" class="ghost">Show all</button>
+     <button id="reset" class="ghost">Reset</button>
+     <span class="prog" id="prog"></span>
+    </div>
+    <p class="status" id="status" role="status">Loading Python and the verifier (about 15 MB, once). Until then, verdicts come from the same simulator, run when this page was built.</p>
+    <div class="score" aria-live="off">
+     <div><h3>Attack steps</h3><dl><div class="good"><dt>blocked</dt><dd id="a-block">0</dd></div><div class="mid"><dt>alerted</dt><dd id="a-alert">0</dd></div><div class="bad"><dt>missed</dt><dd id="a-none">0</dd></div></dl></div>
+     <div><h3>Normal work</h3><dl><div class="bad"><dt>broken</dt><dd id="n-block">0</dd></div><div class="mid"><dt>flagged</dt><dd id="n-alert">0</dd></div><div><dt>untouched</dt><dd id="n-none">0</dd></div></dl></div>
+    </div>
+    <p class="headline" id="headline" aria-live="polite"></p>
+    <ol class="tl" id="tl"></ol>
+   </section>
+  </div>
+ </div>
+</main>
+
+<footer class="band rule">
+ <div class="wrap">
+  <p>This page models the policy language, not a kernel. Verdicts come from the project's simulator (<code>src/tetrascribe/verify/simulate.py</code>), the same code that scores the evaluation, running here in Python through Pyodide: it matches each event against the policy's pods, hook, conditions and actions. It does not model kernel versions, timing, rate limits or a real attacker adapting. Each event is judged on its own; in a real incident, stopping an early step often prevents later ones, but an attacker can also try another way.</p>
+  <p>Attacks are described only as the events Tetragon would observe, never as instructions. Addresses come from the ranges reserved for documentation (RFC 5737) or private cluster ranges. Every policy is a model output from <code>outputs/qwen3.5-4b/</code>, copied unedited and labeled with its source and its score in the evaluation. Scenarios and checks: <a href="https://github.com/joelprince2601/tetrascribe/blob/main/scripts/build_simulator.py">scripts/build_simulator.py</a>.</p>
+ </div>
+</footer>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const KIND = {watch: "Watch only", targeted: "Targeted", overbroad: "Over-broad", edit: "Your edit"};
+const VERB = {block: "blocked", alert: "alerted", none: "ignored", unsupported: "not modeled", wait: "waiting"};
+const ACT = {Sigkill: "the process is killed", Override: "the call is refused"};
+const LAYERS = [["syntax", "Syntax"], ["schema", "Tetragon CRD schema"], ["catalog", "Hook catalog"], ["lint", "Blast-radius lint"]];
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let D = null, py = null;
+let S = null, P = 0, result = null, shown = 0, timer = null, edited = null;
+
+function fromUrl() {
+  const q = new URLSearchParams(location.search);
+  const s = Math.max(0, D.scenarios.findIndex(x => x.id === q.get("incident")));
+  const p = Math.min(D.scenarios[s].policies.length - 1, Math.max(0, parseInt(q.get("policy") || "0", 10) || 0));
+  return [s, p];
+}
+function toUrl() {
+  const q = new URLSearchParams({incident: D.scenarios[S].id, policy: String(P)});
+  history.replaceState(null, "", "?" + q);
+}
+
+function cards() {
+  $("cards").innerHTML = D.scenarios.map((s, i) => `<label class="card"><input type="radio" name="scn" value="${i}"${i === S ? " checked" : ""}><b>${esc(s.title)}</b><span>${esc(s.teaser)}</span></label>`).join("");
+}
+function cluster(s) {
+  const by = {};
+  for (const [k, p] of Object.entries(s.pods)) (by[p.namespace] ??= []).push([k, p]);
+  const usesNode = s.events.some(e => !e.pod);
+  $("cluster").innerHTML = Object.entries(by).map(([ns, ps]) => `<div class="ns"><small>namespace ${esc(ns)}</small><div class="pods">` +
+    ps.map(([k, p]) => `<span class="pod" data-pod="${esc(k)}" title="${esc(p.role)}; labels ${esc(Object.entries(p.labels).map(([a, b]) => a + "=" + b).join(", "))}">${esc(k)}</span>`).join("") + "</div></div>").join("") +
+    (usesNode ? `<div class="ns"><small>the node itself</small><div class="pods"><span class="pod" data-pod="node" title="Processes outside any pod: container runtime, kubelet">node processes</span></div></div>` : "");
+}
+function polList(s) {
+  $("pols").innerHTML = s.policies.map((p, i) => { const k = edited !== null && i === P ? "edit" : p.kind; return `<li class="pol"><label><input type="radio" name="pol" value="${i}"${i === P ? " checked" : ""}>` +
+    `<span class="t"><span class="kind ${esc(k)}">${esc(KIND[k])}</span>${esc(p.title)}</span>` +
+    `<small>${esc(p.source.arm_label)}, test item ${esc(p.source.item)}; scored ${p.source.scored_correct ? "correct" : "wrong"} in the evaluation</small></label></li>`; }).join("");
+}
+function polDetail() {
+  const s = D.scenarios[S], p = s.policies[P], src = p.source, c = result && result.check;
+  const rb = edited !== null ? (c && c.readback) : p.result.check.readback;
+  let h = rb ? `<p class="say">${esc(rb)}</p>` : `<p class="say">${edited !== null ? "Your edit." : "This policy has no plain-English read-back: its shape is outside the grammar the read-back uses."}</p>`;
+  h += `<p class="src">${edited !== null ? "You edited a policy" : "Written"} by ${esc(src.arm_label)} for the request <q>${esc(src.request)}</q> (test item ${esc(src.item)}, ${esc(src.set_name)}; <a href="https://github.com/joelprince2601/tetrascribe/blob/main/${esc(src.file)}">${esc(src.file)}</a>). ` +
+    (src.scored_correct ? "The evaluation scored it correct for that request." : `The evaluation scored it wrong for that request: ${esc(src.failure)}.`) + "</p>";
+  $("poldetail").innerHTML = h;
+}
+function verifier() {
+  const c = result && result.check;
+  if (!c) { $("verifier").innerHTML = ""; return; }
+  if (c.refusal) { $("verifier").innerHTML = `<p>A refusal, not a policy: ${esc(c.reason)}</p>`; return; }
+  let h = '<ul class="layers">' + LAYERS.map(([k, n]) => {
+    const v = c.layers ? c.layers[k] : null;
+    return `<li><span>${esc(n)}</span>${v === null || v === undefined ? '<span class="na">n/a</span>' : v ? '<span class="y">pass</span>' : '<span class="n">fail</span>'}</li>`;
+  }).join("") + "</ul>";
+  if (c.findings && c.findings.length) h += '<ul class="finds">' + c.findings.slice(0, 10).map(f => `<li>${esc(f)}</li>`).join("") + "</ul>";
+  h += '<p class="note">The same checks as the <a href="verify.html">policy checker</a>. Passing them does not mean a policy fits this incident: that is what the replay shows.</p>';
+  $("verifier").innerHTML = h;
+}
+
+function outcome(side, v, act, stakes) {
+  if (v === "unsupported") return ["bad", "The simulator cannot model this event for this policy."];
+  if (side === "attack") {
+    if (v === "block") return ["good", `Blocked: ${ACT[act] || "it is stopped"}.`];
+    if (v === "alert") return ["mid", `Alerted, but it still happens: ${stakes}`];
+    return ["bad", `Missed: ${stakes}`];
+  }
+  if (v === "block") return ["bad", `Broken: ${stakes}`];
+  if (v === "alert") return ["calm", "Flagged: a person has to review it, though nothing is wrong."];
+  return ["calm", "Untouched."];
+}
+function timeline() {
+  const s = D.scenarios[S];
+  $("tl").innerHTML = s.events.map((e, i) => {
+    const pod = e.pod ? `${e.pod}, namespace ${s.pods[e.pod].namespace}` : "the node, outside any pod";
+    return `<li class="ev ${esc(e.side)} wait" id="ev${i}"><div class="head"><time>${esc(e.at)}</time><span class="side">${e.side === "attack" ? "Attack step" : "Normal work"}</span><span class="v" id="v${i}">waiting</span></div>` +
+      `<p class="title">${esc(e.title)}</p><p class="meta">${esc(pod)}: <code>${esc(e.detail)}</code></p>` +
+      `<p class="out"><span id="o${i}"></span><button class="why" aria-expanded="false" aria-controls="w${i}">Why?</button></p><ul id="w${i}" hidden></ul></li>`;
+  }).join("");
+}
+function rowsOf() { return result && result.rows; }
+function reveal(i) {
+  const s = D.scenarios[S], e = s.events[i], r = rowsOf()[i];
+  const li = $("ev" + i);
+  li.classList.remove("wait");
+  $("v" + i).className = "v " + r.verdict;
+  $("v" + i).textContent = VERB[r.verdict] || r.verdict;
+  const [cls, text] = outcome(e.side, r.verdict, r.action, e.stakes);
+  $("o" + i).parentNode.className = "out " + cls;
+  $("o" + i).textContent = text;
+  $("w" + i).innerHTML = (r.why || []).map(w => `<li>${esc(w)}</li>`).join("");
+  document.querySelectorAll(".ev.cur").forEach(x => x.classList.remove("cur"));
+  li.classList.add("cur");
+  document.querySelectorAll(".pod.on").forEach(x => x.classList.remove("on"));
+  const pod = document.querySelector(`.pod[data-pod="${e.pod || "node"}"]`);
+  if (pod) {
+    pod.classList.add("on");
+    if (e.side === "normal" && r.verdict === "block") pod.classList.add("broken");
+    if (e.side === "attack") pod.classList.add("hit");
+  }
+}
+function tally() {
+  const s = D.scenarios[S], rows = rowsOf() || [];
+  const c = {attack: {block: 0, alert: 0, none: 0}, normal: {block: 0, alert: 0, none: 0}};
+  for (let i = 0; i < shown; i++) {
+    const v = rows[i].verdict;
+    c[s.events[i].side][v in c.attack ? v : "none"]++;
+  }
+  for (const side of ["attack", "normal"]) for (const v of ["block", "alert", "none"]) $(side[0] + "-" + v).textContent = c[side][v];
+  const total = s.events.length, na = s.events.filter(e => e.side === "attack").length;
+  $("prog").textContent = `${shown} of ${total} events`;
+  const hl = $("headline");
+  if (!rowsOf()) {
+    hl.className = "headline bad";
+    hl.textContent = result && result.check && result.check.refusal ? "This is a refusal, so there is nothing to replay." : "The verifier rejects this policy, so Tetragon would not load it and there is nothing to replay. See what the verifier says.";
+    return;
+  }
+  if (shown < total) { hl.className = "headline"; hl.textContent = shown ? `Event ${shown} of ${total}.` : "Press Play, or Step through one event at a time."; return; }
+  const a = c.attack, n = c.normal;
+  let cls, t;
+  if (n.block) {
+    cls = "bad"; t = `It breaks the app: it blocks ${n.block} of ${total - na} normal events.` + (a.block ? ` It does block ${a.block} of ${na} attack steps.` : " And it does not block the attack.");
+  } else if (a.block) {
+    cls = "good"; t = `It blocks ${a.block} of ${na} attack steps and breaks nothing.` + (a.none ? ` ${a.none} other attack ${a.none === 1 ? "step gets" : "steps get"} through unnoticed.` : "");
+  } else if (a.alert) {
+    cls = "mid"; t = `It records ${a.alert} of ${na} attack steps for a person to review, and blocks nothing.`;
+  } else {
+    cls = "bad"; t = "It does not notice this attack at all.";
+  }
+  if (n.alert) t += ` It also flags ${n.alert} normal ${n.alert === 1 ? "event" : "events"}, which someone has to look at.`;
+  hl.className = "headline " + cls;
+  hl.textContent = t;
+}
+function stop() { clearInterval(timer); timer = null; $("play").textContent = shown >= D.scenarios[S].events.length ? "Play again" : "Play"; }
+function step(follow) {
+  if (!rowsOf()) return false;
+  if (shown >= D.scenarios[S].events.length) return false;
+  reveal(shown);
+  if (follow) { const r = $("ev" + shown).getBoundingClientRect(); if (r.top < 70 || r.bottom > innerHeight) $("ev" + shown).scrollIntoView({block: "nearest", behavior: reduce ? "auto" : "smooth"}); }
+  shown++; tally();
+  return shown < D.scenarios[S].events.length;
+}
+function resetView() {
+  stop(); shown = 0; timeline();
+  document.querySelectorAll(".pod").forEach(x => x.classList.remove("on", "broken", "hit"));
+  tally(); $("play").textContent = "Play";
+  const can = !!rowsOf();
+  for (const id of ["play", "step", "all"]) $(id).disabled = !can;
+}
+function play() {
+  if (timer) { stop(); return; }
+  if (shown >= D.scenarios[S].events.length) resetView();
+  if (!rowsOf()) return;
+  $("play").textContent = "Pause";
+  if (!step(true)) { stop(); return; }
+  timer = setInterval(() => { if (!step(true)) stop(); }, reduce ? 450 : 1000);
+}
+function showAll() { stop(); while (step()); stop(); }
+
+function runPy(text) {
+  py.globals.set("POLICY_TEXT", text);
+  py.globals.set("EVENTS_JSON", JSON.stringify(D.scenarios[S].events.map(e => e.ev)));
+  return JSON.parse(py.runPython("json.dumps(run(POLICY_TEXT, json.loads(EVENTS_JSON)), default=str)"));
+}
+function compute() {
+  const p = D.scenarios[S].policies[P];
+  if (edited !== null && py) { result = runPy(edited); return; }
+  if (py) {
+    result = runPy(p.yaml);
+    const a = JSON.stringify((result.rows || []).map(r => r.verdict)), b = JSON.stringify((p.result.rows || []).map(r => r.verdict));
+    if (a !== b) console.warn("live verdicts differ from the build-time ones", p.source.item, a, b);
+  } else result = p.result;
+}
+function select(s, p, keepEdit) {
+  const changed = s !== S;
+  S = s; P = p;
+  if (!keepEdit) edited = null;
+  if (changed) { cards(); cluster(D.scenarios[S]); $("story").textContent = D.scenarios[S].story; }
+  polList(D.scenarios[S]);
+  if (!keepEdit) $("yaml").value = D.scenarios[S].policies[P].yaml;
+  compute(); polDetail(); verifier(); resetView(); toUrl();
+}
+
+$("cards").addEventListener("change", ev => select(+ev.target.value, 0));
+$("pols").addEventListener("change", ev => select(S, +ev.target.value));
+$("play").addEventListener("click", play);
+$("step").addEventListener("click", () => { stop(); step(true); stop(); });
+$("tl").addEventListener("click", ev => {
+  const b = ev.target.closest(".why");
+  if (!b) return;
+  const open = b.getAttribute("aria-expanded") !== "true";
+  b.setAttribute("aria-expanded", String(open));
+  $(b.getAttribute("aria-controls")).hidden = !open;
+});
+$("all").addEventListener("click", showAll);
+$("reset").addEventListener("click", resetView);
+$("restore").addEventListener("click", () => select(S, P));
+$("runedit").addEventListener("click", () => {
+  if (!py) return;
+  const text = $("yaml").value;
+  edited = text === D.scenarios[S].policies[P].yaml ? null : text;
+  compute(); polList(D.scenarios[S]); polDetail(); verifier(); resetView(); showAll();
+});
+$("yaml").addEventListener("keydown", ev => { if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") $("runedit").click(); });
+
+D = await (await fetch("simulator-scenarios.json")).json();
+const [s0, p0] = fromUrl();
+S = -1;
+select(s0, p0);
+try {
+  const { loadPyodide } = await import("https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs");
+  const p = await loadPyodide();
+  await p.loadPackage(["pyyaml", "jsonschema"]);
+  const zip = new Uint8Array(await (await fetch("py/tetrascribe.zip")).arrayBuffer());
+  p.unpackArchive(zip, "zip", {extractDir: "/lib/tsb"});
+  p.runPython("import sys; sys.path.insert(0, '/lib/tsb')");
+  p.runPython(D.helper);
+  py = p;
+  const verdicts = r => JSON.stringify(((r && r.rows) || []).map(x => x.verdict));
+  const before = verdicts(result);
+  compute(); polDetail(); verifier();
+  if (verdicts(result) !== before) { const n = shown; resetView(); for (let i = 0; i < n; i++) step(); stop(); }
+  $("runedit").disabled = false;
+  $("editnote").textContent = "Edit the YAML and replay it (Ctrl+Enter). The verifier checks it first; a policy it rejects is not replayed.";
+  $("status").textContent = "Live: every verdict is computed in this page by the project's verifier and simulator, running in Python.";
+} catch (err) {
+  $("status").textContent = "Python could not load in this browser (" + (err.message || err) + "). Verdicts shown are from the same simulator, run when the page was built; editing is not available.";
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+# TetraScribe cookbook: Connection to the kubelet's API
+# MITRE ATT&CK: T1613 (Container and Resource Discovery), T1609 (Container Administration Command)
+# Enforcement: it kills the process. Run the audit variant first.
+# Change the namespace: "prod" is an example.
+# What it misses and what trips it by accident: cookbook/index.json, recipe kubelet-api-access
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: "kubelet-api-access-enforce"
+  namespace: "prod"
+spec:
+  kprobes:
+  - call: "tcp_connect"
+    syscall: false
+    args:
+    - index: 0
+      type: "sock"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "DPort"
+        values:
+        - "10250"
+        - "10255"
+      matchActions:
+      - action: Sigkill

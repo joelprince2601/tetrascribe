@@ -1,0 +1,36 @@
+# TetraScribe cookbook: /etc/ld.so.preload changed
+# MITRE ATT&CK: T1574.006 (Hijack Execution Flow: Dynamic Linker Hijacking)
+# Enforcement: it denies the call with EPERM (needs CONFIG_BPF_KPROBE_OVERRIDE and kernel 5.7 or later). Run the audit variant first.
+# Change the namespace: "prod" is an example.
+# What it misses and what trips it by accident: cookbook/index.json, recipe ld-preload-write
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: "ld-preload-write-enforce"
+  namespace: "prod"
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    returnArg:
+      index: 0
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Postfix"
+        values:
+        - "/etc/ld.so.preload"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "2"
+      matchActions:
+      - action: Override
+        argError: -1

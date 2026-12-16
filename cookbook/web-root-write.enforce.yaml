@@ -1,0 +1,38 @@
+# TetraScribe cookbook: File written into the web root (web shell)
+# MITRE ATT&CK: T1505.003 (Server Software Component: Web Shell)
+# Enforcement: it denies the call with EPERM (needs CONFIG_BPF_KPROBE_OVERRIDE and kernel 5.7 or later). Run the audit variant first.
+# Change the namespace: "prod" is an example.
+# What it misses and what trips it by accident: cookbook/index.json, recipe web-root-write
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: "web-root-write-enforce"
+  namespace: "prod"
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    returnArg:
+      index: 0
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values:
+        - "/var/www/"
+        - "/usr/share/nginx/html/"
+        - "/usr/local/apache2/htdocs/"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "2"
+      matchActions:
+      - action: Override
+        argError: -1

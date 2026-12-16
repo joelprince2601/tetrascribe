@@ -1,0 +1,36 @@
+# TetraScribe cookbook: Kernel helper path overwritten (escape)
+# MITRE ATT&CK: T1611 (Escape to Host)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe kernel-helper-write
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "kernel-helper-write-audit"
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    returnArg:
+      index: 0
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Postfix"
+        values:
+        - "/sys/kernel/core_pattern"
+        - "/sys/kernel/modprobe"
+        - "/sys/kernel/uevent_helper"
+        - "/release_agent"
+        - "/binfmt_misc/register"
+        - "/sysrq-trigger"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "2"

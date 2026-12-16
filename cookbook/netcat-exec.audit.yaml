@@ -1,0 +1,28 @@
+# TetraScribe cookbook: netcat or socat started
+# MITRE ATT&CK: T1095 (Non-Application Layer Protocol)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe netcat-exec
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "netcat-exec-audit"
+spec:
+  kprobes:
+  - call: "security_bprm_check"
+    syscall: false
+    args:
+    - index: 0
+      type: "linux_binprm"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Equal"
+        values:
+        - "/bin/nc.openbsd"
+        - "/bin/nc.traditional"
+        - "/usr/bin/nc.openbsd"
+        - "/usr/bin/nc.traditional"
+        - "/usr/bin/nc"
+        - "/usr/bin/ncat"
+        - "/usr/bin/socat"
+        - "/usr/bin/socat1"

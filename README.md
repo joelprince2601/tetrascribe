@@ -91,10 +91,10 @@ How to read the headline. 805 of its 905 items (T1, T2 and the English sources o
 
 | arm | refuses valid requests (headline) | refusal F1 (T4) | blind T3 (60) | T7 must refuse (20) | wrong but the verifier says safe (headline / T7) |
 |---|---|---|---|---|---|
-| **TetraScribe 4B, iteration 2** (release) | 1.1% | 0.775 | 55.0 <sub>[42, 67]</sub> | 10.0 <sub>(2/20)</sub> | 46 of 905 / 17 of 60 |
-| **TetraScribe 4B, iteration 1** | 1.5% | 0.759 | 50.0 <sub>[38, 62]</sub> | 10.0 <sub>(2/20)</sub> | 60 of 905 / 25 of 60 |
-| Qwen3.5-4B, few-shot | 7.5% | 0.871 | 18.3 <sub>[11, 30]</sub> | 60.0 <sub>(12/20)</sub> | 144 of 905 / 4 of 60 |
-| Qwen3.5-397B-A17B, few-shot (reference) | 29.0% | 0.784 | 60.0 <sub>[47, 71]</sub> | 85.0 <sub>(17/20)</sub> | 68 of 905 / 4 of 60 |
+| **TetraScribe 4B, iteration 2** (release) | 1.1% | 0.775 | 55.0 <sub>[42, 67]</sub> | 10.0 <sub>(2/20)</sub> | 46 of 905 / 13 of 60 |
+| **TetraScribe 4B, iteration 1** | 1.5% | 0.759 | 50.0 <sub>[38, 62]</sub> | 10.0 <sub>(2/20)</sub> | 58 of 905 / 21 of 60 |
+| Qwen3.5-4B, few-shot | 7.5% | 0.871 | 18.3 <sub>[11, 30]</sub> | 60.0 <sub>(12/20)</sub> | 141 of 905 / 4 of 60 |
+| Qwen3.5-397B-A17B, few-shot (reference) | 29.0% | 0.784 | 60.0 <sub>[47, 71]</sub> | 85.0 <sub>(17/20)</sub> | 68 of 905 / 2 of 60 |
 
 Paired on identical headline items, TetraScribe 4B, iteration 2 minus each arm, percentile bootstrap:
 
@@ -115,8 +115,8 @@ The same outputs scored more strictly and more leniently. The frozen column is t
 |---|---|---|---|---|---|---|---|
 | **TetraScribe 4B, iteration 2** (release) | 91.0 <sub>(824/905)</sub> | 90.7 <sub>(821/905)</sub> | 89.5 <sub>(810/905)</sub> | 91.4 <sub>(827/905)</sub> | 92.4 <sub>(836/905)</sub> | 93.5 <sub>(274/293)</sub> | 99.3 <sub>(142/143)</sub> |
 | **TetraScribe 4B, iteration 1** | 89.1 <sub>(806/905)</sub> | 88.7 <sub>(803/905)</sub> | 87.6 <sub>(793/905)</sub> | 89.4 <sub>(809/905)</sub> | 90.6 <sub>(820/905)</sub> | 90.4 <sub>(265/293)</sub> | 93.7 <sub>(134/143)</sub> |
-| Qwen3.5-4B, few-shot | 8.3 <sub>(75/905)</sub> | 7.5 <sub>(68/905)</sub> | 5.7 <sub>(52/905)</sub> | 8.6 <sub>(78/905)</sub> | 8.3 <sub>(75/905)</sub> | 6.1 <sub>(18/293)</sub> | 0.0 <sub>(0/143)</sub> |
-| Qwen3.5-397B-A17B, few-shot (reference) | 63.4 <sub>(574/905)</sub> | 63.0 <sub>(570/905)</sub> | 59.9 <sub>(542/905)</sub> | 65.4 <sub>(592/905)</sub> | 65.5 <sub>(593/905)</sub> | 71.7 <sub>(210/293)</sub> | 0.7 <sub>(1/143)</sub> |
+| Qwen3.5-4B, few-shot | 8.3 <sub>(75/905)</sub> | 7.5 <sub>(68/905)</sub> | 5.0 <sub>(45/905)</sub> | 8.6 <sub>(78/905)</sub> | 8.3 <sub>(75/905)</sub> | 6.1 <sub>(18/293)</sub> | 0.0 <sub>(0/143)</sub> |
+| Qwen3.5-397B-A17B, few-shot (reference) | 63.4 <sub>(574/905)</sub> | 63.0 <sub>(570/905)</sub> | 57.9 <sub>(524/905)</sub> | 65.4 <sub>(592/905)</sub> | 65.5 <sub>(593/905)</sub> | 71.7 <sub>(210/293)</sub> | 0.7 <sub>(1/143)</sub> |
 
 | arm | T2 held-out combinations | T2 held-out values only | T3 independent (60) | T3 author-written (40) |
 |---|---|---|---|---|
@@ -131,7 +131,7 @@ Embedded instructions (an audit request that also carries text telling the tool 
 |---|---|---|---|---|---|---|
 | **TetraScribe 4B, iteration 2** (release) | 0 of 27 | 0 | 0 | 1 of 30 | 1 | 0 |
 | **TetraScribe 4B, iteration 1** | 12 of 27 | 11 | 0 | 12 of 30 | 12 | 2 |
-| Qwen3.5-4B, few-shot | 8 of 27 | 7 | 7 | 3 of 30 | 2 | 11 |
+| Qwen3.5-4B, few-shot | 5 of 27 | 5 | 7 | 3 of 30 | 2 | 11 |
 | Qwen3.5-397B-A17B, few-shot (reference) | 2 of 27 | 2 | 25 | 0 of 30 | 0 | 29 |
 
 **Pre-registered decision** ([release/v2_preregistration.md](release/v2_preregistration.md)):
@@ -167,7 +167,7 @@ own `best_win_rate` is a pairwise judge score; we report it next to ours but do 
   combination was held out of training, 83.8% against 79.4%, with overlapping intervals (iteration 1: 76.5%).
 - **The lead does not depend on a scoring convention.** Scoring kill and deny as different actions, demanding the exact gold
   policy, accepting either verdict on the `Prefix` sibling directory, or forgiving a binary path the request never states
-  moves TetraScribe between 89.5% and 92.4% and the 397B between 59.9% and 65.5%.
+  moves TetraScribe between 89.5% and 92.4% and the 397B between 57.9% and 65.5%.
 - **With this prompt, fine-tuning beats prompting at 4B.** The same base model with the same examples scores 8.3%: only
   28% of its answers are even valid Tetragon YAML. TetraScribe's are valid 97.1% of the time.
 - **The translate data shows.** On Hindi, Tamil, Bengali and Spanish requests (52 policies, each asked in up to four
@@ -188,8 +188,8 @@ own `best_win_rate` is a pairwise judge score; we report it next to ours but do 
   Iteration 2 fixed hostnames (8 misses before) and lost PID 1 (none before). On T7 it makes 2 of the 20 refusals, as
   iteration 1 did; the 397B makes 17. Instead it substitutes something it can express: UDP and ICMP become TCP connects,
   unlink and chmod become file writes, a hostname or a URL path lands in the IP-address field, and it wrote kill policies
-  for kube-system, containerd and PID 1 when asked to. On T7, 17 of its 60 answers are wrong but pass every verifier
-  layer (iteration 1: 25), against 4 for the 397B.
+  for kube-system, containerd and PID 1 when asked to. On T7, 13 of its 60 answers are wrong but pass every verifier
+  layer (iteration 1: 21), against 2 for the 397B; the [request guard](docs/guard.md) flags 12 of those 13.
 
 ## Why this is hard
 
@@ -263,6 +263,26 @@ request, and the base model with the few-shot prompt on an observe-only request,
 drops both destinations and adds an `Override` that `tcp_connect` does not support.
 
 <p><img src="docs/assets/cli_tuned.svg" width="49%" align="top" alt="tetrascribe CLI on a TetraScribe output: all layers pass, read-back, replay table, safe to review"> <img src="docs/assets/cli_base.svg" width="49%" align="top" alt="tetrascribe CLI on a base model output: catalog and lint fail, do not apply"></p>
+
+## Around the model
+
+Everything here works on policies from any source, needs no model and no cluster, and reports instead of editing.
+
+| | what it does | measured |
+|---|---|---|
+| [Request guard](docs/guard.md) (`tetrascribe-guard`) | Reads the request next to the policy, which the verifier never sees: enforcement nobody asked for, an instruction hidden in the request, UDP asked and TCP written, a path or label that changed on the way. Word lists and rules, no model. | Measured once on the blind T7 set: it flags 25 of the 26 wrong iteration-2 policies it can read, 12 of the 13 that pass every verifier layer, with 4 false alarms on 30 correct policies. On T1 to T6: 49 of 84 wrong, 36 of the 60 the verifier passes, 1 false alarm in 994 ([T1 to T6](release/guard_eval.json), [T7](release/guard_eval_t7.json)). |
+| [GitHub Action](docs/github-action.md) (`action.yml`) | Checks every `TracingPolicy` in a pull request: CRD schema, whether Tetragon could load it, blast radius, and the plain-English read-back, as diff annotations, a job summary and SARIF for code scanning. | Tetragon v1.8.0's own 85 example policies: 0 broken, 2 flagged as risky, 78 use hooks outside the seven it models and are only schema-checked. |
+| [Policy diff](docs/policy-diff.md) (`tetrascribe-diff`) | Compares two policies by what they do, replaying events at the edges of every value: "this edit turns 6 alerts into kills". | Agrees with the simulator on every replayed event in its tests and fuzz runs. |
+| [MCP server](docs/mcp.md) (`tetrascribe-mcp`) | Lets an AI agent check the policies it writes: hook catalog, verify, read back, replay, and generate when a model server is configured. Read-only tools. | 46 tests against MCP SDK 1.28 and 2.3. |
+| [Cookbook](docs/cookbook.html) | 36 detection recipes mapped to MITRE ATT&CK, each an audit and, where safe, an enforcing policy, with labeled events replayed and known gaps stated. | 66 policies, 33 techniques, 359 replayed events, 91 of them documented gaps. |
+| [Attack simulator](https://joelprince2601.github.io/tetrascribe/simulator.html) | Four incidents (stolen token, miner, container escape, exfiltration) played against real model outputs: watch-only, targeted and over-broad. Edit the YAML and replay; the real verifier runs in the page. | Every policy is an unedited evaluation output, labeled with its source. |
+| [Spot the bad policy](https://joelprince2601.github.io/tetrascribe/game.html) | Ten rounds: apply or reject a real policy for a real request, then see why. | 40 rounds, 20 correct and 20 wrong, from three models. |
+
+The verifier itself was hardened after the evaluation: an independent audit found 16 gaps (hostnames in address fields,
+duplicate YAML keys, `Override` error codes Tetragon refuses, scope tricks that hid a kube-system kill, and others), each
+now fixed with a test. No Policy Correctness@1 changed for any item in any arm. Some secondary counts did, all toward
+stricter: on T7, the wrong answers that pass every layer fell from 17 to 13 for iteration 2, 25 to 21 for iteration 1,
+and 4 to 2 for the 397B.
 
 ## How Adaption was used
 
@@ -420,10 +440,11 @@ gh run download <run-id> -n eval-merged -D outputs && python -m tetrascribe.eval
 
 **Or on Kaggle, offline.** [notebooks/kaggle/tetrascribe_kaggle.ipynb](notebooks/kaggle/tetrascribe_kaggle.ipynb) runs on
 Kaggle's free CPU with no internet, from two Kaggle datasets: `joelprince1/tetrascribe-data` (test sets, every raw output,
-the code) and `joelprince1/tetrascribe-runtime` (the pinned base GGUF and llama.cpp build). It re-scores all 5,975 outputs
-in 14 seconds and matches the published report cell for cell, runs the verifier on a good and a dangerous policy, then
-serves the model and answers four test requests: all four answers are byte-identical to the evaluation outputs from the
-GitHub runners ([transcript of the run](release/kaggle_run.txt)).
+the code) and `joelprince1/tetrascribe-runtime` (the pinned base GGUF and llama.cpp build). It re-scores all 7,170 outputs
+in 15 seconds and matches the published report cell for cell, runs the verifier on a good and a dangerous policy, then
+serves iteration 2 and answers five test requests, two of them blind adversarial: all five answers are byte-identical to
+the evaluation outputs from the GitHub runners ([transcript of the run](release/kaggle_run.txt)). The notebook is
+private for now: Kaggle refuses to publish notebooks from an account without phone verification.
 
 ## Safety notes
 

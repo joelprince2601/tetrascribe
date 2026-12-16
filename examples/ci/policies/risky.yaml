@@ -1,0 +1,77 @@
+# Every field is valid for the Tetragon v1.8.0 CRD schema. None of the three does what its author probably meant.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: protect-etc
+spec:
+  kprobes:
+  - call: security_file_permission
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: file
+    - index: 1
+      type: int
+    returnArg:
+      index: 0
+      type: int
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: Prefix
+        values:
+        - /etc
+      - index: 1
+        operator: Equal
+        values:
+        - "2"
+      matchActions:
+      - action: Sigkill
+---
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: payments-no-shell
+  namespace: payments # dropped by Kubernetes: this kind is cluster-wide
+spec:
+  podSelector:
+    matchLabels:
+      app: api
+  kprobes:
+  - call: security_bprm_check
+    syscall: false
+    args:
+    - index: 0
+      type: linux_binprm
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: Equal
+        values:
+        - /bin/sh
+      matchActions:
+      - action: Sigkill
+---
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: duplicate-key
+spec:
+  kprobes:
+  - call: security_bprm_check
+    syscall: false
+    args:
+    - index: 0
+      type: linux_binprm
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: Equal
+        values:
+        - /usr/bin/nc
+      matchArgs:
+      - index: 0
+        operator: Prefix
+        values:
+        - /tmp/

@@ -1,7 +1,7 @@
 """Five-layer verifier. `verify_text` is the single entry point used by the gate, eval and CLI."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 from ..ir import IR, ir_equal
@@ -40,7 +40,8 @@ class VerifyResult:
         return self.syntax_ok and self.schema_ok and self.catalog_ok
 
     def to_dict(self) -> dict[str, Any]:
-        d = asdict(self)
+        """Every field except the parsed document, which is untrusted and never copied here."""
+        d = asdict(replace(self, doc=None))
         d.pop("doc", None)
         d["valid"] = self.valid
         return d

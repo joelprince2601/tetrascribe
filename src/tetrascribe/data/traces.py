@@ -13,6 +13,7 @@ import yaml
 from ..catalog import MAY_READ, MAY_WRITE
 from ..ir import IR, ir_id
 from ..render import render
+from ..verify.catalog_check import port_range
 from ..verify.simulate import simulate
 from . import pools as P
 
@@ -70,10 +71,29 @@ def _path_variants(op: str, vals: list[str], rng: random.Random) -> tuple[list[s
 
 
 def _adjacent_ip(value: str) -> tuple[str, str]:
+    """(an address inside the network, the nearest address outside it). For a /0, which has no outside address in
+    its own family, the outside address is taken from the other family."""
     net = ipaddress.ip_network(value, strict=False)
     inside = net.network_address + (1 if net.num_addresses > 2 else 0)
-    after = net.broadcast_address + 1 if net.broadcast_address < ipaddress.ip_address("255.255.255.254") else net.network_address - 1
+    if net.prefixlen == 0:
+        return str(inside), "2001:db8::1" if net.version == 4 else "192.0.2.1"
+    top = ipaddress.ip_address("255.255.255.254") if net.version == 4 else ipaddress.ip_address("ffff:ffff:ffff:ffff:ffff:ffff:ffff:fffe")
+    after = net.broadcast_address + 1 if net.broadcast_address < top else net.network_address - 1
     return str(inside), str(after)
+
+
+def _covered(values: list[str], port: int) -> bool:
+    return any(lo <= port <= hi for lo, hi in map(port_range, values))
+
+
+def _free_port(values: list[str], start: int) -> int | None:
+    """The first port in 1-65535 from `start` upward (then downward) that none of the values covers; None if they
+    cover every port."""
+    start = min(max(start, 1), 65535)
+    for p in list(range(start, 65536)) + list(range(start - 1, 0, -1)):
+        if not _covered(values, p):
+            return p
+    return None
 
 
 def _base(rng: random.Random, ir: IR, t: str) -> Event:
@@ -131,12 +151,25 @@ def _egress_events(rng: random.Random, ir: IR) -> list[Event]:
         inside, _ = _adjacent_ip(rng.choice(ops["NotDAddr"]))
         addr_in, addr_out = "203.0.113.50", inside
     if "DPort" in ops:
-        port_in = int(rng.choice(ops["DPort"]))
-        port_out = port_in + 1 if str(port_in + 1) not in ops["DPort"] else port_in + 2
+        v = rng.choice(ops["DPort"])
+        if not any(":" in x for x in ops["DPort"]):  # single ports: unchanged, so every committed trace reproduces
+            port_in = int(v)
+            port_out = port_in + 1 if str(port_in + 1) not in ops["DPort"] else port_in + 2
+            if port_out > 65535:  # no port above 65535: the nearest uncovered one below
+                port_out = _free_port(ops["DPort"], port_in - 1)
+        else:  # a 'min:max' range: its first port inside, the first uncovered port after it outside
+            lo, hi = port_range(v)
+            port_in, port_out = lo, _free_port(ops["DPort"], hi + 1 if hi < 65535 else lo - 1)
     if "NotDPort" in ops:
-        port_out = int(rng.choice(ops["NotDPort"]))
-        port_in = 31337
+        v = rng.choice(ops["NotDPort"])
+        if not any(":" in x for x in ops["NotDPort"]):
+            port_out = int(v)
+            port_in = 31337
+        else:
+            port_out = port_range(v)[0]
+            port_in = _free_port(ops["NotDPort"], 31337)
     combos = [(addr_in, port_in), (addr_in, port_in), (addr_out, port_in), (addr_in, port_out), (addr_out, port_out)]
+    combos = [(a, p) for a, p in combos if p is not None]  # port ranges can leave no port inside or none outside
     evs = []
     for a, p in combos:
         e = _base(rng, ir, "connect")

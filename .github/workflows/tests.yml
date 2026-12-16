@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -e ".[dev]" httpx zstandard
+      - run: pip install -e ".[dev,mcp]" httpx zstandard
       - name: Frozen test sets are intact
         run: python -m tetrascribe.freeze --check
       - run: pytest -q

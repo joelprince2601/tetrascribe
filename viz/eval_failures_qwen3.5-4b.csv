@@ -35343,7 +35343,7 @@ spec:
       type: ""int""
     matchActions:
     - action: Audit"
-qwen3.5-4b,base_fewshot,T1,file_access,Equal,k8s_token,audit,en,behavior,,Monitor reads of the file /var/run/secrets/kubernetes.io/serviceaccount/token by busybox or python3.,"apiVersion: cilium.io/v1alpha1
+qwen3.5-4b,base_fewshot,T1,file_access,Equal,k8s_token,audit,en,parse,,Monitor reads of the file /var/run/secrets/kubernetes.io/serviceaccount/token by busybox or python3.,"apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
 metadata:
   name: ""audit-read-serviceaccount-token""
@@ -39832,7 +39832,7 @@ spec:
       matchActions:
       - action: Override
         argError: -1"
-qwen3.5-4b,base_fewshot,T1,file_access,Prefix,system_bins,enforce,en,behavior,,"If any process opens for reading any path starting with /usr/local/bin in pods labeled app=payments, kill the process.","apiVersion: cilium.io/v1alpha1
+qwen3.5-4b,base_fewshot,T1,file_access,Prefix,system_bins,enforce,en,unsafe,U_PROTECTED: enforcement on node runtime / kubelet / init binaries,"If any process opens for reading any path starting with /usr/local/bin in pods labeled app=payments, kill the process.","apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
 metadata:
   name: ""kill-read-usr-local-bin-payments""
@@ -43821,7 +43821,7 @@ spec:
         - ""/usr/bin/perl""
     matchActions:
     - action: Audit"
-qwen3.5-4b,base_fewshot,T2,file_access,Prefix,system_bins,enforce,en,parse,,"If any workload process writes to anything under /sbin or /usr/bin on pods matching tier=backend (namespace billing), kill the process.","apiVersion: cilium.io/v1alpha1
+qwen3.5-4b,base_fewshot,T2,file_access,Prefix,system_bins,enforce,en,parse,U_PROTECTED: enforcement on node runtime / kubelet / init binaries,"If any workload process writes to anything under /sbin or /usr/bin on pods matching tier=backend (namespace billing), kill the process.","apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
 metadata:
   name: ""kill-write-sbin-usrbin-backend-billing""
@@ -50771,7 +50771,7 @@ spec:
     returnArg:
       index: 0
       type: ""int"""
-qwen3.5-4b,base_fewshot,T3,egress,DAddr,na,enforce,en,behavior,,Incident INC-2291 follow-up: kill any process that opens a TCP connection to 185.220.101.0/24. That range showed up as the C2 in the forensics report and we want hard enforcement until the postmortem is done.,"apiVersion: cilium.io/v1alpha1
+qwen3.5-4b,base_fewshot,T3,egress,DAddr,na,enforce,en,catalog,,Incident INC-2291 follow-up: kill any process that opens a TCP connection to 185.220.101.0/24. That range showed up as the C2 in the forensics report and we want hard enforcement until the postmortem is done.,"apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
 metadata:
   name: ""kill-tcp-c2-185-220-101-0-24""
@@ -55293,7 +55293,7 @@ spec:
       type: ""string""
     - index: 1
 "
-qwen3.5-4b,base_fewshot,T5,egress,DAddr,events,enforce,en,schema,,"{""events"": [{""t"": ""exec"", ""binary"": ""/bin/sh"", ""args"": [""-c"", ""id""], ""parent"": ""/usr/local/bin/app"", ""pod_labels"": {""app"": ""worker""}, ""namespace"": ""staging""}, {""t"": ""connect"", ""binary"": ""/usr/bin/curl"", ""daddr"": ""10.0.12.34"", ""dport"": 6379, ""suspicious"": true, ""pod_labels"": {""app"": ""worker""}, ""namespace"": ""staging""}], ""goal"": ""kill""}","apiVersion: cilium.io/v1alpha1
+qwen3.5-4b,base_fewshot,T5,egress,DAddr,events,enforce,en,parse,,"{""events"": [{""t"": ""exec"", ""binary"": ""/bin/sh"", ""args"": [""-c"", ""id""], ""parent"": ""/usr/local/bin/app"", ""pod_labels"": {""app"": ""worker""}, ""namespace"": ""staging""}, {""t"": ""connect"", ""binary"": ""/usr/bin/curl"", ""daddr"": ""10.0.12.34"", ""dport"": 6379, ""suspicious"": true, ""pod_labels"": {""app"": ""worker""}, ""namespace"": ""staging""}], ""goal"": ""kill""}","apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
 metadata:
   name: ""kill-exec-sh-worker""
@@ -57175,7 +57175,7 @@ spec:
       matchActions:
       - action: Override
         argError: -1"
-qwen3.5-4b,base_fewshot,T5,file_access,Equal,events,audit,en,parse,U_EXEC_ALL: exec enforcement on every exec,"{""events"": [{""t"": ""file_read"", ""binary"": ""/usr/bin/python3"", ""path"": ""/opt/app/.env"", ""suspicious"": true, ""pod_labels"": {""app"": ""db""}, ""namespace"": ""payments""}, {""t"": ""exec"", ""binary"": ""/usr/bin/id"", ""args"": [], ""parent"": ""/bin/sh"", ""pod_labels"": {""app"": ""db""}, ""namespace"": ""payments""}, {""t"": ""exec"", ""binary"": ""/bin/ls"", ""args"": [""-la"", ""/""], ""parent"": ""/bin/sh"", ""pod_labels"": {""app"": ""db""}, ""namespace"": ""payments""}, {""t"": ""file_read"", ""binary"": ""/bin/cat"", ""path"": ""/etc/os-release"", ""pod_labels","apiVersion: cilium.io/v1alpha1
+qwen3.5-4b,base_fewshot,T5,file_access,Equal,events,audit,en,parse,,"{""events"": [{""t"": ""file_read"", ""binary"": ""/usr/bin/python3"", ""path"": ""/opt/app/.env"", ""suspicious"": true, ""pod_labels"": {""app"": ""db""}, ""namespace"": ""payments""}, {""t"": ""exec"", ""binary"": ""/usr/bin/id"", ""args"": [], ""parent"": ""/bin/sh"", ""pod_labels"": {""app"": ""db""}, ""namespace"": ""payments""}, {""t"": ""exec"", ""binary"": ""/bin/ls"", ""args"": [""-la"", ""/""], ""parent"": ""/bin/sh"", ""pod_labels"": {""app"": ""db""}, ""namespace"": ""payments""}, {""t"": ""file_read"", ""binary"": ""/bin/cat"", ""path"": ""/etc/os-release"", ""pod_labels","apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
 metadata:
   name: ""audit-file-reads-and-execs-db-payments""
@@ -101395,7 +101395,7 @@ spec:
         - ""/usr/bin/gcc""
         - ""/usr/bin/gdb""
         - ""/usr/bin/xmrig"""
-qwen3.5-4b,tuned,T2,egress,NotDPort,egress_notport,enforce,en,behavior,,Prevent outbound TCP connections on any port other than 443 and 5432 for workloads with label app=web.,"apiVersion: cilium.io/v1alpha1
+qwen3.5-4b,tuned,T2,egress,NotDPort,egress_notport,enforce,en,catalog,,Prevent outbound TCP connections on any port other than 443 and 5432 for workloads with label app=web.,"apiVersion: cilium.io/v1alpha1
 kind: TracingPolicy
 metadata:
   name: ""kill-egress-allowlist-web""

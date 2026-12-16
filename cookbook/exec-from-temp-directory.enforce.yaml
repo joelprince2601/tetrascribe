@@ -1,0 +1,28 @@
+# TetraScribe cookbook: Program run from /tmp, /var/tmp or /dev/shm (dropped miner)
+# MITRE ATT&CK: T1496.001 (Resource Hijacking: Compute Hijacking), T1105 (Ingress Tool Transfer)
+# Enforcement: it denies the call with EPERM (needs CONFIG_BPF_KPROBE_OVERRIDE and kernel 5.7 or later). Run the audit variant first.
+# Change the namespace: "prod" is an example.
+# What it misses and what trips it by accident: cookbook/index.json, recipe exec-from-temp-directory
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: "exec-from-temp-directory-enforce"
+  namespace: "prod"
+spec:
+  kprobes:
+  - call: "security_bprm_check"
+    syscall: false
+    args:
+    - index: 0
+      type: "linux_binprm"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values:
+        - "/tmp/"
+        - "/var/tmp/"
+        - "/dev/shm/"
+      matchActions:
+      - action: Override
+        argError: -1

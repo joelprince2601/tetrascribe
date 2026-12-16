@@ -1,0 +1,28 @@
+# TetraScribe cookbook: Process attached to with ptrace
+# MITRE ATT&CK: T1055.008 (Process Injection: Ptrace System Calls)
+# Enforcement: it denies the call with EPERM (needs CONFIG_BPF_KPROBE_OVERRIDE). Run the audit variant first.
+# Change the namespace: "prod" is an example.
+# What it misses and what trips it by accident: cookbook/index.json, recipe ptrace-injection
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicyNamespaced
+metadata:
+  name: "ptrace-injection-enforce"
+  namespace: "prod"
+spec:
+  kprobes:
+  - call: "sys_ptrace"
+    syscall: true
+    args:
+    - index: 2
+      type: "int"
+    selectors:
+    - matchBinaries:
+      - operator: "NotIn"
+        values:
+        - "/usr/bin/gdb"
+        - "/usr/bin/strace"
+        - "/go/bin/dlv"
+        - "/usr/local/bin/dlv"
+      matchActions:
+      - action: Override
+        argError: -1

@@ -1,0 +1,88 @@
+name: "TetraScribe: check Tetragon policies"
+description: "Checks TracingPolicy YAML in pull requests: schema, load errors, blast radius, and a plain-English read-back. No model, no cluster."
+author: "TetraScribe"
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  paths:
+    description: "Globs relative to the repository root, one per line. A directory means every .yaml and .yml file below it. A line that starts with ! excludes. A pattern that matches no file counts as a warning."
+    default: |
+      **/*.yaml
+      **/*.yml
+  fail-on:
+    description: "Lowest level that fails the step: error (broken policies), warning (also dangerous ones), notice (also anything this verifier cannot judge), or never."
+    default: "warning"
+  annotations:
+    description: "true or false: annotations on the pull request diff."
+    default: "true"
+  summary:
+    description: "true or false: the job summary with a read-back of every policy."
+    default: "true"
+
+outputs:
+  sarif-file:
+    description: "Path of the SARIF 2.1.0 file, for github/codeql-action/upload-sarif. Empty if the check stopped before writing it."
+    value: ${{ steps.check.outputs.sarif-file }}
+  policies:
+    description: "Number of policies found."
+    value: ${{ steps.check.outputs.policies }}
+  errors:
+    description: "Number of errors."
+    value: ${{ steps.check.outputs.errors }}
+  warnings:
+    description: "Number of warnings, path patterns that matched no file included."
+    value: ${{ steps.check.outputs.warnings }}
+  notices:
+    description: "Number of notices."
+    value: ${{ steps.check.outputs.notices }}
+
+runs:
+  using: composite
+  steps:
+    - id: python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.12"
+        update-environment: false # leave the caller's Python alone
+
+    # The repository being checked is untrusted. Python runs with -P and from another folder while installing, so a yaml.py
+    # or pip.py in the pull request is never imported. Inputs reach the shell as variables, never as ${{ }} in a script.
+    # Every package is pinned, its dependencies included, and installed from wheels only, so no build script runs. Each use
+    # of the action gets its own folder, so two uses in one job do not overwrite each other's SARIF file.
+    - id: install
+      name: Install the verifier
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        PY: ${{ steps.python.outputs.python-path }}
+        SRC: ${{ github.action_path }}
+      run: |
+        lib=$(mktemp -d "$RUNNER_TEMP/tetrascribe-ci.XXXXXX")
+        "$PY" -P -m pip install --quiet --disable-pip-version-check --no-deps --only-binary :all: --target "$lib" \
+          "PyYAML==6.0.4" "jsonschema==4.26.0" "jsonschema-specifications==2025.9.1" "referencing==0.37.0" \
+          "rpds-py==2026.9.1" "attrs==26.1.0" "typing-extensions==4.16.0"
+        cp -R "$SRC/src/tetrascribe" "$lib/"
+        echo "lib=$lib" >> "$GITHUB_OUTPUT"
+
+    - id: check
+      name: Check the policies
+      shell: bash
+      env:
+        PY: ${{ steps.python.outputs.python-path }}
+        LIB: ${{ steps.install.outputs.lib }}
+        PYTHONDONTWRITEBYTECODE: "1"
+        TS_PATHS: ${{ inputs.paths }}
+        TS_FAIL_ON: ${{ inputs.fail-on }}
+        TS_ANNOTATIONS: ${{ inputs.annotations }}
+        TS_SUMMARY: ${{ inputs.summary }}
+      run: |
+        sarif="$LIB/policies.sarif"
+        args=(--root "$GITHUB_WORKSPACE" --paths-from-env TS_PATHS "--fail-on=$TS_FAIL_ON" --sarif "$sarif")
+        case "$TS_ANNOTATIONS" in true) args+=(--annotations) ;; false) ;; *) echo "annotations must be true or false" >&2; exit 2 ;; esac
+        case "$TS_SUMMARY" in true) args+=(--summary "$GITHUB_STEP_SUMMARY") ;; false) ;; *) echo "summary must be true or false" >&2; exit 2 ;; esac
+        status=0
+        PYTHONPATH="$LIB" "$PY" -P -m tetrascribe.ci "${args[@]}" || status=$?
+        if [ -f "$sarif" ]; then echo "sarif-file=$sarif" >> "$GITHUB_OUTPUT"; fi
+        exit "$status"

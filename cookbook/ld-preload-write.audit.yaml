@@ -1,0 +1,31 @@
+# TetraScribe cookbook: /etc/ld.so.preload changed
+# MITRE ATT&CK: T1574.006 (Hijack Execution Flow: Dynamic Linker Hijacking)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe ld-preload-write
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "ld-preload-write-audit"
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    returnArg:
+      index: 0
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Postfix"
+        values:
+        - "/etc/ld.so.preload"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "2"

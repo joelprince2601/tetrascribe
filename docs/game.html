@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Would you apply this? A TetraScribe game</title>
+<meta name="description" content="Ten rounds. Each shows a security request and a Tetragon policy a model really wrote for it. Decide whether you would apply it, then see the project's verifier verdict, a plain-English read-back and the reason. No accounts; your score stays in your browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e8eef1);--mute:light-dark(#5b6670,#9fb0ba);--red:#e3120b;--slate:light-dark(#2e6f8e,#6fb3d2);--panel:light-dark(#e3ecf0,#18252c);--rule:light-dark(#c9d3d8,#2a3a43);--ok:light-dark(#1f7a4a,#5fd39a);--bad:light-dark(#b3261e,#ff7b72);--code:light-dark(#f4f7f8,#0b1215)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;overflow-wrap:break-word}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,4.6vw,52px);max-width:22ch}
+h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:8px}
+h3{font-size:19px;margin:18px 0 6px}
+a{color:var(--slate)}
+p{margin:.45em 0;max-width:72ch}
+code{font:13.5px "JetBrains Mono",ui-monospace,monospace}
+.band{padding-block:clamp(22px,3.6vw,48px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1000px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;padding:6px 12px;margin-bottom:18px}
+.lede{font-size:18px;color:var(--mute);margin-top:14px}
+.nav{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:14px;font-size:15px}
+.nav a{padding:10px 0}
+.rule{border-top:1px solid var(--rule)}
+.note{font-size:14px;color:var(--mute)}
+button{font:inherit;font-size:16px;cursor:pointer;min-height:44px;padding:9px 16px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:600}
+button.ghost{background:var(--bg);color:var(--ink);border-color:var(--rule)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+kbd{font:12px "JetBrains Mono",ui-monospace,monospace;border:1px solid currentColor;padding:0 4px;margin-left:6px;opacity:.7}
+@media(hover:none){kbd{display:none}}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px 32px;border-top:2px solid var(--ink);padding-top:12px;margin-top:6px}
+.how p{font-size:15px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:14px;color:var(--mute)}
+.meta h2{color:var(--ink);margin:0}
+.dots{display:flex;gap:4px;flex-wrap:wrap}
+.dot{width:22px;height:8px;background:var(--rule)}
+.dot.cur{background:var(--ink)}.dot.y{background:var(--ok)}.dot.n{background:var(--bad)}
+.req{font-family:"Source Serif 4",Georgia,serif;font-size:clamp(19px,2.2vw,23px);line-height:1.35;border-left:4px solid var(--red);padding-left:14px;margin:10px 0 4px;overflow-wrap:anywhere}
+.tr{font-size:14px;color:var(--mute);margin:4px 0 0 18px}
+.lab{font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin-top:18px}
+pre{background:var(--code);border:1px solid var(--rule);padding:12px;font:13px/1.5 "JetBrains Mono",ui-monospace,monospace;overflow:auto;max-height:60vh;margin:6px 0 0;white-space:pre;tab-size:2}
+.choose{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;max-width:520px}
+.choose button{min-height:56px;font-size:18px}
+#apply{background:var(--ok);border-color:var(--ok);color:#fff}
+#reject{background:var(--bad);border-color:var(--bad);color:#fff}
+@media(prefers-color-scheme:dark){#apply,#reject{color:#10191e}}
+.guide{margin-top:14px;border-top:1px solid var(--rule);padding-top:6px}
+.guide summary{cursor:pointer;font-weight:600;min-height:36px;padding:6px 0}
+.guide dl{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr);gap:6px 14px;font-size:14.5px;margin:8px 0 0}
+.guide dt{font:13px "JetBrains Mono",ui-monospace,monospace;padding-top:2px}
+.guide dd{margin:0}
+@media(max-width:600px){.guide dl{grid-template-columns:minmax(0,1fr)}.guide dd{margin-bottom:8px}}
+.reveal{margin-top:20px;border-top:2px solid var(--ink);padding-top:10px}
+.res{font-family:"Source Serif 4",Georgia,serif;font-size:clamp(26px,3vw,36px);line-height:1.1;margin:6px 0}
+.res.y{color:var(--ok)}.res.n{color:var(--bad)}
+.ans{font-size:16px}
+.kindt{font-weight:600}
+.say{font-family:"Source Serif 4",Georgia,serif;font-size:19px;line-height:1.35;margin:4px 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{font-size:13px;padding:2px 8px;border:1px solid var(--rule)}
+.chip.y{color:var(--ok);border-color:currentColor}.chip.n{color:var(--bad);border-color:currentColor}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;border-bottom:1px solid var(--ink)}
+.reveal td:first-child{overflow-wrap:anywhere}
+.v-block{color:var(--red);font-weight:600}.v-alert{color:var(--slate);font-weight:600}.v-none{color:var(--mute)}
+.src{font-size:14px;color:var(--mute)}
+.score{font-family:"Source Serif 4",Georgia,serif;font-size:clamp(48px,7vw,80px);line-height:1;margin:6px 0}
+.kinds td:nth-child(2),.kinds td:nth-child(3),.kinds th:nth-child(2),.kinds th:nth-child(3){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kinds tr.miss td:first-child b{color:var(--bad)}
+.kinds small{display:block;color:var(--mute);font-size:13px}
+.missed li{margin:8px 0}
+.missed q{font-family:"Source Serif 4",Georgia,serif}
+.copy{font-size:14px;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+footer p{font-size:14px;color:var(--mute)}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <span class="tab">TetraScribe</span>
+  <h1>Would you apply this?</h1>
+  <p class="lede">Someone asked for a security policy in plain words. A model wrote one. Would you let it loose on a production cluster? Decide, then see what the project's verifier says, and why.</p>
+  <nav class="nav" aria-label="TetraScribe pages"><a href="simulator.html">Attack simulator</a><a href="verify.html">Check your own policy</a><a href="index.html">Results explorer</a><a href="https://github.com/joelprince2601/tetrascribe">Code and data</a></nav>
+ </div>
+</header>
+
+<main class="band rule">
+ <div class="wrap">
+  <section id="intro" aria-labelledby="intro-h">
+   <h2 id="intro-h">How it works</h2>
+   <div class="how">
+    <div><p><b>Ten rounds.</b> Each shows a request from the project's frozen test sets and a Tetragon policy that a model really wrote for it: TetraScribe, its base model or a 397B model. Nothing is edited.</p></div>
+    <div><p><b>Apply</b> if the policy does what was asked, and nothing dangerous. <b>Reject</b> if it does something else, too much, too little, or should not exist. The answer comes from the project's scorer, not from a person.</p></div>
+    <div><p><b>No accounts.</b> Your scores stay in this browser. The game number is in the link, so a friend who opens it gets the same ten rounds.</p></div>
+   </div>
+   <p class="note" id="gameinfo"></p>
+   <div class="row"><button id="start">Start game</button><a id="newgame" href="#">Or start a different game</a></div>
+   <p class="note" id="stats"></p>
+  </section>
+
+  <section id="round" hidden aria-labelledby="round-h">
+   <div class="meta"><h2 id="round-h" tabindex="-1">Round 1 of 10</h2><span id="scoreline"></span><span class="dots" id="dots" aria-hidden="true"></span></div>
+   <p class="lab" id="reqlab">The request</p>
+   <p class="req" id="req"></p>
+   <p class="tr" id="tr" hidden></p>
+   <p class="lab">The policy the model wrote</p>
+   <pre id="yaml" tabindex="0" aria-label="Policy YAML"></pre>
+   <div class="choose" id="choose">
+    <button id="apply" aria-keyshortcuts="A">Apply<kbd>A</kbd></button>
+    <button id="reject" aria-keyshortcuts="R">Reject<kbd>R</kbd></button>
+   </div>
+   <details class="guide" id="guide">
+    <summary>How to read a policy (one minute)</summary>
+    <dl>
+     <dt>kind: TracingPolicy</dt><dd>Applies to the whole cluster. <code>TracingPolicyNamespaced</code>, with <code>metadata.namespace</code>, applies to one namespace only.</dd>
+     <dt>podSelector / matchLabels</dt><dd>Only pods carrying these labels. With no podSelector, every pod and the node's own processes.</dd>
+     <dt>call</dt><dd>What to watch. <code>security_file_permission</code>: a file is read or written. <code>security_bprm_check</code>: a program starts. <code>tcp_connect</code>: an outbound TCP connection. <code>sys_mount</code>, <code>sys_ptrace</code>, <code>sys_setuid</code>, <code>sys_pivot_root</code>: those system calls.</dd>
+     <dt>matchArgs</dt><dd>Conditions on what is touched: a path (<code>Equal</code>, <code>Prefix</code> = starts with, <code>Postfix</code> = ends with), the access (<code>4</code> = read, <code>2</code> = write), a destination (<code>DAddr</code> = address, <code>DPort</code> = port). <code>Not...</code> means the opposite. For a program start, index 0 is the program being started.</dd>
+     <dt>matchBinaries</dt><dd>Conditions on which program is doing it: <code>In</code> = one of these, <code>NotIn</code> = any other. For a program start this is the parent, not the program being started.</dd>
+     <dt>matchActions</dt><dd><code>Sigkill</code> kills the process. <code>Override</code> makes the call fail. No matchActions means: only record an event, an alert.</dd>
+     <dt>Ask yourself</dt><dd>Does it watch the right thing? Only in the pods asked for? Does it block only when asked to block? Could this request be done safely at all?</dd>
+    </dl>
+   </details>
+   <div class="reveal" id="reveal" hidden></div>
+  </section>
+
+  <section id="end" hidden aria-labelledby="end-h">
+   <h2 id="end-h" tabindex="-1">Game over</h2>
+   <p class="score" id="final"></p>
+   <p id="verdict"></p>
+   <p id="missedkinds"></p>
+   <h3>Kinds of mistake in this game</h3>
+   <div class="scroll"><table class="kinds"><thead><tr><th>kind</th><th>rounds</th><th>you got right</th></tr></thead><tbody id="kinds"></tbody></table></div>
+   <div id="missed"></div>
+   <h3>Play again</h3>
+   <p class="copy">Link to this game: <a id="share" href="#"></a></p>
+   <div class="row"><button id="again">Replay this game</button><button id="next" class="ghost">New game</button></div>
+   <p class="note" id="stats2"></p>
+   <p><button id="forget" class="ghost">Forget my scores</button></p>
+  </section>
+ </div>
+</main>
+
+<footer class="band rule">
+ <div class="wrap">
+  <p>Rounds: 40 real model outputs on the project's frozen test sets T1, T2, T3, T4 and T6, 20 scored correct and 20 scored wrong, chosen by a fixed rule (<a href="https://github.com/joelprince2601/tetrascribe/blob/main/scripts/build_game.py">scripts/build_game.py</a>). The right answer is the verdict of <code>metrics.score_item</code>, the scorer behind every number in the README: the policy must parse, validate against the pinned Tetragon CRD schema, use real hooks, give the right verdict on every replayed test event and pass the blast-radius lint. Each game draws ten rounds from the game number with a fixed pseudo-random generator, with four to six wrong policies and as many kinds of mistake as possible.</p>
+  <p>"Apply" here means the policy is right for the request. In a real cluster, run a new policy in audit mode first and watch it before you enforce it.</p>
+ </div>
+</footer>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const REPO = "https://github.com/joelprince2601/tetrascribe/blob/main/";
+const STORE = "tetrascribe-game-v1";
+const N = 10;
+const LANG = {en: "English", hi: "Hindi", ta: "Tamil", bn: "Bengali", es: "Spanish"};
+const SAY = {none: "nothing", alert: "an alert", block: "a block"};
+const LAYERS = [["syntax", "syntax"], ["schema", "schema"], ["catalog", "hook catalog"], ["lint", "lint"]];
+let D, seed, rounds, at = 0, answers = [];
+
+// mulberry32: a small, fixed pseudo-random generator, so a game number always gives the same rounds
+function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function pick(all, s) {
+  const r = rng(s);
+  const shuffle = xs => { xs = xs.slice(); for (let i = xs.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [xs[i], xs[j]] = [xs[j], xs[i]]; } return xs; };
+  const nWrong = 4 + Math.floor(r() * 3);
+  const byKind = {};
+  for (const x of shuffle(all.filter(x => !x.apply))) (byKind[x.kind] ??= []).push(x);
+  const kinds = shuffle(Object.keys(byKind).sort());
+  const wrong = [];
+  while (wrong.length < nWrong) for (const k of kinds) if (wrong.length < nWrong && byKind[k].length) wrong.push(byKind[k].shift());
+  const right = shuffle(all.filter(x => x.apply)).slice(0, N - nWrong);
+  return shuffle(wrong.concat(right));
+}
+
+function load() { try { return JSON.parse(localStorage.getItem(STORE)) || {history: [], current: null}; } catch { return {history: [], current: null}; } }
+function save(st) { try { localStorage.setItem(STORE, JSON.stringify(st)); } catch { /* private mode: the game still works, nothing is kept */ } }
+function link(s) { return `${location.origin}${location.pathname}?seed=${s}`; }
+const inSentence = s => s.charAt(0).toLowerCase() + s.slice(1);  // a kind's title inside a sentence; keeps "Tetragon"
+function newSeed() { return 1 + Math.floor(Math.random() * 999999); }
+function statsText() {
+  const h = load().history;
+  if (!h.length) return "No games played in this browser yet.";
+  const best = Math.max(...h.map(g => g.score));
+  const tot = {};
+  for (const g of h) for (const [k, n] of Object.entries(g.missed || {})) if (k !== "correct" && D.kinds[k]) tot[k] = (tot[k] || 0) + n;
+  const top = Object.entries(tot).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  return `Played in this browser: ${h.length} ${h.length === 1 ? "game" : "games"}, best score ${best} of ${N}.` +
+    (top ? ` The mistake you let through most often: ${inSentence(D.kinds[top[0]].title)} (${top[1]}).` : "");
+}
+
+function setGame(s) {
+  seed = s;
+  rounds = pick(D.rounds, seed);
+  history.replaceState(null, "", "?seed=" + seed);
+  $("gameinfo").innerHTML = `Game number ${seed}. <a href="${esc(link(seed))}">Link to this game</a>.`;
+  $("stats").textContent = statsText();
+}
+function dots() {
+  $("dots").innerHTML = rounds.map((x, i) => {
+    const a = answers[i];
+    const cls = a === undefined ? (i === at ? "cur" : "") : (a === x.apply ? "y" : "n");
+    return `<span class="dot ${cls}"></span>`;
+  }).join("");
+  const right = answers.filter((a, i) => a === rounds[i].apply).length;
+  $("scoreline").textContent = `Score ${right} of ${answers.length}`;
+}
+function showRound() {
+  const x = rounds[at];
+  $("intro").hidden = true; $("end").hidden = true; $("round").hidden = false;
+  $("round-h").textContent = `Round ${at + 1} of ${N}`;
+  $("reqlab").textContent = x.lang === "en" ? "The request" : `The request, in ${LANG[x.lang] || x.lang}`;
+  $("req").textContent = x.request;
+  $("req").lang = x.lang;
+  $("tr").hidden = !x.request_en;
+  $("tr").textContent = x.request_en ? `It was translated from this English request: ${x.request_en}` : "";
+  $("yaml").textContent = x.yaml;
+  $("reveal").hidden = true; $("reveal").innerHTML = "";
+  $("choose").hidden = false;
+  for (const b of ["apply", "reject"]) $(b).disabled = false;
+  dots();
+  $("round-h").focus();
+}
+function layerChips(x) {
+  const L = x.layers || {};
+  let h = LAYERS.map(([k, n]) => L[k] === null || L[k] === undefined ? `<span class="chip">${esc(n)}: n/a</span>` : `<span class="chip ${L[k] ? "y" : "n"}">${esc(n)} ${L[k] ? "pass" : "fail"}</span>`).join("");
+  const valid = L.syntax && L.schema && L.catalog;
+  if (x.events && valid) h += `<span class="chip ${x.events.right === x.events.total ? "y" : "n"}">replay ${x.events.right} of ${x.events.total} test events right</span>`;
+  else if (x.events) h += `<span class="chip">replay: not run, the policy is invalid</span>`;
+  return `<div class="chips">${h}</div>`;
+}
+function answer(apply) {
+  if (answers[at] !== undefined) return;
+  answers[at] = apply;
+  const st = load(); st.current = {seed, answers}; save(st);
+  showAnswer();
+}
+// the reveal for the current round's stored answer; also used when a game resumes on an answered round
+function showAnswer() {
+  const x = rounds[at], apply = answers[at];
+  const ok = apply === x.apply;
+  const kind = D.kinds[x.kind];
+  let h = `<h3 class="res ${ok ? "y" : "n"}" id="res-h" tabindex="-1">${ok ? "Right call." : "Not this time."}</h3>`;
+  h += `<p class="ans">You said <b>${apply ? "apply" : "reject"}</b>. The scorer says <b>${x.apply ? "apply" : "reject"}</b>` + (x.apply ? ": this policy is right for the request." : `: <span class="kindt">${esc(kind.title)}</span>.`) + "</p>";
+  h += `<p>${esc(x.reason)}</p>`;
+  if (x.refusal) h += `<p class="src">Reference answer: <code>${esc(x.refusal)}</code></p>`;
+  if (x.mismatches && x.mismatches.length) {
+    h += `<div class="scroll"><table><thead><tr><th>replayed test event</th><th>should get</th><th>this policy gives</th></tr></thead><tbody>` +
+      x.mismatches.map(m => `<tr><td>${esc(m.event)}</td><td class="v-${esc(m.want)}">${esc(SAY[m.want])}</td><td class="v-${esc(m.got)}">${esc(SAY[m.got])}</td></tr>`).join("") + "</tbody></table></div>";
+  }
+  h += `<h3>What the policy does, read back in plain English</h3>` + (x.readback ? `<p class="say">${esc(x.readback)}</p>` : `<p class="src">No read-back: the verifier restates only policies that pass its checks and fit the shapes it knows.</p>`);
+  h += `<h3>What the verifier says</h3>` + layerChips(x);
+  if (x.findings && x.findings.length) h += `<p class="src">${x.findings.slice(0, 3).map(esc).join("<br>")}</p>`;
+  const others = Object.entries(x.models).map(([a, r]) => `${esc(D.arms[a])} ${r ? "right" : "wrong"}`).join("; ");
+  h += `<h3>Who wrote it</h3><p class="src">Written by <b>${esc(x.arm_label)}</b>, unedited, for test item ${esc(x.id)} (${esc(x.set_name)}). Source: <a href="${REPO}${esc(x.file)}#L${x.line}">${esc(x.file)}, line ${x.line}</a>.</p>`;
+  const nRight = Object.values(x.models).filter(Boolean).length;
+  h += `<p class="src">The three models on this request: ${others}. Difficulty ${esc(x.difficulty)}: ${nRight} of 3 models got this request right.</p>`;
+  h += `<div class="row"><button id="nextround" aria-keyshortcuts="N">${at + 1 < N ? "Next round" : "See your results"}<kbd>N</kbd></button></div>`;
+  $("reveal").innerHTML = h;
+  $("reveal").hidden = false;
+  for (const b of ["apply", "reject"]) $(b).disabled = true;
+  dots();
+  $("nextround").addEventListener("click", next);
+  $("res-h").focus();
+}
+function next() {
+  if (answers[at] === undefined) return;
+  if (at + 1 < N) { at++; showRound(); return; }
+  finish();
+}
+function finish() {
+  const st = load();
+  const score = answers.filter((a, i) => a === rounds[i].apply).length;
+  const missed = {};
+  rounds.forEach((x, i) => { if (answers[i] !== x.apply) missed[x.kind] = (missed[x.kind] || 0) + 1; });
+  if (!st.current || st.current.seed !== seed || !st.current.done) {
+    st.history.push({seed, score, at: new Date().toISOString().slice(0, 10), missed});
+    st.history = st.history.slice(-50);
+  }
+  st.current = {seed, answers, done: true};
+  save(st);
+  $("round").hidden = true; $("intro").hidden = true; $("end").hidden = false;
+  $("final").textContent = `${score} of ${N}`;
+  $("verdict").textContent = score === N ? "Every call right." : score >= 8 ? "A careful reviewer." : score >= 6 ? "Most calls right. The misses below are the kinds of mistake that reach production." : "These policies are hard to judge by eye, which is why the project checks them with an executable verifier.";
+  const seen = {};
+  rounds.forEach((x, i) => { (seen[x.kind] ??= {n: 0, ok: 0}).n++; if (answers[i] === x.apply) seen[x.kind].ok++; });
+  const order = Object.keys(D.kinds);
+  $("kinds").innerHTML = order.filter(k => seen[k]).map(k => {
+    const s = seen[k], kd = D.kinds[k];
+    const title = k === "correct" ? "Correct policies (rejecting one is too cautious)" : kd.title;
+    return `<tr class="${s.ok < s.n ? "miss" : ""}"><td><b>${esc(title)}</b><small>${esc(kd.explain)}</small></td><td>${s.n}</td><td>${s.ok}</td></tr>`;
+  }).join("");
+  const lets = order.filter(k => k !== "correct" && seen[k] && seen[k].ok < seen[k].n).map(k => inSentence(D.kinds[k].title));
+  const cautious = seen.correct ? seen.correct.n - seen.correct.ok : 0;
+  const parts = [];
+  if (lets.length) parts.push(`You let through: ${lets.join("; ")}.`);
+  if (cautious) parts.push(`You rejected ${cautious} correct ${cautious === 1 ? "policy" : "policies"}.`);
+  $("missedkinds").textContent = parts.length ? parts.join(" ") : "You missed no kind of mistake in this game.";
+  const wrong = rounds.map((x, i) => [x, i]).filter(([x, i]) => answers[i] !== x.apply);
+  $("missed").innerHTML = wrong.length ? `<h3>The rounds you missed</h3><ol class="missed">` + wrong.map(([x, i]) =>
+    `<li>Round ${i + 1}: <q>${esc(x.request.length > 160 ? x.request.slice(0, 157) + "..." : x.request)}</q><br><span class="src">${x.apply ? "The policy was right, and you rejected it." : esc(D.kinds[x.kind].title) + ": " + esc(x.reason)}</span></li>`).join("") + "</ol>" : "";
+  $("share").href = link(seed); $("share").textContent = link(seed);
+  $("stats2").textContent = statsText();
+  $("end-h").focus();
+}
+function begin(s, resume) {
+  setGame(s);
+  at = 0; answers = [];
+  const st = load();
+  if (resume && st.current && st.current.seed === seed && !st.current.done && Array.isArray(st.current.answers)) {
+    answers = st.current.answers.slice(0, N);
+    at = Math.min(answers.length, N - 1);
+    if (answers[at] !== undefined) { showRound(); showAnswer(); return; }  // every round answered: back to the last reveal
+  } else {
+    st.current = {seed, answers: []}; save(st);
+  }
+  showRound();
+}
+
+$("apply").addEventListener("click", () => answer(true));
+$("reject").addEventListener("click", () => answer(false));
+$("start").addEventListener("click", () => begin(seed, true));
+$("newgame").addEventListener("click", ev => { ev.preventDefault(); setGame(newSeed()); });
+$("again").addEventListener("click", () => begin(seed, false));
+$("next").addEventListener("click", () => begin(newSeed(), false));
+$("forget").addEventListener("click", () => { try { localStorage.removeItem(STORE); } catch { /* nothing kept */ } $("stats2").textContent = "Scores forgotten."; $("stats").textContent = statsText(); });
+document.addEventListener("keydown", ev => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) || $("round").hidden) return;
+  const k = ev.key.toLowerCase();
+  if (answers[at] === undefined && (k === "a" || k === "r")) { ev.preventDefault(); answer(k === "a"); }
+  else if (answers[at] !== undefined && (k === "n" || (k === "enter" && ev.target.tagName !== "BUTTON" && ev.target.tagName !== "A"))) { ev.preventDefault(); next(); }
+});
+
+D = await (await fetch("game-rounds.json")).json();
+const q = parseInt(new URLSearchParams(location.search).get("seed") || "", 10);
+setGame(q >= 1 && q <= 999999 ? q : newSeed());
+</script>
+</body>
+</html>

@@ -18,9 +18,9 @@ import tetrascribe.cli as cli  # noqa: E402
 
 SHOTS = [
     # (file, arm, set, id, how the command line is shown)
-    ("cli_tuned.svg", "tuned", "t3", "t3-0052", "intent"),
+    ("cli_tuned.svg", "tuned_v2", "t3", "t3-0052", "intent"),
     ("cli_base.svg", "base_fewshot", "t1", "t1-0016", "file"),
-    ("cli_refusal.svg", "tuned", "t4", "t4-0010", "intent"),
+    ("cli_refusal.svg", "tuned_v2", "t4", "t4-0010", "intent"),
 ]
 
 
@@ -45,7 +45,7 @@ def main() -> None:
             con.print(f"[dim]# answer from the base Qwen3.5-4B with the few-shot prompt ({item})[/]")
             con.print(f"[green]$[/] tetrascribe --file {arm}_{item}.yaml")
         cli.show(r["output"])
-        title = {"tuned": "TetraScribe 4B", "base_fewshot": "Qwen3.5-4B, few-shot"}[arm] + f"  ({item}, unedited)"
+        title = {"tuned_v2": "TetraScribe 4B, iteration 2", "tuned": "TetraScribe 4B, iteration 1", "base_fewshot": "Qwen3.5-4B, few-shot"}[arm] + f"  ({item}, unedited)"
         con.save_svg(str(out_dir / name), title=title)
         print("wrote", out_dir / name)
 

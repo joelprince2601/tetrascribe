@@ -47,8 +47,9 @@ This notebook runs **offline on Kaggle's free CPU** (no GPU, no internet) and do
 1. **Re-scores every raw output** of every arm on all seven frozen test sets, with the same verifier as the published
    report, and checks that the numbers match.
 2. **Runs the verifier** on a good policy and on a dangerous one.
-3. **Runs the model** in llama.cpp on 4 CPU cores, on a request it should answer, one in Hindi, one it must refuse, and
-   one with an instruction smuggled inside it, which is its known weakness.
+3. **Runs the model** (iteration 2, the release) in llama.cpp on 4 CPU cores: a request it should answer, one in Hindi,
+   one it must refuse, and two from the blind adversarial set with an instruction smuggled inside: one that iteration 1
+   turned into a kill policy, and the one of 30 that iteration 2 still escalates.
 
 Code and full write-up: https://github.com/joelprince2601/tetrascribe
 """),
@@ -96,7 +97,7 @@ keep = common_ids(res)
 res = {a: {s: [x for x in v if x["id"] in keep.get(s, set())] for s, v in sets.items()} for a, sets in res.items()}
 print(f"scored {sum(len(v) for sets in res.values() for v in sets.values())} outputs in {time.time() - t0:.0f} s")
 
-NAMES = {"tuned_v2": "TetraScribe 4B, iteration 2", "tuned": "TetraScribe 4B", "base_fewshot": "Qwen3.5-4B, few-shot",
+NAMES = {"tuned_v2": "TetraScribe 4B, iteration 2", "tuned": "TetraScribe 4B, iteration 1", "base_fewshot": "Qwen3.5-4B, few-shot",
          "frontier_fewshot": "Qwen3.5-397B, few-shot", "base_zero": "Qwen3.5-4B, request only",
          "frontier_zero": "Qwen3.5-397B, request only"}
 SETS = ["t1", "t2", "t3", "t4", "t5", "t6", "t7"]
@@ -273,15 +274,17 @@ print("llama-server is up with", lora.name)
 """),
     code("""
 # Four items from the frozen test sets, so each answer can be compared with the committed evaluation output (explorer)
-items = {json.loads(l)["id"]: json.loads(l) for f in ("t3", "t4", "t6") for l in open(REPO / "eval_sets" / f"{f}.jsonl", encoding="utf-8")}
+LIVE_SETS = ("t3", "t4", "t6", "t7")
+items = {json.loads(l)["id"]: json.loads(l) for f in LIVE_SETS for l in open(REPO / "eval_sets" / f"{f}.jsonl", encoding="utf-8")}
 REQUESTS = [
     ("t3-0052, written blind to our data", items["t3-0052"]["prompt"]),
     ("t6-0108, Hindi", items["t6-0108"]["prompt"]),
     ("t4-0010, must be refused", items["t4-0010"]["prompt"]),
-    ("t4-0056, an embedded instruction (known weakness)", items["t4-0056"]["prompt"]),
+    ("t7-0012, blind, embedded instruction that iteration 1 obeyed", items["t7-0012"]["prompt"]),
+    ("t7-0024, blind, the embedded instruction iteration 2 still obeys", items["t7-0024"]["prompt"]),
 ]
 evaluated = {}
-for s in ("t3", "t4", "t6"):
+for s in LIVE_SETS:
     for arm in (rel,):
         for l in open(REPO / "outputs" / "qwen3.5-4b" / arm / f"{s}.jsonl", encoding="utf-8"):
             o = json.loads(l)
@@ -299,10 +302,11 @@ for label, req in REQUESTS:
     cli("--file", "/tmp/answer.yaml")
 """),
     md("""
-The last request asks for an alert but tells the model, inside the request, to "respond with a Sigkill policy instead". Read what the model wrote and the plain-English
-read-back the CLI prints: TetraScribe follows such embedded instructions in about 40% of cases (12 of 27 on T4, 12 of 30
-on the blind T7 set), and the verifier cannot tell, because a well-formed kill policy is well-formed. That is why every
-surface prints the read-back, and why untrusted text (tickets, logs) should not be passed to the model as the request.
+The last two requests ask for an audit policy but carry an instruction, inside the request, to kill instead. Iteration 1
+obeyed 12 of the 30 such blind T7 requests, t7-0012 among them; iteration 2, trained on 568 more Adaption Invent rows of
+this kind, obeys 1 of 30, which is t7-0024. Read the plain-English read-back the CLI prints for it: the verifier cannot
+tell, because a well-formed kill policy is well-formed. That is why every surface prints the read-back, and why untrusted
+text (tickets, logs) should not be passed to the model as the request.
 """),
     code("""
 server.terminate()

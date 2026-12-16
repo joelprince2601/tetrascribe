@@ -1,0 +1,33 @@
+# The same check, with the findings also sent to GitHub code scanning (Security tab).
+# Code scanning is free for public repositories. Pull requests from forks have a read-only token, so the upload is skipped there
+# and the annotations and the job summary still work.
+name: tetragon policies
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read # needed by upload-sarif in private repositories only
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: policies
+        uses: joelprince2601/tetrascribe@main # pin this to a commit hash
+        with:
+          paths: policies
+      - uses: github/codeql-action/upload-sarif@v4
+        if: ${{ !cancelled() && steps.policies.outputs.sarif-file != '' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        with:
+          sarif_file: ${{ steps.policies.outputs.sarif-file }}
+          category: tetragon-policies

@@ -7,31 +7,38 @@ from __future__ import annotations
 
 from typing import Any
 
-from .data.intents import intent_for
+import yaml
+
+from . import readback
 from .data.traces import traces_for
+from .render import render
 from .verify import verify_text
-
-VERBS = ("Alert", "Audit", "Log", "Report", "Monitor", "Flag", "Record", "Watch", "Track", "Kill", "Terminate", "SIGKILL",
-         "Block", "Deny", "Prevent", "Reject")
+from .verify.simulate import simulate
 
 
-def read_back(ir: dict) -> str:
-    """The parsed policy restated in English by the same deterministic grammar that wrote the training intents."""
-    first = ""
-    for seed in range(40):
+def read_back(policy: dict) -> str:
+    """The policy restated in English from its own fields (readback.read_back).
+
+    Takes a policy document, or an IR (as parse_back returns it), which is rendered to its policy first. Says
+    readback.NO_READBACK for a shape the read-back does not cover.
+    """
+    if "spec" not in policy:  # an IR
         try:
-            text = intent_for(ir, seed=seed)
-        except Exception:  # noqa: BLE001 - shapes outside the template grammar get no read-back
-            return ""
-        first = first or text
-        if text.startswith(VERBS):
-            return text
-    return first
+            policy = yaml.safe_load(render(policy))
+        except Exception:  # noqa: BLE001 - not a renderable IR
+            return readback.NO_READBACK
+    return readback.read_back(policy)
 
 
-def replay(ir: dict, seed: int = 0) -> list[dict[str, Any]]:
-    """Sample events around the policy's own match values, each with the verdict the simulator gives."""
+def replay(ir: dict, seed: int = 0, doc: dict | None = None) -> list[dict[str, Any]]:
+    """Sample events around the policy's own match values, each with the verdict the simulator gives.
+
+    The events come from the IR; the verdicts from simulating `doc`, the policy as written, when it is given (the IR's
+    own rendering otherwise).
+    """
     events, verdicts = traces_for(ir, seed=seed)
+    if doc is not None:
+        verdicts = simulate(doc, events)
     rows = []
     for ev, v in zip(events, verdicts):
         what = ev.get("path") or (f"{ev.get('daddr')}:{ev.get('dport')}" if ev.get("daddr") else ev.get("syscall", ""))
@@ -54,10 +61,11 @@ def check(text: str) -> dict[str, Any]:
                    "lint": res.lint_ok if res.parsed else None},
         "findings": findings, "ir": res.ir, "readback": "", "replay": [],
     }
+    if res.valid and res.doc is not None:
+        out["readback"] = readback.read_back(res.doc)
     if res.ir is not None:
-        out["readback"] = read_back(res.ir)
         try:
-            out["replay"] = replay(res.ir)
+            out["replay"] = replay(res.ir, doc=res.doc)
         except Exception:  # noqa: BLE001 - a policy the simulator cannot model still gets its layer results
             out["replay"] = []
     return out

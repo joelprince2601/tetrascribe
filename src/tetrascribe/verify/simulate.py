@@ -5,12 +5,18 @@ This models the policy language, not the kernel. Assumptions (also in the README
   the actions (this is what makes the upstream NoPost / Post pattern work).
 - Within a selector all filters are ANDed; values inside one filter are ORed.
 - Prefix / Postfix are plain byte-string prefix / suffix tests, as in Tetragon
-  (so Prefix "/etc/shadow" also matches "/etc/shadow-backup").
-- DAddr / NotDAddr take IPs or CIDRs; DPort / NotDPort take port numbers.
+  (so Prefix "/etc/shadow" also matches "/etc/shadow-backup"). Postfix values, and Equal values on
+  string arguments, are compared after the trailing NUL characters Tetragon strips are removed.
+- DAddr / NotDAddr take IPs or CIDRs; DPort / NotDPort take port numbers or 'min:max' ranges.
+  Values are read as Tetragon reads them; a value it would not load raises Unsupported.
 - matchBinaries tests the binary of the calling process. For exec this is the parent
   (the process calling execve), and matchArgs index 0 is the binary being executed.
-- podSelector requires every matchLabels pair on the event's pod; host processes (no pod)
-  never match a podSelector. TracingPolicyNamespaced only applies to pods in its namespace.
+- A podSelector (even an empty one, which selects every pod) never matches a host process (no pod).
+  Its matchLabels and matchExpressions are evaluated as Tetragon's policy filter does
+  (pkg/labels/labels.go): over the pod's labels plus k8s:io.kubernetes.pod.namespace, which Tetragon
+  adds to every pod. TracingPolicyNamespaced only applies to pods in its namespace.
+- Override blocks only with a negative errno (-4095..-1) as argError; any other Override, and
+  matchBinaries.followChildren or matchPIDs.isNamespacePID / followForks, raise Unsupported.
 - No TOCTOU, no rate limits, no kernel version effects.
 
 Event shape:
@@ -26,8 +32,10 @@ import ipaddress
 from typing import Any
 
 from ..catalog import HOOKS, MAY_READ, MAY_WRITE
+from .catalog_check import UNMODELLED, arg_error_ok, go_int, ip_net, port_range, stored_value
 
 RANK = {"none": 0, "alert": 1, "block": 2}
+NAMESPACE_LABEL = "k8s:io.kubernetes.pod.namespace"  # Tetragon adds it to every pod's labels (pkg/labels/labels.go)
 
 
 class Unsupported(Exception):
@@ -64,18 +72,28 @@ def _arg_value(call: str, index: int, ev: dict[str, Any]) -> Any:
 
 
 def _to_int(v: Any) -> int:
-    return int(str(v).strip(), 0)
+    """An integer as Tetragon's strconv.ParseInt(v, 0, ...) reads it (so "04" is octal 4); ValueError otherwise."""
+    return go_int(str(v).strip())
 
 
 def _in_net(addr: str, value: str) -> bool:
     try:
-        return ipaddress.ip_address(addr) in ipaddress.ip_network(str(value).strip(), strict=False)
+        net = ip_net(value)
     except ValueError as e:
         raise Unsupported(f"bad address {value!r}") from e
+    return ipaddress.ip_address(addr) in net
 
 
-def _match_arg(op: str, values: list[Any], val: Any) -> bool:
-    vals = [str(v) for v in values]
+def _port_in(port: int, value: str) -> bool:
+    try:
+        lo, hi = port_range(value)
+    except ValueError as e:
+        raise Unsupported(f"bad port {value!r}") from e
+    return lo <= port <= hi
+
+
+def _match_arg(op: str, values: list[Any], val: Any, arg_type: str = "") -> bool:
+    vals = [stored_value(op, arg_type, str(v)) for v in values]  # as Tetragon stores them (trailing NULs)
     if op in ("DAddr", "NotDAddr", "DPort", "NotDPort", "DPortPriv", "NotDPortPriv"):
         if not isinstance(val, dict):
             raise Unsupported(f"{op} on non-socket arg")
@@ -84,9 +102,9 @@ def _match_arg(op: str, values: list[Any], val: Any) -> bool:
         if op == "NotDAddr":
             return not any(_in_net(val["daddr"], v) for v in vals)
         if op == "DPort":
-            return any(_to_int(v) == int(val["dport"]) for v in vals)
+            return any(_port_in(int(val["dport"]), v) for v in vals)
         if op == "NotDPort":
-            return not any(_to_int(v) == int(val["dport"]) for v in vals)
+            return not any(_port_in(int(val["dport"]), v) for v in vals)
         if op == "DPortPriv":
             return int(val["dport"]) < 1024
         return int(val["dport"]) >= 1024
@@ -123,6 +141,7 @@ def _safe_int_eq(a: str, b: str) -> bool:
 
 def _match_binaries(filters: list[dict[str, Any]], process: str) -> bool:
     for f in filters:
+        _modelled(f, "matchBinaries")
         op, vals = f.get("operator"), [str(v) for v in f.get("values") or []]
         ok = {
             "In": process in vals,
@@ -139,8 +158,15 @@ def _match_binaries(filters: list[dict[str, Any]], process: str) -> bool:
     return True
 
 
+def _modelled(f: dict[str, Any], what: str) -> None:
+    for field in UNMODELLED[what]:
+        if f.get(field):
+            raise Unsupported(f"{what}.{field} is not modelled")
+
+
 def _match_pids(filters: list[dict[str, Any]], pid: int) -> bool:
     for f in filters:
+        _modelled(f, "matchPIDs")
         vals = [int(v) for v in f.get("values") or []]
         if f.get("operator") == "In" and pid not in vals:
             return False
@@ -156,32 +182,38 @@ def _workload_applies(doc: dict[str, Any], ev: dict[str, Any]) -> bool:
         if ev.get("namespace") is None or ev.get("namespace") != (doc.get("metadata") or {}).get("namespace"):
             return False
     ps = (doc.get("spec") or {}).get("podSelector")
-    if ps:
-        labels = ev.get("pod_labels")
-        if labels is None:
+    if ps is not None:  # null is an absent field; {} selects every pod, and only pods
+        if ev.get("pod_labels") is None:
             return False
+        labels = {str(k): str(v) for k, v in ev["pod_labels"].items()}
+        if ev.get("namespace") is not None:
+            labels.setdefault(NAMESPACE_LABEL, str(ev["namespace"]))
         for k, v in (ps.get("matchLabels") or {}).items():
-            if labels.get(k) != str(v):
+            if labels.get(str(k)) != str(v):
                 return False
         for ex in ps.get("matchExpressions") or []:
-            k, op, vals = ex.get("key"), ex.get("operator"), [str(v) for v in ex.get("values") or []]
-            if op == "In" and labels.get(k) not in vals:
+            k, op, vals = str(ex.get("key")), ex.get("operator"), [str(v) for v in ex.get("values") or []]
+            if op == "In" and (k not in labels or labels[k] not in vals):
                 return False
-            if op == "NotIn" and labels.get(k) in vals:
+            if op == "NotIn" and k in labels and labels[k] in vals:
                 return False
             if op == "Exists" and k not in labels:
                 return False
             if op == "DoesNotExist" and k in labels:
                 return False
+            if op not in ("In", "NotIn", "Exists", "DoesNotExist"):
+                raise Unsupported(f"podSelector operator {op}")
     return True
 
 
-def _selector_matches(call: str, sel: dict[str, Any], ev: dict[str, Any], declared: set[int]) -> bool:
+def _selector_matches(call: str, sel: dict[str, Any], ev: dict[str, Any], declared: dict[int, str] | set[int]) -> bool:
+    """`declared` maps each declared arg index to its type (a set of indexes is still accepted: types unknown)."""
     for ma in sel.get("matchArgs") or []:
         idx = ma.get("index")
         if idx not in declared:
             raise Unsupported(f"matchArgs on undeclared index {idx}")
-        if not _match_arg(ma.get("operator"), ma.get("values") or [], _arg_value(call, idx, ev)):
+        arg_type = str(declared[idx]) if isinstance(declared, dict) else ""
+        if not _match_arg(ma.get("operator"), ma.get("values") or [], _arg_value(call, idx, ev), arg_type):
             return False
     if sel.get("matchBinaries") and not _match_binaries(sel["matchBinaries"], ev["process"]):
         return False
@@ -190,10 +222,14 @@ def _selector_matches(call: str, sel: dict[str, Any], ev: dict[str, Any], declar
     return True
 
 
-def _actions_verdict(sel: dict[str, Any]) -> str:
-    acts = [a.get("action") for a in sel.get("matchActions") or []]
+def _actions_verdict(call: str, sel: dict[str, Any]) -> str:
+    entries = sel.get("matchActions") or []
+    acts = [a.get("action") for a in entries]
     if not acts:
         return "alert"
+    for a in entries:
+        if a.get("action") == "Override" and not (HOOKS[call].override_capable and arg_error_ok(a)):
+            raise Unsupported(f"Override with argError {a.get('argError')!r} on {call} does not deny the call")
     if any(a in ("Sigkill", "Override") for a in acts):
         return "block"
     if "Post" in acts:
@@ -212,7 +248,7 @@ def verdict(doc: dict[str, Any], ev: dict[str, Any]) -> str:
         call = kp.get("call")
         if call != want or call not in HOOKS:
             continue
-        declared = {a.get("index") for a in kp.get("args") or []}
+        declared = {a.get("index"): a.get("type") for a in kp.get("args") or []}
         sels = kp.get("selectors") or []
         if not sels:
             v = "alert"
@@ -220,7 +256,7 @@ def verdict(doc: dict[str, Any], ev: dict[str, Any]) -> str:
             v = "none"
             for sel in sels:
                 if _selector_matches(call, sel, ev, declared):
-                    v = _actions_verdict(sel)
+                    v = _actions_verdict(call, sel)
                     break
         if RANK[v] > RANK[best]:
             best = v

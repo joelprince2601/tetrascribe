@@ -1,0 +1,22 @@
+# A dangerous choice made on purpose. The comment below accepts it, and the reason is printed in the job summary.
+# tetrascribe: allow U_EGRESS_ALLOWLIST_UNSCOPED: build nodes run no other workloads, agreed with the platform team
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: build-node-egress
+spec:
+  kprobes:
+  - call: tcp_connect
+    syscall: false
+    args:
+    - index: 0
+      type: sock
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: NotDAddr
+        values:
+        - 127.0.0.0/8
+        - 10.0.0.0/8
+      matchActions:
+      - action: Sigkill

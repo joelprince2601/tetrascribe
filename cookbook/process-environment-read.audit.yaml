@@ -1,0 +1,54 @@
+# TetraScribe cookbook: Process environment read through /proc
+# MITRE ATT&CK: T1552 (Unsecured Credentials)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe process-environment-read
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "process-environment-read-audit"
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    return: true
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    returnArg:
+      index: 0
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Postfix"
+        values:
+        - "/environ"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "4"
+      matchBinaries:
+      - operator: "In"
+        values:
+        - "/bin/cat"
+        - "/usr/bin/cat"
+        - "/bin/head"
+        - "/usr/bin/head"
+        - "/bin/base64"
+        - "/usr/bin/base64"
+        - "/bin/cp"
+        - "/usr/bin/cp"
+        - "/bin/grep"
+        - "/usr/bin/grep"
+        - "/bin/tar"
+        - "/usr/bin/tar"
+        - "/bin/bash"
+        - "/usr/bin/bash"
+        - "/usr/bin/curl"
+        - "/bin/busybox"
+        - "/bin/tr"
+        - "/usr/bin/tr"
+        - "/bin/strings"
+        - "/usr/bin/strings"

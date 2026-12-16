@@ -1,0 +1,38 @@
+# TetraScribe cookbook: Web server starts a shell
+# MITRE ATT&CK: T1059.004 (Command and Scripting Interpreter: Unix Shell), T1505.003 (Server Software Component: Web Shell)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe web-server-spawns-shell
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "web-server-spawns-shell-audit"
+spec:
+  kprobes:
+  - call: "security_bprm_check"
+    syscall: false
+    args:
+    - index: 0
+      type: "linux_binprm"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Equal"
+        values:
+        - "/bin/sh"
+        - "/usr/bin/sh"
+        - "/bin/bash"
+        - "/usr/bin/bash"
+        - "/bin/dash"
+        - "/usr/bin/dash"
+        - "/bin/busybox"
+        - "/usr/bin/zsh"
+      matchBinaries:
+      - operator: "In"
+        values:
+        - "/usr/sbin/nginx"
+        - "/usr/sbin/apache2"
+        - "/usr/sbin/httpd"
+        - "/usr/local/apache2/bin/httpd"
+        - "/usr/sbin/php-fpm"
+        - "/usr/local/sbin/php-fpm"
+        - "/usr/local/bin/php"

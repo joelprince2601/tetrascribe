@@ -1,0 +1,25 @@
+# TetraScribe cookbook: curl or wget run inside a pod
+# MITRE ATT&CK: T1105 (Ingress Tool Transfer)
+# Audit only: it reports and blocks nothing.
+# What it misses and what trips it by accident: cookbook/index.json, recipe download-tool-exec
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "download-tool-exec-audit"
+spec:
+  kprobes:
+  - call: "security_bprm_check"
+    syscall: false
+    args:
+    - index: 0
+      type: "linux_binprm"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Equal"
+        values:
+        - "/bin/curl"
+        - "/usr/bin/curl"
+        - "/usr/local/bin/curl"
+        - "/bin/wget"
+        - "/usr/bin/wget"
