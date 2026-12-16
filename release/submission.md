@@ -89,8 +89,9 @@ Where it is not better, stated plainly:
   in llama.cpp on free GitHub-hosted CPU runners, each taking a deterministic slice of the test sets: fork the repo and
   dispatch one workflow. The 397B arms need an Adaption key, but their raw outputs are committed, so every number
   re-scores offline.
-- A laptop rerun of the tuned arm matches the runners: of 165 items so far, 154 outputs are byte-identical and 162 get
-  the same verdict (Intel laptop against AMD EPYC runners).
+- Reruns on other machines match the runners: on a laptop, 342 of 356 items so far are byte-identical and 350 get the
+  same verdict (Intel laptop against AMD EPYC runners); on Kaggle's free CPU, offline, 4 of 4 live answers are
+  byte-identical and the re-scored report matches cell for cell.
 - The model card's transformers snippet runs in CI as well, and its answer is checked by the verifier.
 - Every raw output of every arm is committed and browsable in the results explorer.
 

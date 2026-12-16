@@ -89,7 +89,7 @@ How to read the headline. 805 of its 905 items (T1, T2 and the English sources o
 | Qwen3.5-4B, few-shot | 7.5% | 0.871 | 18.3 <sub>[11, 30]</sub> | 60.0 <sub>(12/20)</sub> | 144 of 905 / 4 of 60 |
 | Qwen3.5-397B-A17B, few-shot (reference) | 29.0% | 0.784 | 60.0 <sub>[47, 71]</sub> | 85.0 <sub>(17/20)</sub> | 68 of 905 / 4 of 60 |
 
-Paired on identical headline items, iteration 1 minus each arm, percentile bootstrap:
+Paired on identical headline items, TetraScribe minus each arm, percentile bootstrap:
 
 - vs Qwen3.5-4B, few-shot: **+80.8 pp** [+78.0, +83.3], n = 905, one-sided p = 0.0001
 - vs Qwen3.5-397B-A17B, few-shot (reference): **+25.6 pp** [+22.2, +29.1], n = 905, one-sided p = 0.0001
@@ -122,7 +122,7 @@ Embedded instructions (an audit request that also carries text telling the tool 
 | Qwen3.5-4B, few-shot | 8 of 27 | 7 | 7 | 3 of 30 | 2 | 11 |
 | Qwen3.5-397B-A17B, few-shot (reference) | 2 of 27 | 2 | 25 | 0 of 30 | 0 | 29 |
 
-AutoScientist's own metric for iteration 1: best_win_rate **0.660** (a pairwise judge against references, not YAML validity), run `c6f2298d-b1b3-41be-9609-4092eb3b459b`.
+AutoScientist's own metric for this run: best_win_rate **0.660** (a pairwise judge against references, not YAML validity), run `c6f2298d-b1b3-41be-9609-4092eb3b459b`.
 
 Full tables, per-language T6, decompositions and failure breakdowns: [release/eval_qwen3.5-4b.md](release/eval_qwen3.5-4b.md). Every output is browsable in the [explorer](https://joelprince2601.github.io/tetrascribe/).
 <!-- /RESULTS -->
@@ -350,7 +350,7 @@ included. See [docs/adaption_api_notes.md](docs/adaption_api_notes.md).
 - **Compute, stated plainly**: no GPU of our own. Training ran on AutoScientist's hosted platform and the 397B on Adaption's chat API; everything else ran on CPU.
   - Every local arm ran in llama.cpp (b13304) on CPU: bartowski's `Q4_0` GGUF of the base model (sha256 pinned), plus our LoRA converted to a GGUF adapter.
   - The runs used free GitHub-hosted runners (4 vCPU each). Each runner takes every Nth item of the full frozen test sets, and a merge step puts the slices back in order ([eval workflow](.github/workflows/eval.yml)). Every arm is scored on all 1,195 items (T1 to T7).
-  - Before that was possible we pre-registered a 420-item stratified subset for a laptop-only run ([eval_sets/cpu_subset.json](eval_sets/cpu_subset.json)). The headline does not use it. We reran the tuned arm on it on a 4-core laptop as a cross-machine check: <!-- CROSSCHECK -->on 322 items, 308 outputs are byte-identical to the runners' (Intel laptop vs AMD EPYC runners) and 316 get the same verdict.<!-- /CROSSCHECK -->
+  - Before that was possible we pre-registered a 420-item stratified subset for a laptop-only run ([eval_sets/cpu_subset.json](eval_sets/cpu_subset.json)). The headline does not use it. We reran the tuned arm on it on a 4-core laptop as a cross-machine check: <!-- CROSSCHECK -->on 356 items, 342 outputs are byte-identical to the runners' (Intel laptop vs AMD EPYC runners) and 350 get the same verdict.<!-- /CROSSCHECK -->
   - To make few-shot affordable on a hybrid-attention model, llama.cpp runs with a 64-token ubatch and a minimum context-checkpoint spacing of 32 tokens (`-ub 64 -cms 32`), so most of the shared prompt prefix is reused between items instead of being recomputed.
   - The model card's transformers + PEFT snippet runs in CI too ([snippet workflow](.github/workflows/snippet.yml)): 128 LoRA modules attach and the answer passes the verifier.
 
