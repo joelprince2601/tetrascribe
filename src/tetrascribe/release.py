@@ -130,12 +130,23 @@ def main() -> None:
         files.append((f"eval_sets/{f.name}", len(read_jsonl(f)), "frozen test set"))
     files.append(("eval_sets/t6_source.jsonl", len(read_jsonl(EVAL / "t6_source.jsonl")), "English source items for T6"))
     files.append(("eval_sets/t3_blind_intents.txt", len(freeze_lines()), "raw independently written T3 intents"))
+    t7raw = EVAL / "t7_blind_intents.txt"
+    if t7raw.exists():
+        files.append(("eval_sets/t7_blind_intents.txt", sum(1 for l in t7raw.read_text(encoding="utf-8").splitlines() if l.strip()),
+                      "raw independently written T7 intents"))
+    if (DATA / "train_v2.jsonl").exists():
+        files.insert(1, ("data/train_v2.parquet", len(read_jsonl(DATA / "train_v2.jsonl")),
+                         "iteration 2 training rows (iteration 1 plus Invent injection and refusal rows)"))
     files.append(("eval_sets/cpu_subset.json", sum(len(v) for v in json.loads((EVAL / "cpu_subset.json").read_text())["ids"].values()),
                   "pre-registered CPU eval subset (ids)"))
     dec = _load(REL / "decontamination_report.json", {})
     dec_text = (f"IR hash overlap with test: {len(dec.get('ir_hash_overlap', []))}. 8-gram Jaccard above 0.5: "
                 f"{len(dec.get('ngram', {}).get('flagged', []))}. Held-out T2 combos or values in train: "
                 f"{len(dec.get('heldout_combo_or_value_in_train', []))}. Passed: {dec.get('passed')}.") if dec else "(not run)"
+    t5o = _load(REL / "t5_event_overlap.json", {})
+    if t5o:
+        dec_text += (f" The request check skips event logs; checked separately, {len(t5o['flagged'])} of {t5o['items']} T5 logs exceed 0.5 "
+                     f"(maximum {t5o['max_jaccard']}), because logs repeat background events.")
     dcard = (REL / "templates" / "dataset_card.md").read_text(encoding="utf-8").format(
         file_table="\n".join(f"| `{a}` | {b} | {c} |" for a, b, c in files), data_summary=data_summary(), decontam=dec_text,
         github_url=args.github, hf_model=args.hf_model, adaption_ids=adaption_table())

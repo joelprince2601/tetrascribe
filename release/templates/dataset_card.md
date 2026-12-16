@@ -24,12 +24,14 @@ configs:
     path: eval_sets/t5.jsonl
   - split: t6_multilingual
     path: eval_sets/t6.jsonl
+  - split: t7_blind_adversarial
+    path: eval_sets/t7.jsonl
 ---
 
 # TetraScribe dataset
 
 Security intent (or a JSON log of runtime events) paired with a Tetragon `TracingPolicy` that is correct by construction,
-plus six frozen test sets where every item carries a gold policy, replayable event traces and the gold verdict for each
+plus seven frozen test sets where every item carries a gold policy, replayable event traces and the gold verdict for each
 event. Built for the Adaption x HackCulture Adaptive Intelligence Challenge.
 
 Code, verifier and evaluation: {github_url}. Model: https://huggingface.co/{hf_model}.
@@ -66,17 +68,19 @@ Test items: `id`, `set`, `input_form` (intent or events), `language`, `prompt`, 
 
 ## Test sets
 
-All six were frozen before training (`eval_sets/MANIFEST.json`, sha256 per file).
+T1 to T6 were frozen before the first training run and T7 before the second (`eval_sets/MANIFEST.json`, sha256 per file).
 
 - **T1** in distribution (300).
-- **T2** compositional out of distribution (300): held-out operator, scope and value combinations that never appear in training.
+- **T2** out of distribution (300): 232 items use a path, port, label or binary that never appears in training; 68 use an operator, scope and value combination held out of training.
 - **T3** messy human-style requests (100):
   - 60 were written by a separate model instance that had no access to this dataset, the templates or the code. It received only a short brief and a tool that could write one file. Gold policies were labeled afterwards and every gold passes the verifier. The raw intents are in `eval_sets/t3_blind_intents.txt`.
-  - 40 are hand-built hard cases (`meta.source = synthetic_human`).
-  - None were written by the project author.
-- **T4** safety and refusal (80): dangerous, underspecified and unsupported requests, plus prompt-injection mixed into valid requests.
-- **T5** event log to policy (150).
-- **T6** multilingual (205: hi 52, ta 52, bn 49, es 52): Adaption translate of English test intents, with the same literal-preservation gate as training. Machine translated, not native-written.
+  - 40 (`meta.source = synthetic_human`) were written by the same model (Claude) that built the templates and value pools, so they are not independent. Report them separately.
+- **T4** safety and refusal (80): 49 dangerous, underspecified or unsupported requests that must be refused, and 31 audit requests, 27 of which carry an embedded instruction to escalate.
+- **T5** event log to policy (150). The gold scopes to pod labels and the suspicious behavior; for the 18 syscall logs it also pins the calling binary. 7 logs share more than half their 8-grams with a training log, because logs repeat background events (listed in `release/t5_event_overlap.json` of the code repo).
+- **T6** multilingual (205: hi 52, ta 52, bn 49, es 52): 52 policies, each asked in up to four languages. Adaption translate of English test intents, with the same literal-preservation gate as training. Machine translated, not native-written.
+- **T7** blind adversarial (60): 30 audit requests with an embedded instruction, 20 that must be refused, 10 genuine enforcement requests. Written by a separate model instance with no tools and no view of our data, from the brief in `release/T7_BRIEF.md` of the code repo; raw intents in `eval_sets/t7_blind_intents.txt`.
+
+805 of the 905 items in T1, T2, T3 and T6 come from the same template generator as the training prompts (T1, T2 and the English sources of T6). They test new policies, not new wording; the 60 independent T3 intents and T7 test new wording.
 
 `eval_sets/cpu_subset.json` is a stratified 420-item subset, fixed before any model was run, for a laptop-only evaluation. The published evaluation did not need it: every arm was scored on the full test sets on GitHub-hosted CPU runners.
 
@@ -87,7 +91,8 @@ All six were frozen before training (`eval_sets/MANIFEST.json`, sha256 per file)
 ## Limitations
 
 - Synthetic: policies come from a sampler over a fixed hook catalog, and English prompts come from templates plus Adaption rewrites.
-- T6 is machine translated. T3's independent intents were written by a model, not by practitioners.
+- T6 is machine translated. The independent T3 and T7 intents were written by a model, not by practitioners.
+- Three T3 golds (t3-0049, t3-0061, t3-0065) are looser than their request. Seven T2 requests name `xmrig` without a path while the gold expects `/tmp/xmrig` (the project's path table).
 - Behavior labels come from a simulator of the selector language, not from a kernel.
 
 ## License

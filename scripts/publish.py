@@ -72,6 +72,12 @@ def dataset_files() -> dict[str, Path]:
         if f.suffix in (".jsonl", ".json", ".txt") and f.stat().st_size > 0:
             files[f"eval_sets/{f.name}"] = f
     files["decontamination_report.json"] = ROOT / "release" / "decontamination_report.json"
+    for f in ("train_v2.parquet", "train_v2.jsonl", "train_v2_freeze.json", "train_v2_report.json"):
+        if (ROOT / "data" / f).exists():
+            files[f"data/{f}"] = ROOT / "data" / f
+    for f in ("decontamination_report_v2.json", "t5_event_overlap.json"):
+        if (ROOT / "release" / f).exists():
+            files[f] = ROOT / "release" / f
     return files
 
 

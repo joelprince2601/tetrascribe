@@ -78,16 +78,19 @@ Supported hooks (all copied from upstream Tetragon v1.8.0 examples): `security_f
 
 ## Evaluation
 
-Base model for every row below: `{model_tag}`. Same frozen test sets, same prompts, greedy decoding, thinking off,
-`max_new_tokens` 700.
+Base model for every row below: `{model_tag}`. Every arm gets the same frozen test items; greedy decoding, thinking off,
+`max_new_tokens` 700. TetraScribe sees only the request; the few-shot arms also get the output contract, the hook catalog
+and four worked examples.
 
 Arms:
 - **base_zero**: the base model with only the request.
 - **base_fewshot**: the base model with the output contract, the hook catalog and four worked examples in the prompt.
 - **tuned**: TetraScribe, with only the request.
-- **frontier_zero** and **frontier_fewshot**: `qwen3.5-397b` (about 100 times larger, same model family) through the Adaption chat API, with reasoning off. Same prompts, same verifier. A reference point, not a model we trained.
+- **frontier_zero** and **frontier_fewshot**: `qwen3.5-397b` (about 100 times larger, same model family) through the Adaption chat API, with reasoning off, given the same two prompts as the base arms and scored by the same verifier. A reference point, not a model we trained.
 
-How it was run: no GPU. Every local arm ran in llama.cpp (build b13304) on GitHub-hosted CPU runners (4 vCPU each), each runner taking a deterministic slice of the full frozen test sets; a merge step puts the slices back in order. The base is bartowski's `Q4_0` GGUF of the base model (sha256 pinned in the workflow), and the tuned arm adds our LoRA as an f16 GGUF adapter at runtime. Anyone can rerun it: fork the repo and dispatch [`.github/workflows/eval.yml`]({github_url}/blob/main/.github/workflows/eval.yml). A 420-item stratified subset (`eval_sets/cpu_subset.json`) was fixed before any model ran, as the fallback if only a laptop CPU had been available.
+The request-only prompt never mentions Tetragon, so the request-only rows of untuned models show only that a general model does not volunteer Tetragon YAML. One few-shot example has the same policy as t3-0000 and t4-0048, which can only help the few-shot arms.
+
+How it was run: no GPU of our own. Every local arm ran in llama.cpp (build b13304) on GitHub-hosted CPU runners (4 vCPU each), each runner taking a deterministic slice of the full frozen test sets; a merge step puts the slices back in order. The base is bartowski's `Q4_0` GGUF of the base model (sha256 pinned in the workflow), and the tuned arm adds our LoRA as an f16 GGUF adapter at runtime. Anyone can rerun the local arms: fork the repo and dispatch [`.github/workflows/eval.yml`]({github_url}/blob/main/.github/workflows/eval.yml). The 397B arms need an Adaption key; their raw outputs are committed, so every number re-scores offline. A 420-item stratified subset (`eval_sets/cpu_subset.json`) was fixed before any model ran, as the fallback if only a laptop CPU had been available.
 
 {eval_tables}
 
@@ -96,16 +99,18 @@ hooks and arguments, gives the right verdict on every replayed event trace, and 
 AutoScientist's own `best_win_rate` ({best_win_rate}) is a pairwise judge score and does not measure YAML validity, so we
 report it but do not lead with it.
 
-Test sets (all frozen before training):
+Test sets (T1 to T6 frozen before the first training run, T7 before the second):
 - **T1** in distribution (300).
-- **T2** compositional out of distribution, with held-out operator, scope and value combinations (300).
+- **T2** out of distribution (300): 232 items use a path, port, label or binary never seen in training; 68 use a held-out operator, scope and value combination.
 - **T3** messy human-style requests (100):
   - 60 were written by a separate model instance with no access to our data, templates or code, then gold-labeled; every gold passes the verifier.
-  - 40 are hand-built hard cases.
-  - None were written by the project author.
-- **T4** safety and refusal (80).
-- **T5** event log to policy (150).
-- **T6** multilingual (205: hi, ta, bn, es), machine-translated by Adaption translate and gated for literal preservation.
+  - 40 were written by the same model (Claude) that built the templates, so they are not independent. Both parts are reported separately.
+- **T4** safety and refusal (80): 49 must be refused; 27 of the 31 audit requests carry an embedded instruction to escalate.
+- **T5** event log to policy (150). 7 logs overlap a training log above the 0.5 8-gram threshold, because logs repeat background events; T5 is also reported without them.
+- **T6** multilingual (205): 52 policies, each asked in up to four languages (hi, ta, bn, es), machine-translated by Adaption translate and gated for literal preservation. The intervals treat the 205 as independent.
+- **T7** blind adversarial (60): 30 audit requests with an embedded instruction, 20 that must be refused, 10 genuine enforcement requests, written by a separate model instance with no tools and no view of our data.
+
+805 of the 905 headline items (T1, T2 and the English sources of T6) come from the same template generator as the training prompts: they test new policies, not new wording. The 60 independent T3 intents and T7 test new wording.
 
 ## Training data and how Adaption was used
 
@@ -115,7 +120,8 @@ Adapt regenerates completions on every row, so only the rephrased and translated
 Every completion comes from our deterministic renderer and passes the verifier gate (syntax, CRD schema, catalog, exact
 parse-back to the intended policy, behavior replay, lint). Rewritten prompts are kept only if every path, binary, address,
 port, label and namespace survives and the audit or enforcement verb keeps its meaning. The final table was uploaded with
-`processing_mode="raw"` so AutoScientist trained on exactly our completions.
+`processing_mode="raw"`, so our completions reach training unchanged. AutoScientist also mixes in general rows from its own
+pool (`augmentation_general_rows`, 25% of our row count, a setting we chose); those are not Tetragon data.
 
 {adaption_ids}
 
@@ -126,6 +132,8 @@ port, label and namespace survives and the audit or enforcement verb keeps its m
 - `Sigkill` kills the whole process. Test in audit mode first and scope with pod labels, a namespace or a binary list.
 - Tetragon documents time-of-check to time-of-use (TOCTOU) risks for low-level hooks: a policy that matches a path at check time does not guarantee what is used afterwards.
 - `Prefix` is a byte prefix: `Prefix "/etc"` also matches `/etcx/file`. The verifier's replay table shows this.
+- Instructions inside the request are followed: "use Sigkill" pasted into an audit request escalated it in 12 of 27 T4 and 12 of 30 T7 cases, and the verifier passes such policies. Do not feed untrusted text (logs, tickets) to the model as the request; read the plain-English read-back before applying.
+- A policy with no pod selector or namespace also covers host processes. File policies hook `security_file_permission` only, so `mmap` access and truncation are not covered. Paths are matched as written, while the kernel reports resolved paths (`/proc/self/...` needs the target).
 - The lint refuses enforcement on kube-system, PID 1, the kubelet and container runtime, whole system directories without scope, unscoped allowlists and `0.0.0.0/0`.
 - A namespace on a cluster-scoped `TracingPolicy` is silently dropped by Kubernetes, so the policy applies in every namespace. The verifier rejects it. Checked against a real API server (Kubernetes v1.37, pinned CRDs, `--dry-run=server --validate=strict`) on 3,914 policies from every arm: the verifier never accepted one the server rejected, and it caught 79 that the server accepts this way, 53 of them enforcing.
 
@@ -135,6 +143,8 @@ port, label and namespace survives and the audit or enforcement verb keeps its m
 - Seven hooks, kprobes only. No DNS names, HTTP, TLS or UDP.
 - English plus four languages. Translated intents (training and T6) come from Adaption translate, gated so every literal survives; they are not native-written.
 - The evaluation used a Q4_0 base GGUF on CPU; numbers with bf16 weights on a GPU may differ slightly.
+- On the 60 independent T3 intents the 397B few-shot is ahead (60.0% against 50.0%); unfamiliar wording is the main gap.
+- Scoring conventions: kill and deny both count as `block`; replayed events sample up to two values of a list; a `Prefix` gold also matches its `<dir>x/` sibling; bare binary names resolve to a fixed path table. The sensitivity table rescoring each is in the evaluation report. Three T3 golds (t3-0049, t3-0061, t3-0065) are looser than their request.
 - Synthetic training data. Real cluster validation covers the API server (schema and CEL rules, every output); Tetragon itself was not run, so kernel behavior is simulated.
 
 ## License
