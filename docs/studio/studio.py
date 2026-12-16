@@ -649,7 +649,9 @@ def analyze(text: str) -> dict[str, Any]:
                                "workload you mean.", ["scope"]))
 
     layers = {"syntax": res.syntax_ok, "schema": res.schema_ok if res.parsed else None,
-              "catalog": core.catalog_ok if res.parsed else None, "lint": core.lint_ok if res.parsed else None}
+              "catalog": core.catalog_ok if res.parsed else None,
+              # as tetrascribe.explain: with the catalog failed and no finding, the lint has nothing to say (not run)
+              "lint": (core.lint_ok if core.catalog_ok or core.lint_findings else None) if res.parsed else None}
     replay_state: dict[str, Any] = {"ok": None, "status": "skipped", "summary": "Not run: the policy must pass syntax, schema and catalog first."}
     if core.valid and core.doc is not None:
         try:

@@ -149,6 +149,26 @@ def main() -> None:
         iteration_note = ("Iteration 2 (AutoScientist run `" + str(st["autoscientist_v2"].get("run_id")) + "`) was trained and "
                           "evaluated but did not meet the pre-registered rule in [release/v2_preregistration.md]({github_url}/blob/main/release/v2_preregistration.md), "
                           "so this card's adapter is iteration 1; iteration 2 is on the `v2` branch of this repo.")
+    from .eval.analyses_v3 import release_arm
+    an = ev.get("analyses") or {}
+    if release_arm(ev.keys(), an) == "tuned_v3" and "autoscientist_v3" in st:
+        v2run = run
+        run, ckpt = st["autoscientist_v3"], ROOT / "checkpoints" / "autoscientist_v3"
+        d3 = an["v3_decision"]
+        iteration_note = (f"This is iteration 3 (AutoScientist run `{run.get('run_id')}`, 16,204 rows: iteration 2's rows "
+                          "plus Adaption translate rows in eight more languages, messy Adapt rewrites, Invent refusals and "
+                          "repair rows). It replaced iteration 2 (run "
+                          f"`{v2run.get('run_id')}`) only because it met all four conditions pre-registered in "
+                          "[release/v3_preregistration.md]({github_url}/blob/main/release/v3_preregistration.md) "
+                          f"(headline difference {d3['headline']['diff_pp']:+.1f} points, T8 "
+                          f"{d3['t8_pc_at_1']['v3_correct']} against {d3['t8_pc_at_1']['v2_correct']} of {d3['t8_pc_at_1']['n']}); "
+                          "iteration 2 stays available at the `v2` tag and iteration 1 at the `v1` tag of this repo.")
+    elif "autoscientist_v3" in st and ev.get("tuned_v3"):
+        iteration_note += (" Iteration 3 (AutoScientist run `" + str(st["autoscientist_v3"].get("run_id")) + "`) was trained "
+                           "and evaluated but did not meet the pre-registered rule in "
+                           "[release/v3_preregistration.md]({github_url}/blob/main/release/v3_preregistration.md), so this "
+                           "card's adapter stays iteration 2; the iteration-3 adapters (2B, 4B, 9B) are on the "
+                           "`v3-candidates` branch, and their results are in the tables below.")
     gemma = "gemma" in tag
     fill = {
         "license_id": "gemma" if gemma else "apache-2.0", "base_model": args.model, "model_tag": tag,

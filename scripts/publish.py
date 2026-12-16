@@ -232,7 +232,7 @@ def site_files() -> dict[str, Path]:
     docs = ROOT / "docs"
     files = {f: docs / f for f in ("index.html", "explorer.html", "studio.html", "run.html", "verify.html", "data.json",
                                   "simulator.html", "simulator-scenarios.json", "game.html", "game-rounds.json",
-                                  "cookbook.html") if (docs / f).exists()}
+                                  "cookbook.html", "run-sw.js") if (docs / f).exists()}  # run-sw.js: run.html's isolation service worker
     files.update({f"py/{p.name}": p for p in (docs / "py").iterdir() if p.is_file()})
     for sub in ("studio", "run", "assets/landing", "assets/demo"):  # page assets; model files are never in docs/
         if (docs / sub).is_dir():

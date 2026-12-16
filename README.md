@@ -31,6 +31,7 @@ replayed events), every raw output is public, and every local arm reruns on free
 |---|---|
 | Project page | https://joelprince2601.github.io/tetrascribe/ |
 | Try the model (free Colab GPU) | [notebooks/tetrascribe_colab.ipynb](https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb) |
+| Run the model in your browser, no server | [run.html](https://joelprince2601.github.io/tetrascribe/run.html): the 2B iteration-3 model (1.24 GB, downloaded once) writes the policy on your CPU and the verifier checks it in the page ([how it works](docs/run.md)) |
 | Write, check and explain a policy in your browser | [Studio](https://joelprince2601.github.io/tetrascribe/studio.html) ([how it works](docs/studio.md)), or the simpler [policy checker](https://huggingface.co/spaces/JoelPrince26/tetrascribe). The verifier runs in Python inside the page; nothing you paste is uploaded. |
 | Results explorer, every output | https://joelprince2601.github.io/tetrascribe/explorer.html |
 | Attack simulator, spot the bad policy, cookbook | [simulator](https://joelprince2601.github.io/tetrascribe/simulator.html), [game](https://joelprince2601.github.io/tetrascribe/game.html), [36 ATT&CK recipes](https://joelprince2601.github.io/tetrascribe/cookbook.html) |
@@ -324,7 +325,19 @@ iteration 2, after reading iteration 1's T4 failures (T7 still unseen):
   -> Invent (audit requests with an embedded "escalate" instruction) -> verifier gate -> 568 kept
   -> Invent (hostname, L7, UDP and unsupported-hook refusals)          -> refusal gate   -> 187 kept
   -> freeze 8,201 rows, pre-register the replace-or-keep rule -> AutoScientist SFT (2,050 general rows) -> LoRA, iteration 2
+iteration 3, test sets T8 (blind, labeled) and T9 (eight new languages) frozen first:
+  -> translate (te, mr, kn, ml, gu, fr, de, pt)       -> literal gate                     -> 3,052 kept
+  -> Adapt (messy engineer-style rewrites, Blueprint)  -> literal + verb + other-tool gate  -> 1,815 kept
+  -> Invent (refusals, weighted to what must be refused) -> refusal gate                    ->   393 kept
+  -> our own repair rows (broken policy + verifier findings -> fixed policy)               -> 2,752 kept
+  -> freeze 16,204 rows (iteration 2's 8,192 plus 8,012), pre-register the rule
+  -> AutoScientist SFT on Qwen3.5-2B, 4B and 9B -> three LoRAs, iteration 3
 ```
+
+Iteration 3's stages, gates and drop reasons are in [docs/v3_data.md](docs/v3_data.md); its rule and both amendments
+(written before any iteration-3 model existed) are in [release/v3_preregistration.md](release/v3_preregistration.md).
+The repair rows are ours, not Adaption's: real verifier findings on deliberately broken policies, with the fixed policy as
+the completion, so the model can take part in [one repair round](docs/repair.md).
 
 **Adapt regenerates the completion on every row it processes, so we use only the rephrased and translated prompts.** Every
 completion in our training table comes from our deterministic renderer and passes the verifier gate. The table was uploaded
@@ -396,6 +409,12 @@ included. See [docs/adaption_api_notes.md](docs/adaption_api_notes.md).
     embedded instruction, 20 that must be refused, 10 genuine enforcement requests. Written by a separate model instance
     with no tools and no view of our data; we labeled the golds afterwards. T7 was used only to exclude overlapping
     training rows, never to write them.
+  - **T8** blind (100), written and labeled for iteration 3 before its data was merged ([brief](release/T8_BRIEF.md)):
+    40 expressible requests (some in Hinglish), 30 that must be refused, 15 visibility requests carrying an instruction
+    to escalate or widen, 15 harder ones (two conditions, allowlists, observed events). Same method as T7: a separate
+    model instance with no tools. No iteration-3 training row shares a gold policy or a 4-word run with it.
+  - **T9** eight new languages (405): T6's English source items translated by Adaption translate into Telugu, Marathi,
+    Kannada, Malayalam, Gujarati, French, German and Portuguese, frozen before the iteration-3 training data was built.
 - **805 of the 905 headline items share the training prompts' template generator** (T1, T2 and the English sources of
   T6). They test new policies, not new wording. The 60 independent T3 intents and T7 test new wording.
 - **Decontaminated**: no training row shares a policy IR with any test item; no request in T1 to T4, T6 or T7 has an
@@ -426,7 +445,9 @@ included. See [docs/adaption_api_notes.md](docs/adaption_api_notes.md).
 - **Compute, stated plainly**: no GPU of our own. Training ran on AutoScientist's hosted platform and the 397B on Adaption's chat API; everything else ran on CPU.
   - Every local arm ran in llama.cpp (b13304) on CPU: bartowski's `Q4_0` GGUF of the base model (sha256 pinned), plus our LoRA converted to a GGUF adapter.
   - The runs used free GitHub-hosted runners (4 vCPU each). Each runner takes every Nth item of the full frozen test sets, and a merge step puts the slices back in order ([eval workflow](.github/workflows/eval.yml)). Every arm is scored on all 1,195 items (T1 to T7).
-  - Before that was possible we pre-registered a 420-item stratified subset for a laptop-only run ([eval_sets/cpu_subset.json](eval_sets/cpu_subset.json)). The headline does not use it. We reran iteration 1 on it on a 4-core laptop as a cross-machine check: <!-- CROSSCHECK -->on 420 items, 405 outputs are byte-identical to the runners' (Intel laptop vs AMD EPYC runners) and 414 get the same verdict.<!-- /CROSSCHECK -->
+  - Before that was possible we pre-registered a 420-item stratified subset for a laptop-only run ([eval_sets/cpu_subset.json](eval_sets/cpu_subset.json)). The headline does not use it. We reran iteration 1 on it on a 4-core laptop as a cross-machine check: <!-- CROSSCHECK -->on 420 items, 405 outputs are byte-identical to the runners' (Intel laptop vs AMD EPYC runners) and 414 get the same verdict.<!-- /CROSSCHECK --> Two later CI runs on other runners generated iterations 1 and 2 again on all 1,195 T1 to T7 items: 1,176 and 1,169
+    outputs are byte-identical to the published ones, 1,188 and 1,190 get the same verdict, and the headline count is 806
+    against 806 and 822 against 824 ([release/ci_rerun_reproducibility.json](release/ci_rerun_reproducibility.json)).
   - To make few-shot affordable on a hybrid-attention model, llama.cpp runs with a 64-token ubatch and a minimum context-checkpoint spacing of 32 tokens (`-ub 64 -cms 32`), so most of the shared prompt prefix is reused between items instead of being recomputed.
   - The model card's transformers + PEFT snippet runs in CI too ([snippet workflow](.github/workflows/snippet.yml)): 128 LoRA modules attach and the answer passes the verifier.
 

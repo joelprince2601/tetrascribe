@@ -235,6 +235,19 @@ def v3_block(d: dict, arms: list[str]) -> list[str]:
             t8s = f"{frac(t8r['before'])}, {frac(t8r['after'])}" if t8r else "n/a"
             out.append(f"| {re.sub(r'[*]{2}|\s*\(release\)', '', name(d, base))} | {frac(h['before'])} | {frac(h['after'])} | "
                        f"{h['diff_pp']:+.1f} [{lo:+.1f}, {hi:+.1f}] | {h['fixed']} | {h['broken']} | {t8s} |")
+    rr = ROOT / "release" / "ci_rerun_reproducibility.json"
+    if rows and rr.exists():
+        z = json.loads(rr.read_text(encoding="utf-8"))
+        notes = []
+        for k, v in z.items():
+            r = v.get("repair_headline_vs_own_first_attempts")
+            if r:
+                notes.append(f"{v['repair_folder']}: {r['before']} to {r['after']} of {r['n']} ({r['fixed']} fixed, {r['broken']} broken)")
+        if notes:
+            out += ["", "For iterations 1 and 2 the repair round ran in a later CI run that generated the first attempts again. "
+                    "Those match the published outputs byte for byte on 97.8% and 98.4% of items, and the headline moves by at "
+                    "most 2 items; the table above compares with the published outputs. Against each run's own first attempts: "
+                    + "; ".join(notes) + " ([release/ci_rerun_reproducibility.json](release/ci_rerun_reproducibility.json))."]
     a3 = d.get("autoscientist_v3") or {}
     if a3:
         out += ["", "AutoScientist's own metric for the iteration-3 runs (a pairwise judge, not YAML validity): " + "; ".join(

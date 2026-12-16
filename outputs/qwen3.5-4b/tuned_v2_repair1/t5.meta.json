@@ -1,0 +1,30 @@
+{
+  "arm": "tuned_v2_repair1",
+  "base_arm": "tuned_v2",
+  "repair_round": 1,
+  "set": "t5",
+  "n": 150,
+  "shard": null,
+  "decoding": {
+    "greedy": true,
+    "max_new_tokens": 700
+  },
+  "thinking": false,
+  "wall_seconds_this_session": 0.7,
+  "backend": "openai",
+  "api_model": "tetrascribe",
+  "backend_note": "llama.cpp b13304, Qwen_Qwen3.5-4B-Q4_0.gguf, GitHub Actions 4 vCPU, LoRA JoelPrince26/tetrascribe-qwen3.5-4b@v2",
+  "shards_merged": [
+    "0/10",
+    "1/10",
+    "2/10",
+    "3/10",
+    "4/10",
+    "5/10",
+    "6/10",
+    "7/10",
+    "8/10",
+    "9/10"
+  ],
+  "complete": true
+}
