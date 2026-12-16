@@ -1,4 +1,5 @@
 """The kernel loop's own logic, and the recorded kernel verdicts as a regression fixture for the simulator."""
+import argparse
 import importlib.util
 import json
 import re
@@ -124,34 +125,97 @@ def test_cause_uses_the_binary_the_kernel_resolved():
 
 
 def test_sample_covers_every_hook_in_audit_and_enforcement():
-    cands, skipped = kl.load_candidates()
+    cands, census = kl.load_candidates()
     chosen = kl.choose(cands, 2, 1)
     got = {(c["hook"], c["action"] != "Post") for c in chosen}
     assert got == {(h, e) for h in HOOKS for e in (False, True)}
     assert {c["source"] for c in chosen} == {"tuned", "gold"}
     assert [c["id"] for c in chosen] == [c["id"] for c in kl.choose(cands, 2, 1)]
     assert not any(c["id"].startswith("t7") for c in cands)
-    assert skipped
+    assert census["not_candidates"]
     for c in chosen:  # nothing the safety lint refuses is ever loaded into a cluster
         assert not kl.unsafe_to_load(verify_text(c["text"]).lint_findings)
+    # the address census counts every verifier-valid tcp_connect policy, lint-refused ones included
+    for source in ("tuned", "gold"):
+        tcp = census["tcp_connect_addresses"][source]
+        assert tcp["verifier_valid_tcp_connect"] >= sum(c["source"] == source and c["ir"]["hook"] == "tcp_connect" for c in cands)
+        for b in tcp["with_address_tetragon_cannot_load"]:
+            assert b["values"] and (b["refused_by_the_safety_lint"] or any(c["id"] == b["id"] and c["source"] == source for c in cands))
+
+
+@pytest.mark.parametrize("text,want", [("0/1", (0, 1)), ("3/4", (3, 4))])
+def test_shard_accepts_k_of_n(text, want):
+    assert kl.shard_arg(text) == want
+
+
+@pytest.mark.parametrize("text", ["4/4", "5/4", "0/0", "-1/4", "1", "a/4", "1/4/2", " 1/4"])
+def test_shard_refuses_what_would_plan_nothing_or_crash(text):
+    with pytest.raises(argparse.ArgumentTypeError):
+        kl.shard_arg(text)
+
+
+@pytest.mark.parametrize("value,ok", [("10.0.0.0/8", True), ("142.250.185.207", True), ("::1", True), ("fe80::/10", True),
+                                      ("142.250.185.207:443", False), ("10.96.0.1:6443", False), (".ru", False),
+                                      ("example.com", False), ("10.0.0.0/33", False), (4, False)])
+def test_addresses_are_read_the_way_tetragon_reads_them(value, ok):
+    ir = {"match": [{"index": 0, "operator": "DAddr", "values": [value]}, {"index": 0, "operator": "DPort", "values": ["443"]}]}
+    assert kl.unparsable_addresses(ir) == ([] if ok else [str(value)])
+
+
+def test_second_pass_adds_only_the_policy_option():
+    case = kl.realism_cases()[0]
+    loaded = yaml.safe_load(kl.with_policy_options(case["text"], kl.POLICY_OPTIONS))
+    original = yaml.safe_load(case["text"])
+    assert loaded["spec"].pop("options") == [{"name": "disable-kprobe-multi", "value": "1"}]
+    assert loaded == original
+    assert kl.loaded_with({"policy_options": kl.POLICY_OPTIONS}) == "policy option disable-kprobe-multi=1"
+    assert kl.loaded_with({"tetragon_flags": list(kl.AGENT_FLAGS)}) == "agent flag --disable-kprobe-multi"
+    assert kl.loaded_with({}) == "default"
+
+
+def test_every_hook_is_reached_by_its_own_event_and_not_by_the_others():
+    ev = {"exec": {"t": "exec", "path": "/x"}, "file_read": {"t": "file_read", "path": "/x"}, "file_write": {"t": "file_write", "path": "/x"},
+          "file_mmap": {"t": "file_mmap", "path": "/x"}, "connect": {"t": "connect"},
+          **{h: {"t": "syscall", "syscall": h} for h in HOOKS if h.startswith("sys_")}}
+    reached = {h: {k for k, e in ev.items() if kl.reaches_hook(h, e)} for h in HOOKS}
+    assert reached == {"security_bprm_check": {"exec"}, "security_file_permission": {"exec", "file_read", "file_write"},
+                       "tcp_connect": {"connect"}, **{h: {h} for h in HOOKS if h.startswith("sys_")}}
 
 
 def test_summary_counts_add_up():
     ev = {"t": "exec", "process": "/bin/sh", "path": "/x", "pod_labels": None, "namespace": None}
+    far = {"t": "connect", "process": "/bin/sh", "daddr": "10.0.0.1", "dport": 443, "pod_labels": None, "namespace": None}
     rows = [{"event": ev, "simulator": "block", "kernel": "block", "measured": "killed"},
             {"event": ev, "simulator": "alert", "kernel": "none", "measured": "ok", "cause": "because"},
-            {"event": ev, "simulator": "none", "kernel": None, "measured": "error:errno 2", "why": "missing"}]
+            {"event": ev, "simulator": "none", "kernel": None, "measured": "error:errno 2", "why": "missing"},
+            {"event": far, "simulator": "none", "kernel": "none", "measured": "ok"}]
     p = {"source": "gold", "id": "t1-0001", "hook": "security_bprm_check", "action": "Sigkill", "loaded": True, "events": rows}
     multi = "TP_STATE_LOAD_ERROR ... with kprobe_multi, use --disable-kprobe-multi option"
-    second = dict(p, action="Override", tetragon_flags=["disable-kprobe-multi"], default_flags_load_error=multi,
+    second = dict(p, action="Override", policy_options=kl.POLICY_OPTIONS, default_flags_load_error=multi,
                   control_plane={"while_loaded": ["kubectl exec failed: read apiserver-kubelet-client.crt: operation not permitted"],
                                  "after_delete": []})
-    s = kl.summarize([p, dict(p, loaded=False, load_error="API server: no", events=[]), second])
-    assert (s["policies"], s["policies_loaded"], s["events"], s["events_compared"], s["events_agree"], s["events_disagree"]) == (3, 2, 6, 4, 2, 2)
-    assert s["disagreement_causes"] == {"because": 2} and s["not_compared"] == {"missing": 2}
+    # its only predicted match was never compared, so its agreement says nothing
+    third = dict(p, id="t1-0003", action="Override", tetragon_flags=list(kl.AGENT_FLAGS), default_flags_load_error=multi,
+                 policy_option_load_error="TP_STATE_LOAD_ERROR something else",
+                 events=[{"event": ev, "simulator": "none", "kernel": "none", "measured": "ok"}, rows[3],
+                         {"event": ev, "simulator": "block", "kernel": None, "measured": "ok", "why": "fails without any policy: error:errno 22"}])
+    clean = dict(p, id="t1-0005", events=[rows[0], rows[3]])
+    s = kl.summarize([p, dict(p, loaded=False, load_error="API server: no", events=[]), second, third, clean])
+    assert (s["policies"], s["policies_loaded"], s["events"], s["events_compared"], s["events_agree"], s["events_disagree"]) == (5, 4, 13, 10, 8, 2)
+    assert (s["events_reaching_hook_compared"], s["events_reaching_hook_agree"]) == (6, 4)
+    assert s["simulator/kernel"] == {"none/none": 5, "alert/none": 2, "block/block": 3}
+    assert s["simulator/kernel_reaching_hook"] == {"none/none": 1, "alert/none": 2, "block/block": 3}
+    assert s["policies_fully_agreeing"] == 1 and s["policies_without_a_compared_match"] == ["gold t1-0003"]
+    assert s["disagreement_causes"] == {"because": 2}
+    assert s["not_compared"] == {"missing": 2, "fails without any policy: error:errno 22": 1}
     assert s["not_loaded"] == {"the Kubernetes API server rejected the object": 1}
-    assert s["second_pass"] == {f"{kl.load_cause(multi)}; with --disable-kprobe-multi: loaded": 1}
-    assert s["by_tetragon_flags"] == {"--disable-kprobe-multi": {"compared": 2, "agree": 1}, "default": {"compared": 2, "agree": 1}}
+    cause = kl.load_cause(multi)
+    assert s["retries"] == {f"{cause}; with policy option disable-kprobe-multi=1: loaded": 1,
+                            f"{cause}; with policy option disable-kprobe-multi=1: TP_STATE_LOAD_ERROR something else": 1,
+                            f"{cause}; with agent flag --disable-kprobe-multi: loaded": 1}
+    count = lambda c, a, rc, ra: {"compared": c, "agree": a, "reaching_hook_compared": rc, "reaching_hook_agree": ra}  # noqa: E731
+    assert s["by_loaded_with"] == {"default": count(5, 4, 3, 2), "policy option disable-kprobe-multi=1": count(3, 2, 2, 1),
+                                   "agent flag --disable-kprobe-multi": count(2, 2, 1, 1)}
     assert s["control_plane_broken_while_loaded"] == {"kubectl exec failed": ["gold t1-0001"]}
 
 
@@ -189,3 +253,28 @@ def test_simulator_still_gives_the_verdicts_that_were_compared(report):
         doc = yaml.safe_load(p["text"])
         for e in p["events"]:
             assert kl.sim_verdict(doc, e["event"]) == e["simulator"], (p["id"], e["event"])
+
+
+def test_the_kernel_never_fired_on_an_event_that_cannot_reach_the_hook(report):
+    """The reachability split in the summary is a claim about the kernel; the kernel's own verdicts must bear it out."""
+    rows = [(p, e) for p in report["policies"] + report["realism"] if p["loaded"] for e in p["events"]
+            if e["kernel"] is not None and not kl.reaches_hook(p["hook"], e["event"])]
+    assert rows
+    assert {e["kernel"] for _, e in rows} == {"none"}
+
+
+def test_the_address_census_matches_what_tetragon_refused(report):
+    """The Python rule for addresses Tetragon cannot load agrees with Tetragon on every census policy that was sent to it."""
+    census = report["sample"]["tcp_connect_addresses"]
+    refused = {(p["source"], p["id"]) for p in report["policies"] if not p["loaded"] and "writeMatchAddrsInMap" in p["load_error"]}
+    sent = {(p["source"], p["id"]) for p in report["policies"]}
+    listed = {(s, b["id"]) for s, c in census.items() for b in c["with_address_tetragon_cannot_load"] if not b["refused_by_the_safety_lint"]}
+    assert refused and refused == listed & sent
+
+
+def test_retried_policies_keep_the_text_tetrascribe_wrote(report):
+    for p in report["policies"]:
+        if p.get("default_flags_load_error"):
+            assert kl.NEEDS_NO_KPROBE_MULTI in p["default_flags_load_error"]
+            assert p.get("policy_options") or p.get("tetragon_flags")
+            assert "options" not in yaml.safe_load(p["text"])["spec"]  # the simulator read the policy as written

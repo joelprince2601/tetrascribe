@@ -29,17 +29,27 @@ How one policy is tested:
 
 Tetragon runs with its default flags first. A policy that Tetragon refuses to load is a finding and stays in the report.
 Tetragon v1.8.0 refuses Override on security_ hooks while kprobe_multi is in use (it implements that Override with
-fmod_ret), so those policies get a second pass: Tetragon is restarted with --disable-kprobe-multi and they are measured
-again. Their rows carry both the default-flags refusal and the second measurement.
+fmod_ret). kprobe_multi can be turned off for one policy or for the whole agent, so those policies are tried again:
+- second pass: the same policy with spec.options [{name: disable-kprobe-multi, value: "1"}], Tetragon's flags unchanged.
+  This is the policy-level switch (pkg/sensors/tracing/options.go; generickprobe.go uses kprobe_multi only when the
+  policy does not turn it off), and it touches no other policy.
+- third pass, only for what still does not load: Tetragon restarted with --disable-kprobe-multi.
+The simulator always reads the policy as TetraScribe wrote it. A row records which way it was loaded and every
+earlier refusal.
+
+Agreement is reported twice: over every compared event, and over the events that can reach the policy's hook at all
+(reaches_hook). A connect cannot reach sys_setuid, so such a row only shows that nothing fired.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import mmap
 import os
 import platform
+import re
 import shutil
 import signal
 import struct
@@ -71,7 +81,9 @@ MAX_RUNS = 64
 TETRAGON_CHART, TETRAGON_VERSION = "cilium/tetragon", "1.8.0"
 # Tetragon's own words (pkg/sensors/tracing/generickprobe.go, validateOverride) when Override meets kprobe_multi
 NEEDS_NO_KPROBE_MULTI = "use --disable-kprobe-multi option"
-SECOND_PASS_FLAGS = {"disable-kprobe-multi": "true"}
+# The two switches for kprobe_multi: the policy's own spec.options (value read with strconv.ParseBool), and the agent flag
+POLICY_OPTIONS = [{"name": "disable-kprobe-multi", "value": "1"}]
+AGENT_FLAGS = {"disable-kprobe-multi": "true"}
 SETTLED = ("TP_STATE_ENABLED", "TP_STATE_LOAD_ERROR", "TP_STATE_ERROR", "TP_STATE_DISABLED")
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -497,6 +509,62 @@ def load_cause(error: str) -> str:
     return error[:200]
 
 
+def with_policy_options(text: str, options: list[dict[str, str]]) -> str:
+    """The policy with spec.options added: what the second pass loads. The simulator still reads the original text."""
+    doc = yaml.safe_load(text)
+    doc["spec"]["options"] = list(doc["spec"].get("options") or []) + options
+    return yaml.safe_dump(doc, sort_keys=False)
+
+
+def options_text(options: list[dict[str, str]]) -> str:
+    return ", ".join(f"{o['name']}={o['value']}" for o in options)
+
+
+def loaded_with(p: dict[str, Any]) -> str:
+    """How the kernel measurement of a policy was made: as written, with a policy option, or with an agent flag."""
+    if p.get("policy_options"):
+        return f"policy option {options_text(p['policy_options'])}"
+    if p.get("tetragon_flags"):
+        return "agent flag " + " ".join(f"--{f}" for f in p["tetragon_flags"])
+    return "default"
+
+
+# Which kinds of event the kernel can route to each hook at all. exec reaches security_bprm_check, and also
+# security_file_permission: loading the binary reads it with kernel_read, which calls rw_verify_area. read and write reach
+# security_file_permission; an mmap read does not. A TCP connect (the actor's only kind) reaches tcp_connect. A syscall
+# reaches only its own sys_ hook. A row whose event cannot reach the policy's hook only shows that nothing fired, so the
+# summary counts those rows apart (tests check that the kernel never fired on one).
+REACHES = {"security_bprm_check": ("exec",), "security_file_permission": ("exec", "file_read", "file_write"), "tcp_connect": ("connect",)}
+
+
+def reaches_hook(hook: str, ev: dict[str, Any]) -> bool:
+    if hook.startswith("sys_"):
+        return ev["t"] == "syscall" and ev.get("syscall") == hook
+    return ev["t"] in REACHES[hook]
+
+
+def unparsable_addresses(ir: dict[str, Any]) -> list[str]:
+    """DAddr/NotDAddr values Tetragon v1.8.0 cannot load. Its parseAddr (pkg/selectors/kernel.go) reads a value with "/"
+    as a CIDR (netip.ParsePrefix) and anything else as one address (netip.ParseAddr); ipaddress follows the same split."""
+    bad = []
+    for m in ir["match"]:
+        if m["operator"] in ("DAddr", "NotDAddr"):
+            for v in map(str, m["values"]):  # as text, the way the CRD carries it: ip_address(4) would be 0.0.0.4
+                try:
+                    ipaddress.ip_network(v, strict=False) if "/" in v else ipaddress.ip_address(v)
+                except ValueError:
+                    bad.append(v)
+    return bad
+
+
+def shard_arg(text: str) -> tuple[int, int]:
+    """--shard k/n: the k-th of n shards, counted from 0."""
+    m = re.fullmatch(r"([0-9]+)/([0-9]+)", text)
+    if not m or not int(m[1]) < int(m[2]):
+        raise argparse.ArgumentTypeError(f"expected k/n with 0 <= k < n, for example 0/4; got {text!r}")
+    return int(m[1]), int(m[2])
+
+
 def kernel_verdict(control: str, measured: str, actions: list[str]) -> str | None:
     """none, alert or block, or None when the action does not work even without a policy."""
     if control != "ok" or measured.startswith("error"):
@@ -562,8 +630,12 @@ def unsafe_to_load(findings: list[str]) -> bool:
     return any(f.startswith(("U_", "E_")) for f in findings)
 
 
-def load_candidates() -> tuple[list[dict[str, Any]], dict[str, int]]:
+def load_candidates() -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Every verifier-valid policy of T1 to T6 that the safety lint lets into a cluster, and a census of the rest:
+    what was left out and why, and which verifier-valid tcp_connect policies carry an address Tetragon cannot load
+    (lint-refused ones included, since the lint is not what stops them)."""
     out, skipped = [], Counter()
+    tcp: dict[str, dict[str, Any]] = {src: {"verifier_valid_tcp_connect": 0, "with_address_tetragon_cannot_load": []} for src in ("tuned", "gold")}
     for s in SETS:
         golds = {}
         for line in (ROOT / "eval_sets" / f"{s}.jsonl").read_text(encoding="utf-8").splitlines():
@@ -581,6 +653,11 @@ def load_candidates() -> tuple[list[dict[str, Any]], dict[str, int]]:
             if not v.valid or v.ir is None:
                 skipped[f"{source}: rejected by the verifier"] += 1
                 continue
+            if v.ir["hook"] == "tcp_connect":
+                tcp[source]["verifier_valid_tcp_connect"] += 1
+                if bad := unparsable_addresses(v.ir):
+                    tcp[source]["with_address_tetragon_cannot_load"].append(
+                        {"id": id_, "values": bad, "refused_by_the_safety_lint": unsafe_to_load(v.lint_findings)})
             if unsafe_to_load(v.lint_findings):
                 skipped[f"{source}: refused by the safety lint"] += 1
                 continue
@@ -594,7 +671,7 @@ def load_candidates() -> tuple[list[dict[str, Any]], dict[str, int]]:
                 except Exception:  # noqa: BLE001 - valid to the verifier, but its values cannot be turned into events
                     odd = True
             out.append({"source": source, "id": id_, "text": text, "ir": v.ir, "matches_gold": same, "events": events, "odd": odd})
-    return out, dict(skipped)
+    return out, {"not_candidates": dict(skipped), "tcp_connect_addresses": tcp}
 
 
 def choose(cands: list[dict[str, Any]], per_tuned: int, per_gold: int) -> list[dict[str, Any]]:
@@ -683,49 +760,69 @@ def realism_cases() -> list[dict[str, Any]]:
 
 
 def summarize(policies: list[dict[str, Any]]) -> dict[str, Any]:
-    """Counts over finished policies. Only rows with a kernel verdict and a simulator verdict are compared."""
+    """Counts over finished policies. Only rows with a kernel verdict and a simulator verdict are compared.
+    Every agreement count is also given over the rows whose event can reach the policy's hook (reaches_hook). A policy
+    fully agrees only if every compared row agrees and at least one compared row is an event the simulator says the
+    policy matches; a policy whose matching events were never compared is listed instead."""
     table: Counter = Counter()
-    by: dict[str, dict[str, Counter]] = {k: defaultdict(Counter) for k in ("hook", "action", "source", "event", "tetragon_flags")}
-    causes, not_run, fates, agree_by_policy = Counter(), Counter(), Counter(), 0
+    reach_table: Counter = Counter()
+    by: dict[str, dict[str, Counter]] = {k: defaultdict(Counter) for k in ("hook", "action", "source", "event", "loaded_with")}
+    causes, not_run, fates, fully, unmatched = Counter(), Counter(), Counter(), 0, []
     effects: dict[str, Counter] = defaultdict(Counter)
     loaded = [p for p in policies if p["loaded"]]
     not_loaded = Counter(load_cause(p.get("load_error") or "") for p in policies if not p["loaded"])
-    second_pass = Counter(f"{load_cause(p['default_flags_load_error'])}; with --{' --'.join(p['tetragon_flags'])}: "
-                          + ("loaded" if p["loaded"] else load_cause(p.get("load_error") or ""))
-                          for p in policies if p.get("default_flags_load_error"))
+    retries: Counter = Counter()
+    for p in policies:
+        if p.get("default_flags_load_error"):
+            first = load_cause(p["default_flags_load_error"])
+            if p.get("policy_option_load_error"):
+                retries[f"{first}; with policy option {options_text(POLICY_OPTIONS)}: {load_cause(p['policy_option_load_error'])}"] += 1
+            retries[f"{first}; with {loaded_with(p)}: " + ("loaded" if p["loaded"] else load_cause(p.get("load_error") or ""))] += 1
     for p in loaded:
-        clean = True
-        flags = " ".join(f"--{f}" for f in p.get("tetragon_flags") or []) or "default"
+        clean, matched, how = True, False, loaded_with(p)
         for e in p["events"]:
             if e["kernel"] is None or e["simulator"] == "unsupported":
                 not_run[e.get("why") or "unsupported by the simulator"] += 1
                 continue
-            same = e["kernel"] == e["simulator"]
+            same, reach = e["kernel"] == e["simulator"], reaches_hook(p["hook"], e["event"])
             clean &= same
+            matched |= e["simulator"] != "none"
             table[f"{e['simulator']}/{e['kernel']}"] += 1
+            reach_table[f"{e['simulator']}/{e['kernel']}"] += reach
             for dim, key in (("hook", p["hook"]), ("action", p["action"]), ("source", p["source"]), ("event", e["event"]["t"]),
-                             ("tetragon_flags", flags)):
-                by[dim][key]["compared"] += 1
-                by[dim][key]["agree"] += same
+                             ("loaded_with", how)):
+                c = by[dim][key]
+                c["compared"] += 1
+                c["agree"] += same
+                c["reaching_hook_compared"] += reach
+                c["reaching_hook_agree"] += reach and same
             if not same:
                 causes[e["cause"]] += 1
             if e["kernel"] == "block":
                 fates[f"{p['action']}: {e['measured']}"] += 1
                 if e.get("effect") is not None:
                     effects[f"{p['action']} on {p['hook']}"]["happened" if e["effect"] else "did not happen"] += 1
-        agree_by_policy += clean
+        fully += clean and matched
+        if not matched:
+            unmatched.append(f"{p['source']} {p['id']}")
     broke: dict[str, list[str]] = defaultdict(list)
     for p in loaded:
         for problem in (p.get("control_plane") or {}).get("while_loaded") or []:
             broke[problem.split(":", 1)[0]].append(f"{p['source']} {p['id']}")
-    compared = sum(table.values())
-    agree = sum(n for k, n in table.items() if k.split("/")[0] == k.split("/")[1])
+
+    def agreeing(t: Counter) -> int:
+        return sum(n for k, n in t.items() if k.split("/")[0] == k.split("/")[1])
+
+    compared, agree = sum(table.values()), agreeing(table)
     return {
-        "policies": len(policies), "policies_loaded": len(loaded), "policies_fully_agreeing": agree_by_policy,
-        "not_loaded": dict(not_loaded.most_common()), "second_pass": dict(second_pass.most_common()),
+        "policies": len(policies), "policies_loaded": len(loaded), "policies_fully_agreeing": fully,
+        "policies_without_a_compared_match": sorted(unmatched),
+        "not_loaded": dict(not_loaded.most_common()), "retries": dict(retries.most_common()),
         "events": sum(len(p["events"]) for p in loaded), "events_compared": compared, "events_agree": agree,
         "events_disagree": compared - agree,
+        "events_reaching_hook_compared": sum(reach_table.values()), "events_reaching_hook_agree": agreeing(reach_table),
         "simulator/kernel": {f"{a}/{b}": table[f"{a}/{b}"] for a in VERDICTS for b in VERDICTS if table[f"{a}/{b}"]},
+        "simulator/kernel_reaching_hook": {f"{a}/{b}": reach_table[f"{a}/{b}"] for a in VERDICTS for b in VERDICTS if reach_table[f"{a}/{b}"]},
         **{f"by_{d}": {k: dict(v) for k, v in sorted(g.items())} for d, g in by.items()},
         "disagreement_causes": dict(causes.most_common()), "not_compared": dict(not_run.most_common()),
         "how_blocks_ended": dict(sorted(fates.items())),
@@ -1070,7 +1167,8 @@ def why_not(control: str, c: dict[str, Any], m: dict[str, Any], measured: str) -
 
 
 def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> dict[str, Any]:
-    doc = yaml.safe_load(item["text"])
+    doc = yaml.safe_load(item["text"])  # the policy as TetraScribe wrote it: what the simulator reads
+    load = with_policy_options(item["text"], item["policy_options"]) if item.get("policy_options") else item["text"]
     name = doc["metadata"]["name"]
     ns = doc["metadata"].get("namespace") or "default"
     resource = ["tracingpolicynamespaced", name, "-n", ns] if doc.get("kind") == "TracingPolicyNamespaced" else ["tracingpolicy", name]
@@ -1080,7 +1178,7 @@ def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> 
         batch.go(idx, j, "c")
 
     t0 = time.time()
-    code, msg = sh(["kubectl", "create", "-f", "-"], stdin=item["text"])
+    code, msg = sh(["kubectl", "create", "-f", "-"], stdin=load)
     if code:
         return dict(out, loaded=False, load_error=f"API server: {msg[-600:]}", events=[])
     state = wait_settled(name)
@@ -1180,14 +1278,14 @@ def build_images(work: Path) -> None:
 
 
 def plan(args: argparse.Namespace) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    cands, skipped = load_candidates()
+    cands, census = load_candidates()
     chosen = choose(cands, args.tuned, args.gold)
     for c in chosen:
         c["events"] = unique_events(c["events"])
     info = {"policies_per_stratum": {"tuned": args.tuned, "gold": args.gold}, "candidates": dict(Counter(c["source"] for c in cands)),
-            "not_candidates": skipped, "chosen": len(chosen)}
+            **census, "chosen": len(chosen)}
     chosen += realism_cases()
-    k, n = (int(x) for x in args.shard.split("/"))
+    k, n = args.shard
     return [c for i, c in enumerate(chosen) if i % n == k], info
 
 
@@ -1196,7 +1294,11 @@ def cmd_plan(args: argparse.Namespace) -> None:
     print(json.dumps(info, indent=2))
     for k, v in Counter((i["source"], i["hook"], i["action"]) for i in items).items():
         print(f"{v:4d}  {' '.join(k)}")
-    print(f"{len(items)} policies, {sum(len(i['events']) for i in items)} events")
+    print(f"shard {args.shard[0]}/{args.shard[1]}: {len(items)} policies, {sum(len(i['events']) for i in items)} events")
+
+
+# What a retried policy's row carries: how the last attempt was loaded, and the refusals before it
+RETRY_FIELDS = ("policy_options", "tetragon_flags", "default_flags_load_error", "policy_option_load_error")
 
 
 def run_pass(group_items: list[tuple[int, dict[str, Any]]], work: Path, stream: Events, args: argparse.Namespace, t0: float,
@@ -1213,8 +1315,7 @@ def run_pass(group_items: list[tuple[int, dict[str, Any]]], work: Path, stream: 
                 raise SystemExit(1)
             for idx, item in group:
                 r = run_policy(idx, item, batch, stream)
-                if item.get("tetragon_flags"):
-                    r.update(tetragon_flags=item["tetragon_flags"], default_flags_load_error=item["default_flags_load_error"])
+                r.update({k: item[k] for k in RETRY_FIELDS if item.get(k)})
                 done.append(r)
                 bad = [e for e in r["events"] if e["kernel"] is not None and e["kernel"] != e["simulator"]]
                 print(f"[{time.time() - t0:6.0f}s] {len(done)}/{total} {r['source']} {r['id']} {r['hook']} {r['action']}: "
@@ -1228,6 +1329,8 @@ def run_pass(group_items: list[tuple[int, dict[str, Any]]], work: Path, stream: 
 
 def cmd_run(args: argparse.Namespace) -> None:
     items, info = plan(args)
+    if not items:  # an empty report from an empty shard would look like a finished run
+        raise SystemExit(f"shard {args.shard[0]}/{args.shard[1]} has no policies to run")
     work = Path(args.ctl)
     done: list[dict[str, Any]] = []
     envs: list[dict[str, Any]] = []
@@ -1250,25 +1353,36 @@ def cmd_run(args: argparse.Namespace) -> None:
         print(json.dumps(envs[-1], indent=2), flush=True)
         run_pass(list(enumerate(items)), work, stream, args, t0, len(items), done)
 
-        # second pass: what Tetragon refused under its default flags only because of kprobe_multi
-        again = [(k, r) for k, r in enumerate(done) if not r["loaded"] and NEEDS_NO_KPROBE_MULTI in (r.get("load_error") or "")]
-        if again:
-            print(f"\n{len(again)} policies need --disable-kprobe-multi; restarting Tetragon with it", flush=True)
-            set_tetragon_flags(SECOND_PASS_FLAGS)
-            AGENT.choose()
-            if not stream.reconnect(120):
-                raise SystemExit(f"no event from Tetragon within 120 seconds of the restart: {stream.stderr_tail()}")
-            envs.append(environment(SECOND_PASS_FLAGS))
-            print(json.dumps(envs[-1], indent=2), flush=True)
-            # done[k] is items[k]: the first pass appends one result per item, in order
-            retry = [(len(items) + n, dict(items[k], tetragon_flags=list(SECOND_PASS_FLAGS), default_flags_load_error=r["load_error"]))
-                     for n, (k, r) in enumerate(again)]
+        def rerun(keys: list[int], first_idx: int, fields: Any) -> None:
+            """Measure items[k] again with fields(done[k]) added; the result replaces done[k] (the first pass keeps item
+            order). Indices start at first_idx so pod names and event tokens never repeat an earlier pass's."""
+            retry = [(first_idx + n, dict(items[k], **fields(done[k]))) for n, k in enumerate(keys)]
             redo: list[dict[str, Any]] = []
             try:
                 run_pass(retry, work, stream, args, t0, len(retry), redo)
             finally:
-                for (k, _), r in zip(again, redo):
+                for k, r in zip(keys, redo):
                     done[k] = r
+
+        # second pass: what Tetragon refused under its default flags only because of kprobe_multi, now with the
+        # policy's own switch for it; Tetragon is not restarted
+        again = [k for k, r in enumerate(done) if not r["loaded"] and NEEDS_NO_KPROBE_MULTI in (r.get("load_error") or "")]
+        if again:
+            print(f"\n{len(again)} policies need kprobe_multi off; loading them with spec.options {options_text(POLICY_OPTIONS)}", flush=True)
+            rerun(again, len(items), lambda r: {"policy_options": POLICY_OPTIONS, "default_flags_load_error": r["load_error"]})
+
+        # third pass, only for what the policy option did not get loaded: the agent-wide flag
+        still = [k for k in again if not done[k]["loaded"]]
+        if still:
+            print(f"\n{len(still)} policies did not load with the policy option; restarting Tetragon with --disable-kprobe-multi", flush=True)
+            set_tetragon_flags(AGENT_FLAGS)
+            AGENT.choose()
+            if not stream.reconnect(120):
+                raise SystemExit(f"no event from Tetragon within 120 seconds of the restart: {stream.stderr_tail()}")
+            envs.append(environment(AGENT_FLAGS))
+            print(json.dumps(envs[-1], indent=2), flush=True)
+            rerun(still, 2 * len(items), lambda r: {"tetragon_flags": list(AGENT_FLAGS), "default_flags_load_error": r["default_flags_load_error"],
+                                                    "policy_option_load_error": r["load_error"]})
     except BaseException as e:  # noqa: BLE001 - the partial report is written, then the error goes on
         aborted = f"{type(e).__name__}: {e}"
         raise
@@ -1326,9 +1440,27 @@ def print_report(report: dict[str, Any]) -> None:
     s = report["summary"]
     if report["run"].get("aborted"):
         print(f"\nABORTED: {report['run']['aborted']}")
-    print(f"\n{s['policies_loaded']}/{s['policies']} policies loaded; {s['events_agree']}/{s['events_compared']} events agree; "
-          f"{s['events_disagree']} disagree; {s['events'] - s['events_compared']} not compared")
-    print(json.dumps({k: v for k, v in s.items() if k.startswith(("sim", "by_", "dis", "not_", "sec", "how", "did", "con"))}, indent=1))
+    print(f"\n{s['policies_loaded']}/{s['policies']} policies loaded; {s['policies_fully_agreeing']} agree with the kernel on every "
+          "compared event, at least one of which the simulator says the policy matches")
+    by_id = {f"{p['source']} {p['id']}": p for p in report["policies"]}
+    for key in s["policies_without_a_compared_match"]:
+        whys = sorted({e.get("why") or "" for e in by_id[key]["events"] if e["simulator"] != "none" and e["kernel"] is None})
+        print(f"  no matching event of {key} was compared: {'; '.join(whys) or 'the simulator predicts no match for any of its events'}")
+    print(f"{s['events_agree']}/{s['events_compared']} compared events agree; {s['events_disagree']} disagree; "
+          f"{s['events'] - s['events_compared']} not compared")
+    print(f"{s['events_reaching_hook_agree']}/{s['events_reaching_hook_compared']} agree among the events that can reach the policy's hook; "
+          f"the other {s['events_compared'] - s['events_reaching_hook_compared']} compared events cannot reach it")
+    for source, c in (report["sample"].get("tcp_connect_addresses") or {}).items():
+        bad = c["with_address_tetragon_cannot_load"]
+        line = (f"{source}: {len(bad)} of {c['verifier_valid_tcp_connect']} verifier-valid tcp_connect policies have an address value "
+                "Tetragon cannot load")
+        if bad:
+            line += ": " + ", ".join(b["id"] for b in bad)
+        lint = [b["id"] for b in bad if b["refused_by_the_safety_lint"]]
+        if lint:
+            line += f" ({', '.join(lint)} never sent to Tetragon: the safety lint refuses it)"
+        print(line)
+    print(json.dumps({k: v for k, v in s.items() if k.startswith(("sim", "by_", "dis", "not_", "ret", "how", "did", "con"))}, indent=1))
     for part in ("policies", "realism"):
         print(f"\n{part}")
         for p in report[part]:
@@ -1347,7 +1479,7 @@ def main() -> None:
         p = sub.add_parser(name)
         p.add_argument("--tuned", type=int, default=8, help="model outputs per (hook, action) stratum")
         p.add_argument("--gold", type=int, default=4, help="gold policies per (hook, action) stratum")
-        p.add_argument("--shard", default="0/1")
+        p.add_argument("--shard", type=shard_arg, default=(0, 1), metavar="K/N", help="run the K-th of N shards, from 0")
         if name == "run":
             p.add_argument("--out", default=str(ROOT / "release" / "kernel_loop.json"))
             p.add_argument("--ctl", default="/tmp/kernel-loop-ctl", help="directory mounted at /ctl in the kind node")
