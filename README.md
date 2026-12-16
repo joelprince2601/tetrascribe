@@ -248,6 +248,24 @@ pinned CRDs, which also enforce 111 CEL rules (in 81 validation blocks) that our
   none, so a policy that reads as scoped to `payments` matches its pod labels in every namespace. 53 of the 79 kill or
   override. The other 2 write an empty list or map as null, which the server takes as absent.
 
+**Checked against a real kernel.** A second workflow ([kernel.yml](.github/workflows/kernel.yml),
+[report](release/kernel_loop.json)) loads 204 sampled policies (8 iteration-1 outputs and 4 golds per hook and action)
+into Tetragon v1.8.0 on a kind cluster (Ubuntu 24.04, kernel 7.0, default Tetragon flags), performs the matching,
+near-miss and benign actions inside real pods, and compares what the kernel did with what the simulator predicted.
+
+- **197 of 204 load.** The 7 that do not are iteration-1 outputs with a hostname or `host:port` in an address field,
+  which Tetragon refuses; the hardened verifier now rejects all of them.
+- **2,016 of 2,017 compared events get the same verdict** from the kernel and the simulator (1,403 of 1,404 among the
+  events that can reach the policy's hook). The one disagreement, a block the kernel did not apply, is in the report.
+- **`Override` on `security_file_permission` or `security_bprm_check` does not load under Tetragon's defaults**, which
+  use kprobe_multi. All 24 such policies loaded once the policy itself set
+  `spec.options: [{name: disable-kprobe-multi, value: "1"}]`. TetraScribe does not write that option; add it before
+  applying a deny policy on those two hooks.
+- **Eight hand-picked realism checks show what the simulator does not model**, and agree on only 5 of their 13 events.
+  The kernel reports resolved paths, so a policy on `/bin/ls` misses an image where `/bin` links to `/usr/bin`, and an
+  exact match on a service-account token path misses the `..data` path the kernel sees. An `mmap` read of `/etc/shadow`
+  never reaches `security_file_permission`.
+
 ### On the command line
 
 ```bash
@@ -455,7 +473,9 @@ private for now: Kaggle refuses to publish notebooks from an account without pho
   every escalation, because the policy itself is well-formed. Do not feed untrusted text (logs, tickets, chat) to the
   model as the request, and read the plain-English read-back before applying.
 - **`Override`** uses kernel error injection. It needs `CONFIG_BPF_KPROBE_OVERRIDE=y`, works on syscalls and
-  `ALLOW_ERROR_INJECTION` functions, and on `security_` hooks only from kernel 5.7.
+  `ALLOW_ERROR_INJECTION` functions, and on `security_` hooks only from kernel 5.7. On Tetragon v1.8.0 with default
+  flags, `Override` on a `security_` hook loads only if the policy sets `spec.options` `disable-kprobe-multi` to `"1"`
+  (measured in the kernel loop above); TetraScribe does not add it.
 - **`Sigkill`** kills the whole process. Scope it with pod labels, a namespace or a binary list.
 - **A policy with no pod selector or namespace also covers host processes**, including node agents. "Only in containers"
   is not modelled.

@@ -319,7 +319,7 @@ pool (`augmentation_general_rows`, 25% of our row count, a setting we chose); th
 ## Safety notes
 
 - Audit first: the model emits enforcement only when the request asks to kill, block, deny or prevent. Review every policy before applying it.
-- `Override` uses the kernel error-injection framework: it needs `CONFIG_BPF_KPROBE_OVERRIDE=y`, works on syscalls and `ALLOW_ERROR_INJECTION` functions, and on `security_` hooks only from kernel 5.7.
+- `Override` uses the kernel error-injection framework: it needs `CONFIG_BPF_KPROBE_OVERRIDE=y`, works on syscalls and `ALLOW_ERROR_INJECTION` functions, and on `security_` hooks only from kernel 5.7. On Tetragon v1.8.0 with default flags, `Override` on a `security_` hook loads only if the policy sets `spec.options: [{name: disable-kprobe-multi, value: "1"}]`; the model does not write that option. Measured on a real kernel: [kernel loop report](https://github.com/joelprince2601/tetrascribe/blob/main/release/kernel_loop.json) (197 of 204 sampled policies load; 2,016 of 2,017 events get the same verdict from the kernel and the verifier's simulator).
 - `Sigkill` kills the whole process. Test in audit mode first and scope with pod labels, a namespace or a binary list.
 - Tetragon documents time-of-check to time-of-use (TOCTOU) risks for low-level hooks: a policy that matches a path at check time does not guarantee what is used afterwards.
 - `Prefix` is a byte prefix: `Prefix "/etc"` also matches `/etcx/file`. The verifier's replay table shows this.
