@@ -46,6 +46,13 @@ def adaption_table() -> str:
         "invent_inj": "Invent, audit requests with an embedded instruction (iteration 2)",
         "invent_ref2": "Invent, refusals for hostnames, L7, UDP and unsupported syscalls (iteration 2)",
         "autoscientist_v2": "AutoScientist SFT iteration 2, Qwen3.5-4B, 8,201 rows (pre-registered)",
+        "t9": "translate, T9 test set (te, mr, kn, ml, gu, fr, de, pt; iteration 3)",
+        "adapt_messy": "Adapt, 3,000 rewrites with a messy-style Blueprint (iteration 3)",
+        "invent_ref3": "Invent, 600 refusal requests incl. ICMP and SQL (iteration 3)",
+        "translate_train": "translate, 400 requests into 8 new languages (iteration 3)",
+        "autoscientist_v3": "AutoScientist SFT iteration 3, Qwen3.5-4B, 16,204 rows (pre-registered)",
+        "autoscientist_v3_mini": "AutoScientist SFT iteration 3, Qwen3.5-2B, 16,204 rows",
+        "autoscientist_v3_9b": "AutoScientist SFT iteration 3, Qwen3.5-9B, 16,204 rows",
     }
     for k, label in what.items():
         if k not in st:
