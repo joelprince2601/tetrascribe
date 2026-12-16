@@ -17,6 +17,11 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -e ".[dev,mcp,api]" httpx zstandard
+      - name: Pinned Tetragon examples (third_party/PINNED.md)
+        run: |
+          git clone --depth 1 --branch v1.8.0 --filter=blob:none --sparse https://github.com/cilium/tetragon third_party/tetragon
+          git -C third_party/tetragon sparse-checkout set examples
+          test "$(git -C third_party/tetragon rev-parse HEAD)" = a5a667837d4b1ecd9018797994bb4e39b98702e1
       - name: Frozen test sets are intact
         run: python -m tetrascribe.freeze --check
       - run: pytest -q

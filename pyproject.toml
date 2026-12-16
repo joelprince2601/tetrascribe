@@ -23,7 +23,7 @@ dependencies = [
 adaption = ["adaption>=0.9.0"]
 release = ["huggingface_hub>=0.24", "kaggle>=1.6"]
 model = ["torch", "transformers>=4.45", "peft>=0.12", "accelerate>=0.33"]
-dev = ["pytest>=8", "httpx>=0.27"]
+dev = ["pytest>=8", "httpx>=0.27", "pillow>=10"]
 mcp = ["mcp>=1.28,<3"]
 api = ["fastapi>=0.110", "uvicorn>=0.29"]
 

@@ -328,7 +328,7 @@ def test_node_tests():
     files = sorted(str(p.relative_to(EXT)) for p in (EXT / "test").glob("*.test.js"))
     assert len(files) == 3
     env = {**os.environ, "TETRASCRIBE_TEST_PYTHON": sys.executable}
-    r = subprocess.run([NODE, "--test", "--test-concurrency=1", *files], cwd=EXT, capture_output=True, text=True,
+    r = subprocess.run([NODE, "--test", "--test-reporter=tap", "--test-concurrency=1", *files], cwd=EXT, capture_output=True, text=True,
                        encoding="utf-8", env=env, timeout=600)
     summary = "\n".join(line for line in r.stdout.splitlines() if line.startswith(("# ", "not ok")))
     assert r.returncode == 0, r.stdout[-4000:] + r.stderr[-2000:]

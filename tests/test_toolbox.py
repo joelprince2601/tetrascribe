@@ -41,6 +41,8 @@ def _installed(module: str) -> bool:
 
 needs_api = pytest.mark.skipif(not (_installed("fastapi") and _installed("httpx")),
                                reason="the api extra (FastAPI) or httpx is not installed")
+# A few tests read upstream examples that are not vendored: they need the pinned clone (third_party/PINNED.md)
+needs_clone = pytest.mark.skipif(not UPSTREAM.is_dir(), reason="full Tetragon clone not present (third_party/PINNED.md)")
 
 SERVER_FIELDS = {"uid": "0b6c", "resourceVersion": "4711", "generation": 2, "creationTimestamp": "2026-12-01T00:00:00Z",
                  "managedFields": [{"manager": "kubectl-client-side-apply", "operation": "Update"}]}
@@ -150,6 +152,7 @@ def test_explain_multi_document_skips_other_kinds():
     assert rep["policies"][0]["verdict"] == "ok"
 
 
+@needs_clone
 def test_explain_upstream_lsm_policy_is_not_modeled_and_strict_fails_it(capsys):
     path = UPSTREAM / "lsm_file_open.yaml"
     (p,) = explain.explain_text(path.read_text(encoding="utf-8"))["policies"]
@@ -275,6 +278,7 @@ def test_declared_annotation_counts_below_tested_and_unknown_ids_are_listed(inde
     assert statuses["T1053.003"] == "detected"  # the tested match is still there
 
 
+@needs_clone
 def test_policies_that_fail_the_verifier_are_not_counted(index):
     rep = coverage.coverage_from_texts([("killer.yaml", (UPSTREAM / "killer.yaml").read_text(encoding="utf-8")),
                                         ("notes.yaml", "a: 1\n")], index)
@@ -625,6 +629,7 @@ def test_watch_read_file_skips_links_out_of_the_folder(tmp_path):
     assert text == "" and "outside" in problem
 
 
+@needs_clone
 def test_watch_once_prints_the_table_and_sets_the_exit_code(tmp_path):
     (tmp_path / "a.yaml").write_text(cb("netcat-exec.audit.yaml"), encoding="utf-8")
     con = _console()
