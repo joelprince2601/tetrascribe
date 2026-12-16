@@ -1,0 +1,34 @@
+{
+  "t9_items": 405,
+  "source": "eval_sets/t6_source.jsonl",
+  "source_items": 120,
+  "languages": {
+    "te": "Telugu",
+    "mr": "Marathi",
+    "kn": "Kannada",
+    "ml": "Malayalam",
+    "gu": "Gujarati",
+    "fr": "French",
+    "de": "German",
+    "pt": "Portuguese"
+  },
+  "sample_rate": 0.3,
+  "translated_rows_joined": 408,
+  "by_lang": {
+    "te": 51,
+    "mr": 50,
+    "kn": 51,
+    "ml": 51,
+    "gu": 50,
+    "fr": 51,
+    "de": 50,
+    "pt": 51
+  },
+  "dropped": {
+    "source_rows_joined": 120,
+    "literal_lost": 3,
+    "literal_lost:missing": 3
+  },
+  "gate": "check_rewritten_prompt(text, gold_ir, english=False, original=source prompt), as run.stage_t6; then the v3 language check (target script for te/mr/kn/ml/gu, not identical to the source for fr/de/pt)",
+  "sha256_t9_jsonl": "4b553ffd2d7e62fbd30ce4ec784e035d552d74f902edee0c825b9bf3e20c51c7"
+}
