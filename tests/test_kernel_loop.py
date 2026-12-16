@@ -46,6 +46,19 @@ def test_denied_means_the_errno_the_policy_returns():
     assert kl.deny_errnos({"spec": {"kprobes": [{"selectors": [{"matchActions": [{"action": "Sigkill"}]}]}]}}) == {1}
 
 
+def test_policy_state_reads_tetras_json_and_nothing_else(monkeypatch):
+    listing = '{"policies":[{"name":"p","state":"TP_STATE_ENABLED"},{"name":"q","state":"TP_STATE_LOAD_ERROR","error":"bad"}]}'
+    monkeypatch.setattr(kl, "tetra", lambda *a: (0, listing + '\nlevel=warn msg="Could not find BPF map root"'))
+    assert (kl.policy_state("p"), kl.policy_state("q"), kl.policy_state("r")) == ("TP_STATE_ENABLED", "TP_STATE_LOAD_ERROR bad", None)
+    monkeypatch.setattr(kl, "tetra", lambda *a: (0, ""))
+    assert kl.policy_state("p") is None
+    # an answer that cannot be read is never taken for "the policy is gone"
+    monkeypatch.setattr(kl, "tetra", lambda *a: (0, "level=warn msg=x"))
+    assert kl.policy_state("p").startswith("unreadable")
+    monkeypatch.setattr(kl, "tetra", lambda *a: (1, "connection refused"))
+    assert kl.policy_state("p").startswith("unreadable")
+
+
 def test_loading_is_not_a_final_state():
     assert not kl.settled(None)
     assert not kl.settled("TP_STATE_LOADING")

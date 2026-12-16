@@ -869,10 +869,14 @@ def brief_event(b: dict[str, Any]) -> dict[str, Any]:
 
 
 def tetra(*args: str) -> tuple[int, str]:
+    """tetra's stdout when it succeeds (run through nsenter it also writes warnings to stderr), else both streams."""
     try:
-        return sh(AGENT.cmd(*args), timeout=30)
+        p = subprocess.run(AGENT.cmd(*args), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     except SystemExit as e:  # no agent process while Tetragon restarts
         return 1, str(e)
+    except subprocess.TimeoutExpired:
+        return 124, f"timeout: tetra {' '.join(args)}"
+    return p.returncode, (p.stdout if p.returncode == 0 else p.stdout + p.stderr).strip()
 
 
 def control_plane() -> list[str]:
@@ -889,10 +893,12 @@ def control_plane() -> list[str]:
 
 def policy_state(name: str) -> str | None:
     code, out = tetra("tracingpolicy", "list", "-o", "json")
-    try:
-        rows = json.loads(out[out.index("{"):]).get("policies") or []
+    try:  # raw_decode: anything after the JSON document is not part of the answer
+        rows = json.JSONDecoder().raw_decode(out[out.index("{"):])[0].get("policies") or []
     except ValueError:
-        return f"unreadable: {out[-200:]}" if code else None
+        if code == 0 and not out.strip():
+            return None  # no policies at all
+        return f"unreadable: {out[-200:]}"
     for r in rows:
         if r.get("name") == name:
             return f"{r.get('state')} {r.get('error') or ''}".strip()
