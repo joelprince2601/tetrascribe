@@ -71,6 +71,8 @@ def section(ev: dict, st: dict) -> str:
     spec = [("tuned_9b", "TetraScribe 9B, iteration 3", False), ("tuned_9b", "TetraScribe 9B, plus one repair round", True),
             ("tuned_v3b", "TetraScribe 4B, iteration 3, second run", False),
             ("tuned_v3b", "TetraScribe 4B, iteration 3, second run, plus one repair round", True),
+            ("tuned_mini_b", "TetraScribe 2B, iteration 3, second run (the in-browser model's LoRA)", False),
+            ("tuned_mini_b", "TetraScribe 2B, iteration 3, second run, plus one repair round", True),
             ("tuned_v3", "TetraScribe 4B, iteration 3, first run", False),
             ("tuned_v2", "TetraScribe 4B, iteration 2", False),
             ("tuned_v2", "TetraScribe 4B, iteration 2, plus one repair round", True),

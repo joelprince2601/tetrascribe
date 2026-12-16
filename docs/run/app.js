@@ -1,9 +1,9 @@
 // The model file this page runs. scripts/build_browser_model.py --app-js docs/run/app.js rewrites MODEL_SHA256 and
 // MODEL_BYTES after a rebuild; a ?model=<url> in the page address overrides MODEL_URL (for local testing).
-const MODEL_URL = "https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b/resolve/main/browser/tetrascribe-mini-q4_0.gguf";
-const MODEL_SHA256 = "845c33e6236f4675e5510a350344f89171695d9e5d746735dd7f9825dea06309";
-const MODEL_BYTES = 1236741312;
-const MODEL_LABEL = "TetraScribe mini, iteration 3: Qwen3.5-2B with the iteration-3 LoRA merged in, quantized to Q4_0";
+const MODEL_URL = "https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b/resolve/main/browser/tetrascribe-mini-q6_k.gguf";
+const MODEL_SHA256 = "ffacc7d63ba4be6843424d406005ab868c2624acb30dad8cd4a4b1894373de3b";
+const MODEL_BYTES = 1606324416;
+const MODEL_LABEL = "TetraScribe mini, iteration 3, second run: Qwen3.5-2B with its LoRA merged in, quantized to Q6_K";
 
 // TetraScribe in the browser (docs/run.html). The model runs here through wllama (llama.cpp compiled to WebAssembly,
 // vendored in run/vendor/), the verifier through the Studio's Pyodide worker. Nothing typed into the page is sent

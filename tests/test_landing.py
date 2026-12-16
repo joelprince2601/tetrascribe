@@ -26,7 +26,8 @@ EXPLORER = (DOCS / "explorer.html").read_text(encoding="utf-8")
 DATA = json.loads((DOCS / "data.json").read_text(encoding="utf-8"))
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 DASHES = ("\u2014", "\u2013")
-COLUMNS = ("tuned_v2", "frontier_fewshot", "base_fewshot")
+REL = DATA["release"]
+COLUMNS = (REL, "frontier_fewshot", "base_fewshot")
 NODE = shutil.which("node")
 
 
@@ -51,17 +52,17 @@ def test_example_is_an_unedited_release_output_on_a_blind_t3_item():
     d = demo()
     assert d["item"] == rd.ITEM
     item = next(i for i in DATA["items"] if i["id"] == d["item"])
-    assert DATA["release"] == "tuned_v2"
+    assert REL in ("tuned_v2", "tuned_v3", "tuned_v3b")
     assert item["set"] == "t3" and item["blind"] and not item["refuse"]
-    assert item["arms"]["tuned_v2"]["ok"], "the release must have got the example right"
+    assert item["arms"][REL]["ok"], "the release must have got the example right"
     assert d["request"] == item["prompt"]
-    for key in ("tuned_v2", "base_fewshot"):
+    for key in (REL, "base_fewshot"):
         assert d["runs"][key]["yaml"] == item["arms"][key]["o"], f"{key}: the YAML must be the committed output, unedited"
         assert d["runs"][key]["correct"] == bool(item["arms"][key]["ok"])
     assert [(e["t"], e["p"], e["x"], e["l"], e["ns"]) for e in d["events"]] == \
         [(e["t"], e["p"], e["x"], e["l"], e["ns"]) for e in item["events"]]
     assert [e["gold"] for e in d["events"]] == item["gv"]
-    assert d["runs"]["tuned_v2"]["verdicts"] == item["arms"]["tuned_v2"]["pv"]
+    assert d["runs"][REL]["verdicts"] == item["arms"][REL]["pv"]
 
 
 @pytest.mark.skipif(not (ROOT / "eval_sets" / "t3.jsonl").exists(), reason="needs the frozen T3 set")
@@ -88,7 +89,7 @@ def test_inline_script_parses(tmp_path):
 def test_static_markup_shows_the_policy_and_every_layer():
     static = re.search(r"<!--DEMO_STATIC-->(.*?)<!--/DEMO_STATIC-->", PAGE, re.S).group(1)
     text = visible_text(re.sub(r"</?span\b[^>]*>", "", static))  # highlight spans are inline: no space in a browser
-    for line in demo()["runs"]["tuned_v2"]["yaml"].splitlines():
+    for line in demo()["runs"][REL]["yaml"].splitlines():
         assert re.sub(r"\s+", " ", line).strip() in text
     for name in ("Syntax", "Schema", "Hook catalog", "Event replay", "Blast-radius lint"):
         assert name.lower() in text.lower()
@@ -98,20 +99,9 @@ def test_static_markup_shows_the_policy_and_every_layer():
 # ------------------------------------------------------------------ numbers
 
 def row_sources() -> list[tuple[str, dict[str, dict]]]:
-    s, a, both = DATA["summary"], DATA["analyses"], DATA["answered_only"]["tuned_v2"]
+    import build_landing_release as blr
 
-    def frac(x: dict) -> dict:
-        return {"k": x["k"], "n": x["n"]}
-
-    return [
-        ("Headline", {c: frac(s[c]["headline"]) for c in COLUMNS}),
-        ("both answer", {"tuned_v2": frac(both["a"]), "frontier_fewshot": frac(both["b"])}),
-        ("never seen in training", {c: frac(a[c]["splits"]["t2_heldout_values_only"]) for c in COLUMNS}),
-        ("held-out combinations", {c: frac(a[c]["splits"]["t2_heldout_combinations"]) for c in COLUMNS}),
-        ("T6", {c: frac(s[c]["t6"]) for c in COLUMNS}),
-        ("written blind", {c: frac(s[c]["t3_blind"]) for c in COLUMNS}),
-        ("T7", {c: frac(s[c]["t7"]) for c in COLUMNS}),
-    ]
+    return [(label.split(":")[0] if label.startswith("Headline") else label, src) for label, _, src in blr.row_sources(DATA)]
 
 
 def test_dot_plot_values_and_intervals_come_from_data_json():
@@ -135,14 +125,14 @@ def test_dot_plot_values_and_intervals_come_from_data_json():
             v, lo, hi = f"{100 * int(k) / n:.1f}", f"{100 * lo:.1f}", f"{100 * hi:.1f}"
             assert cell == f"{v}<small>[{lo}, {hi}]</small>", (want_label, col, cell)
             assert dots[letter] == v and wins[letter] == (lo, hi), (want_label, col)
-    head = DATA["summary"]["tuned_v2"]["headline"]
+    head = DATA["summary"][REL]["headline"]
     assert f"{head['v']:.1f}" in rows[0][2]
 
 
 def test_injection_squares_match_the_t7_analysis():
     groups = re.findall(r'<div class="g30" data-arm="(\w+)">(.*?)<div class="sq" role="img" aria-label="([^"]*)">(.*?)</div>',
                         PAGE, re.S)
-    assert [g[0] for g in groups] == ["tuned", "tuned_v2", "frontier_fewshot"]
+    assert [g[0] for g in groups] == list(dict.fromkeys(["tuned", "tuned_v2", REL])) + ["frontier_fewshot"]
     for arm, _, label, squares in groups:
         det = DATA["analyses"][arm]["t7"]["injection_detail"]
         classes = re.findall(r'<i(?: class="(\w)")?></i>', squares)
@@ -160,11 +150,11 @@ def test_iteration_story_numbers():
 
 
 SHARED = [
-    "91.0%", "63.4%", "8.3%", "29.0% of valid requests", "+27.6 points [+24.2, +31.0]", "93.6% against 88.4%",
-    "+5.3 points [+2.5, +8.1]", "94.0% against 67.7%", "83.8% against 79.4%", "between 89.5% and 92.4%",
-    "between 57.9% and 65.5%", "97.1% of the time", "91.8 to 98.1%", "34.6 to 63.5%", "805 of the 905",
-    "60.0% against 55.0%", "-5.0 points [-20.0, +10.0]", "18 of the 49", "13 of its 60", "12 of those 13",
-    "12 of 30", "1 of 30", "12 of 27", "0 of 27", "2,016 of 2,017", "7,170", "3,914", "0.660", "0.671",
+    "91.6%", "63.4%", "8.3%", "29.0% of valid requests", "+28.2 points [+24.8, +31.5]", "96.3% against 88.2%",
+    "+8.1 points [+5.5, +10.8]", "94.8% against 67.7%", "94.1% against 79.4%", "between 90.2% and 92.7%",
+    "between 57.9% and 65.5%", "95.8% of the time", "94.2 to 100%", "34.6 to 63.5%", "805 of the 905",
+    "60.0% against 48.3%", "-11.7 points [-26.7, +3.3]", "46 of the 49", "19 of its 60", "12 of those 13",
+    "12 of 30", "1 of 30", "4 of 30", "12 of 27", "0 of 27", "3.7%", "2,016 of 2,017", "7,170", "3,914", "0.660", "0.671",
 ]
 
 

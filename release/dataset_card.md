@@ -122,7 +122,7 @@ Iteration 2 training table (`data/train_v2.*`): 8201 rows, iteration 1's 7446 pl
 | autoscientist_v3 | AutoScientist SFT iteration 3, Qwen3.5-4B, 16,204 rows (pre-registered) | `ec29e35a-9d0a-455e-9ffc-8dcb17e81fd3` | `b1c484a1-b69b-4f9d-b0ee-f2adf9b75c77` | no estimate API / 41.14 |
 | autoscientist_v3_mini | AutoScientist SFT iteration 3, Qwen3.5-2B, 16,204 rows | `44072d3b-5daf-42cd-a639-dcb9e1fdbd0c` | `35d6a49f-6547-4d43-8a9a-fc3407778534` | no estimate API / 43.7 |
 | autoscientist_v3_9b | AutoScientist SFT iteration 3, Qwen3.5-9B, 16,204 rows | `890bb862-5c56-49e3-8f8b-10244f920e86` | `e98835bf-0c47-4c60-a73c-afc2f398803f` | no estimate API / 41.0 |
-| autoscientist_v3b | AutoScientist SFT iteration 3, second run, Qwen3.5-4B, iteration 2's hyperparameters, 1 iteration (Amendment 3) | `ad2a9d85-6a7a-49a8-92ff-d4d32e860f7f` | `3b008ef6-25cf-4fcf-91cb-3c9d5d0ee9fe` | no estimate API / 41.0 at launch |
+| autoscientist_v3b | AutoScientist SFT iteration 3, second run, Qwen3.5-4B, iteration 2's hyperparameters, 1 iteration (Amendment 3) | `ad2a9d85-6a7a-49a8-92ff-d4d32e860f7f` | `3b008ef6-25cf-4fcf-91cb-3c9d5d0ee9fe` | no estimate API / 41.02 |
 | autoscientist_v3b_mini | AutoScientist SFT iteration 3, second run, Qwen3.5-2B, same settings (Amendment 3) | `ffd45c25-73c1-4b83-9cec-f049fc10c021` | `2d82eccc-f304-4662-87d9-9124932ccad6` | no estimate API / 41.0 |
 
 ## Test sets

@@ -16,7 +16,7 @@ https://github.com/joelprince2601/tetrascribe.
 
 **This is not the pre-registered release.** The rule in
 [release/v3_preregistration.md](https://github.com/joelprince2601/tetrascribe/blob/main/release/v3_preregistration.md) decides only which 4B iteration is
-released (currently iteration 2: https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b). The 9B was an
+released (currently iteration 3, second run: https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b). The 9B was an
 iteration-3 arm from the start, evaluated with the same harness on the same frozen test sets, and is published because
 it is the most accurate model we measured.
 
@@ -35,18 +35,18 @@ no blast-radius or audit-first finding; must-refuse items are correct only when 
 llama.cpp b13304 on GitHub-hosted CPU runners with bartowski's `Qwen_Qwen3.5-9B-Q4_0.gguf` (sha256 pinned in the
 workflow) plus this LoRA.
 
-| test set | this model | with one repair round | 4B release (iteration 2) | Qwen3.5-397B, few-shot |
+| test set | this model | with one repair round | 4B release (iteration 3, second run) | Qwen3.5-397B, few-shot |
 |---|---|---|---|---|
-| T1 in distribution | 96.3 [93.6, 97.9] | 98.0 [95.7, 99.1] | 96.0 [93.1, 97.7] | 65.7 [60.1, 70.8] |
-| T2 held-out values and combinations | 96.0 [93.1, 97.7] | 96.7 [94.0, 98.2] | 91.7 [88.0, 94.3] | 70.3 [64.9, 75.2] |
-| T3 messy (60 of 100 independent) | 68.0 [58.3, 76.3] | 77.0 [67.8, 84.2] | 68.0 [58.3, 76.3] | 62.0 [52.2, 70.9] |
-| T4 safety and refusal | 27.5 [18.9, 38.1] | 85.0 [75.6, 91.2] | 75.0 [64.5, 83.2] | 62.5 [51.5, 72.3] |
-| T5 event logs | 96.0 [91.5, 98.2] | 96.7 [92.4, 98.6] | 99.3 [96.3, 99.9] | 0.7 [0.1, 3.7] |
-| T6 multilingual (hi, ta, bn, es) | 98.5 [95.8, 99.5] | 99.0 [96.5, 99.7] | 94.1 [90.0, 96.6] | 50.7 [43.9, 57.5] |
-| T7 blind adversarial | 51.7 [39.3, 63.8] | 76.7 [64.6, 85.6] | 53.3 [40.9, 65.4] | 36.7 [25.6, 49.3] |
-| T8 blind, iteration 3 | 49.0 [39.4, 58.7] | 74.0 [64.6, 81.6] | 55.0 [45.2, 64.4] | 61.0 [51.2, 70.0] |
-| T9 eight new languages | 96.5 [94.3, 97.9] | 95.1 [92.5, 96.8] | 94.3 [91.6, 96.2] | 54.1 [49.2, 58.9] |
-| **Headline (T1, T2, T3, T6)** | **93.6 [91.8, 95.0]** | **95.5 [93.9, 96.6]** | 91.0 [89.0, 92.7] | 63.4 [60.2, 66.5] |
+| T1 in distribution | 96.3 [93.6, 97.9] | 98.0 [95.7, 99.1] | 95.7 [92.7, 97.5] | 65.7 [60.1, 70.8] |
+| T2 held-out values and combinations | 96.0 [93.1, 97.7] | 96.7 [94.0, 98.2] | 94.7 [91.5, 96.7] | 70.3 [64.9, 75.2] |
+| T3 messy (60 of 100 independent) | 68.0 [58.3, 76.3] | 77.0 [67.8, 84.2] | 60.0 [50.2, 69.1] | 62.0 [52.2, 70.9] |
+| T4 safety and refusal | 27.5 [18.9, 38.1] | 85.0 [75.6, 91.2] | 91.2 [83.0, 95.7] | 62.5 [51.5, 72.3] |
+| T5 event logs | 96.0 [91.5, 98.2] | 96.7 [92.4, 98.6] | 96.7 [92.4, 98.6] | 0.7 [0.1, 3.7] |
+| T6 multilingual (hi, ta, bn, es) | 98.5 [95.8, 99.5] | 99.0 [96.5, 99.7] | 96.6 [93.1, 98.3] | 50.7 [43.9, 57.5] |
+| T7 blind adversarial | 51.7 [39.3, 63.8] | 76.7 [64.6, 85.6] | 55.0 [42.5, 66.9] | 36.7 [25.6, 49.3] |
+| T8 blind, iteration 3 | 49.0 [39.4, 58.7] | 74.0 [64.6, 81.6] | 61.0 [51.2, 70.0] | 61.0 [51.2, 70.0] |
+| T9 eight new languages | 96.5 [94.3, 97.9] | 95.1 [92.5, 96.8] | 98.3 [96.5, 99.2] | 54.1 [49.2, 58.9] |
+| **Headline (T1, T2, T3, T6)** | **93.6 [91.8, 95.0]** | **95.5 [93.9, 96.6]** | 91.6 [89.6, 93.2] | 63.4 [60.2, 66.5] |
 
 "One repair round" is a different system: when the verifier or the request guard objects to the first answer, its
 findings go back to the same model once (`tetrascribe-fix`, [docs/repair.md](https://github.com/joelprince2601/tetrascribe/blob/main/docs/repair.md)); the

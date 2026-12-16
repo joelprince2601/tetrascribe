@@ -48,7 +48,7 @@ def card(ev: dict, st: dict, cand: dict) -> str:
         if (an.get(k) or {}).get("v3_replaces_v2") is True:
             rel = c
             break
-    rel_name = {"tuned_v2": "iteration 2", "tuned_v3": "iteration 3", "tuned_v3b": "iteration 3 (second run)"}[rel]
+    rel_name = {"tuned_v2": "iteration 2", "tuned_v3": "iteration 3", "tuned_v3b": "iteration 3, second run"}[rel]
     rows = ["| test set | this model | with one repair round | 4B release (" + rel_name + ") | Qwen3.5-397B, few-shot |",
             "|---|---|---|---|---|"]
     for s, label in SETS:

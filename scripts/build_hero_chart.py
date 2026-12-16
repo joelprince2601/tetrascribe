@@ -33,7 +33,10 @@ def pct(m: dict) -> tuple[float, float, float, str]:
 
 def rows(d: dict) -> tuple[str, list[tuple[str, str, dict[str, tuple]]]]:
     an = d["analyses"]
-    rel = "tuned_v2" if (an.get("v2_decision") or {}).get("v2_replaces_v1") else "tuned"
+    import sys
+    sys.path.insert(0, str(ROOT / "src"))
+    from tetrascribe.eval.analyses_v3 import release_arm
+    rel = release_arm(d.keys(), an)
     per = an["per_arm"]
     arms = [rel, "frontier_fewshot", "base_fewshot"]
     ao = an["answered_only_vs_frontier_fewshot"][rel]
@@ -47,21 +50,26 @@ def rows(d: dict) -> tuple[str, list[tuple[str, str, dict[str, tuple]]]]:
         ("From the training templates", "T2: values never seen in training (232)", {a: pct(per[a]["splits"]["t2_heldout_values_only"]) for a in arms}),
         ("From the training templates", "T2: held-out combinations (68)", {a: pct(per[a]["splits"]["t2_heldout_combinations"]) for a in arms}),
         ("From the training templates", "T6: hi, ta, bn, es (205)", {a: pct(setpc(a, "t6")) for a in arms}),
+        *([("From the training templates", "T9: eight new languages (405)", {a: pct(setpc(a, "t9")) for a in arms})]
+          if all("t9" in d[a] for a in arms) else []),
         ("Not from the templates", "T3: written by the data's author (40)", {a: pct(per[a]["splits"]["t3_author_written"]) for a in arms}),
         ("Not from the templates", "T3: written blind to our data (60)", {a: pct(per[a]["splits"]["t3_blind_independent"]) for a in arms}),
-        ("Not from the templates", "T7: blind adversarial (60)", {a: pct(setpc(a, "t7")) for a in arms}),
+        ("Not from the templates", "T7: adversarial, written after iteration 1 (60)", {a: pct(setpc(a, "t7")) for a in arms}),
+        *([("Not from the templates", "T8: written blind for iteration 3 (100)", {a: pct(setpc(a, "t8")) for a in arms})]
+          if all("t8" in d[a] for a in arms) else []),
     ]
     return rel, out
 
 
 def draw(theme: str, rel: str, data: list, path: Path) -> None:
     t = THEMES[theme]
-    names = {rel: "TetraScribe 4B" + (" (iteration 2)" if rel == "tuned_v2" else ""),
+    it = {"tuned": "", "tuned_v2": " (iteration 2)", "tuned_v3": " (iteration 3)", "tuned_v3b": " (iteration 3)"}
+    names = {rel: "TetraScribe 4B" + it.get(rel, ""),
              "frontier_fewshot": "Qwen3.5-397B, few-shot", "base_fewshot": "Qwen3.5-4B, few-shot"}
     color = {rel: t["series"][0], "frontier_fewshot": t["series"][1], "base_fewshot": t["series"][2]}
     offset = {rel: -0.2, "frontier_fewshot": 0.0, "base_fewshot": 0.2}
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10.5})
-    fig, ax = plt.subplots(figsize=(10.5, 5.6), dpi=170)
+    fig, ax = plt.subplots(figsize=(10.5, 0.62 * len(data) + 0.6), dpi=170)
     fig.patch.set_facecolor(t["surface"])
     ax.set_facecolor(t["surface"])
     y_of, y, prev_group, ticks = {}, 0.0, None, []

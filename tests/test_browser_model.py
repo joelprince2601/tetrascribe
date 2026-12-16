@@ -8,7 +8,7 @@ second local port, drives headless Chrome over the DevTools protocol, runs three
 llama-server with the evaluation's settings, and compares the text byte for byte; it also checks the page's verifier
 and request guard against the CLI (python -m tetrascribe.explain) on the same text:
 
-  RUN_BROWSER_MODEL=D:/hackathon/tools/models/browser/tetrascribe-mini-q4_0.gguf python -m pytest -q tests/test_browser_model.py -k browser
+  RUN_BROWSER_MODEL=D:/hackathon/tools/models/browser/tetrascribe-mini-q6_k.gguf python -m pytest -q tests/test_browser_model.py -k browser
 
 Optional: RUN_BROWSER_LLAMA_BIN (default D:/hackathon/tools/llama.cpp/bin), RUN_BROWSER_CHROME, RUN_BROWSER_OUT (a JSON
 file for the measurements). Ports are random between 18500 and 18999.
@@ -37,7 +37,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import build_browser_model  # noqa: E402
 
-HF_URL = "https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b/resolve/main/browser/tetrascribe-mini-q4_0.gguf"
+HF_URL = "https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b/resolve/main/browser/tetrascribe-mini-q6_k.gguf"
 WLLAMA = RUN / "vendor" / "wllama-4.1.0"
 COI = RUN / "vendor" / "coi-serviceworker-0.1.7"
 # sha256 of the vendored files as unpacked from the npm tarballs @wllama/wllama@4.1.0 and coi-serviceworker@0.1.7

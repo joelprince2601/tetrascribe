@@ -5,7 +5,7 @@
   python scripts/record_demo.py record    # record docs/assets/demo/tetrascribe-demo.gif and .mp4
   python scripts/record_demo.py all       # the three, in that order
 
-example: the landing page shows one real, unedited output: TetraScribe 4B iteration 2 (tuned_v2) on t3-0052, a blind
+example: the landing page shows one real, unedited output: the release arm (docs/data.json "release") on t3-0052, a blind
 T3 request it got right, next to the base Qwen3.5-4B few-shot answer to the same request. Layer results, findings and
 the read-back are recomputed here with tetrascribe.verify and tetrascribe.readback; the replay verdicts come from
 docs/data.json and are re-simulated against the T3 gold traces. The page's no-JavaScript markup is produced by the
@@ -58,8 +58,9 @@ MP4 = DEMO_DIR / "tetrascribe-demo.mp4"
 MAX_BYTES = 6 * 1024 * 1024
 
 ITEM = "t3-0052"
+RELEASE_LABELS = {"tuned": "TetraScribe 4B, iteration 1", "tuned_v2": "TetraScribe 4B, iteration 2",
+                  "tuned_v3": "TetraScribe 4B, iteration 3", "tuned_v3b": "TetraScribe 4B, iteration 3"}
 RUNS = {
-    "tuned_v2": {"label": "TetraScribe 4B, iteration 2", "short": "TetraScribe 4B"},
     "base_fewshot": {"label": "the base Qwen3.5-4B, given the output contract, the hook catalog and four worked examples",
                      "short": "The base Qwen3.5-4B"},
 }
@@ -96,7 +97,8 @@ def example_data(data: dict[str, Any] | None = None) -> dict[str, Any]:
     data = data or load_data()
     item = next(i for i in data["items"] if i["id"] == ITEM)
     assert item["set"] == "t3" and item["blind"] and not item["refuse"], "the example must be a blind T3 policy item"
-    assert item["arms"]["tuned_v2"]["ok"], "the example must be one the release got right"
+    rel = data["release"]
+    assert item["arms"][rel]["ok"], "the example must be one the release got right"
     gold = gold_record(ITEM)
     assert gold["prompt"] == item["prompt"] and gold["gold_verdicts"] == item["gv"]
     out: dict[str, Any] = {
@@ -105,7 +107,8 @@ def example_data(data: dict[str, Any] | None = None) -> dict[str, Any]:
                    for e, g in zip(item["events"], item["gv"])],
         "runs": {},
     }
-    for key, meta in RUNS.items():
+    runs = {rel: {"label": RELEASE_LABELS[rel], "short": "TetraScribe 4B"}, **RUNS}
+    for key, meta in runs.items():
         arm = item["arms"][key]
         res = verify_text(arm["o"], gold_ir=gold["gold_ir"], traces=gold["traces"], gold_verdicts=gold["gold_verdicts"])
         if res.valid:
@@ -140,11 +143,12 @@ def page_build_js(page_text: str) -> str:
     return m.group(1)
 
 
-def render_static(page_text: str, demo: dict[str, Any], run: str = "tuned_v2") -> str:
+def render_static(page_text: str, demo: dict[str, Any], run: str | None = None) -> str:
     """The demo markup exactly as the page's own build() writes it, by running that function in Node."""
     node = shutil.which("node")
     if not node:
         raise SystemExit("Node is needed to render the page's static demo markup")
+    run = run or next(iter(demo["runs"]))  # the release arm comes first
     js = page_build_js(page_text) + "\nconst D = JSON.parse(require('fs').readFileSync(0, 'utf8'));\n" \
         f"process.stdout.write(build(D, {json.dumps(run)}));\n"
     with tempfile.TemporaryDirectory() as tmp:

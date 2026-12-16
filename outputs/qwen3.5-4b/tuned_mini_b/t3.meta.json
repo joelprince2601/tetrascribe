@@ -1,0 +1,32 @@
+{
+  "arm": "tuned_mini_b",
+  "model_tag": "qwen3.5-4b",
+  "model": "Qwen/Qwen3.5-2B",
+  "api_model": "tetrascribe",
+  "adapter": null,
+  "set": "t3",
+  "n": 100,
+  "subset": null,
+  "shard": null,
+  "decoding": {
+    "greedy": true,
+    "max_new_tokens": 700
+  },
+  "thinking": false,
+  "backend": "openai",
+  "backend_note": "llama.cpp b13304, Qwen_Qwen3.5-2B-Q4_0.gguf, GitHub Actions 4 vCPU, LoRA JoelPrince26/tetrascribe-qwen3.5-4b@8612c61fc5570597dd48a241654a936370187c7a:gguf/v3/tetrascribe-v3b-2b-lora-f16.gguf",
+  "wall_seconds_this_session": 402.5,
+  "shards_merged": [
+    "0/10",
+    "1/10",
+    "2/10",
+    "3/10",
+    "4/10",
+    "5/10",
+    "6/10",
+    "7/10",
+    "8/10",
+    "9/10"
+  ],
+  "complete": true
+}

@@ -181,7 +181,7 @@ def test_iteration_3_data_moves_no_published_number(scored, released, tmp_path, 
     assert (dec["t7_escalations"], dec["t7_pc_at_1"]) == (want["t7_escalations"], want["t7_pc_at_1"])
     assert summary["paired_release_arm"] == "tuned_v2"
     got = {t["tuned_vs"]: (t["n"], t["diff_pp"]) for t in summary["paired_tests"]}
-    for t in released["paired_tests"]:
+    for t in released["paired_tests"] if released["paired_release_arm"] == "tuned_v2" else []:  # same baseline only
         if t["tuned_vs"] in PUBLISHED_ARMS:  # the iteration-3 arms are synthetic here
             assert got[t["tuned_vs"]] == (t["n"], t["diff_pp"])
     # the new arms are scored on what they have, and say so
@@ -311,7 +311,11 @@ def test_repair_arm_names():
 
 
 def test_release_arm_reads_the_published_json(released):
-    assert analyses_v3.release_arm(released, released["analyses"]) == released["paired_release_arm"] == "tuned_v2"
+    rel = analyses_v3.release_arm(released, released["analyses"])
+    assert rel == released["paired_release_arm"]
+    # Amendment 3: the second iteration-3 run met all four conditions, so it is the release
+    assert released["analyses"]["v3b_decision"]["v3_replaces_v2"] is True and rel == "tuned_v3b"
+    assert released["analyses"]["v3_decision"]["v3_replaces_v2"] is False
 
 
 def test_release_arm_is_decided_in_one_place():

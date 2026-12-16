@@ -121,7 +121,7 @@ def adapter_details(ckpt: Path) -> str:
         out += f", training loss {logs[0]['loss']:.2f} to {logs[-1]['loss']:.2f}"
     if ev:
         out += f", final eval loss {ev[-1]['eval_loss']:.2f}"
-    return out + " (`trainer_state.json` in this repo). These are the settings of the checkpoint AutoScientist returned after its iterations."
+    return out + " (`trainer_state.json` in this repo). These are the settings of the checkpoint AutoScientist returned."
 
 
 def main() -> None:

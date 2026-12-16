@@ -969,12 +969,26 @@
       "wall_clock_minutes": 193.4,
       "actual_credits": 41.14
     },
+    "tuned_v3b": {
+      "run_id": "3b008ef6-25cf-4fcf-91cb-3c9d5d0ee9fe",
+      "model": "Qwen/Qwen3.5-4B",
+      "best_win_rate": 0.7057,
+      "wall_clock_minutes": 52.9,
+      "actual_credits": 41.02
+    },
     "tuned_mini": {
       "run_id": "35d6a49f-6547-4d43-8a9a-fc3407778534",
       "model": "Qwen/Qwen3.5-2B",
       "best_win_rate": 0.7324,
       "wall_clock_minutes": 40.9,
       "actual_credits": 43.7
+    },
+    "tuned_mini_b": {
+      "run_id": "2d82eccc-f304-4662-87d9-9124932ccad6",
+      "model": "Qwen/Qwen3.5-2B",
+      "best_win_rate": 0.7624,
+      "wall_clock_minutes": 49.7,
+      "actual_credits": 41.0
     },
     "tuned_9b": {
       "run_id": "e98835bf-0c47-4c60-a73c-afc2f398803f",
