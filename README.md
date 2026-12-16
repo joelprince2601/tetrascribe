@@ -18,6 +18,15 @@ the second, trained on 755 more Adaption Invent rows, obeys 1 of 30. A rule writ
 ([pre-registration](release/v2_preregistration.md)) decided that the second replaces the first; the first stays available
 at the `v1` tag.
 
+Iteration 3 was pre-registered before its two new test sets existed ([release/v3_preregistration.md](release/v3_preregistration.md)).
+It added 8,012 Adaption-built rows (eight more languages, messy rewrites, refusals and verifier-guided repair) and trained
+2B, 4B and 9B models on them. AutoScientist's judge then preferred a 4B checkpoint (best_win_rate 0.683, iteration 2:
+0.6715) that scores 62.3% on the headline, and it ranked the three sizes in the reverse order of the executable metric
+(2B 0.732, 4B 0.683, 9B 0.583; 43.4%, 62.3%, 93.6%). The rule kept iteration 2. <!-- V3STATUS -->A second 4B run with iteration 2's settings, committed as Amendment 3 before it launched, is being evaluated under the same rule.<!-- /V3STATUS -->
+The 9B is the most accurate model we measured: 93.6% [91.8, 95.0] from its first answer and, with one repair round (the
+verifier's findings sent back once, never the gold), 95.5% on the headline and 74 of 100 on T8, a new blind set where the
+397B scores 61.
+
 Every number is executable (the policy parses, validates against the real CRD schema, and gives the right verdict on
 replayed events), every raw output is public, and every local arm reruns on free CPU. See
 [What the numbers say](#what-the-numbers-say).
@@ -38,6 +47,7 @@ replayed events), every raw output is public, and every local arm reruns on free
 | Command line, REST API, kubectl plugin, pre-commit, Docker | [docs/cli.md](docs/cli.md): explain, coverage, pack, from-logs, watch, serve, fix |
 | In your editor, in pull requests, from an AI agent | [VS Code extension](editors/vscode/README.md), [GitHub Action](docs/github-action.md), [MCP server](docs/mcp.md) |
 | Model (LoRA + GGUF adapter) | https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b |
+| Model, 9B (iteration 3, the most accurate) | https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-9b |
 | Dataset + 7 frozen test sets | https://huggingface.co/datasets/JoelPrince26/tetrascribe-data |
 | Kaggle (dataset, test sets and the adapter under `model/`) | https://www.kaggle.com/datasets/joelprince1/tetrascribe-data |
 
@@ -250,6 +260,27 @@ own `best_win_rate` is a pairwise judge score; we report it next to ours but do 
   unlink and chmod become file writes, a hostname or a URL path lands in the IP-address field, and it wrote kill policies
   for kube-system, containerd and PID 1 when asked to. On T7, 13 of its 60 answers are wrong but pass every verifier
   layer (iteration 1: 21), against 2 for the 397B; the [request guard](docs/guard.md) flags 12 of those 13.
+
+Iteration 3 adds four findings:
+
+- **The judge and the executable metric disagree, so the rule, not the judge, decides.** AutoScientist's best_win_rate
+  preferred the iteration-3 4B (0.683) to iteration 2 (0.6715); on the headline it scores 62.3% against 91.0%, with the
+  right format and wrong details (a dropped namespace, `error: true` for `argError: -1`). Its training loss ended at 0.52,
+  iteration 2's at 0.27: the judge returned AutoScientist's 2-epoch, rank-16 launch settings. Across the three sizes the
+  judge's order is the reverse of ours (2B 0.732, 4B 0.683, 9B 0.583 against 43.4%, 62.3% and 93.6%). The scores may
+  not be comparable across base models, but in iteration 3 the judge's pick was the wrong one both times.
+- **The 9B is the most accurate model measured, and it almost never refuses.** 93.6% [91.8, 95.0] on the headline, +2.5 points
+  over the 4B release [+0.8, +4.3] on the same items, 99.6% valid YAML, 98.5% on T6 and 96.5% on T9. On the items both
+  answer it leads the 397B 95.7% to 88.4%. But its first answers refuse 0 of 30 T8 requests that must be refused and
+  score 27.5% on T4; on the 60 blind T3 intents it is at 48.3%, below the 397B's 60.0%.
+- **One repair round turns findings into fixes, most of all for the model that needs refusals.** With the verifier's and
+  the guard's findings sent back once, the 9B goes from 93.6% to 95.5% on the headline (17 fixed, 0 broken), from 27.5%
+  to 85.0% on T4, from 51.7% to 76.7% on T7 and from 49 to 74 of 100 on T8, refusing 21 of the 30 it must. The 397B
+  scores 61 on T8. Iteration 2 gains less (91.0% to 92.2%, T8 55 to 58) and loses 2.0 points on T9.
+- **Languages it was never trained on.** Iteration 2 saw English, Hindi, Tamil, Bengali and Spanish. On T9, 405 requests
+  in Telugu, Marathi, Kannada, Malayalam, Gujarati, French, German and Portuguese, it scores 94.3% [91.6, 96.2], 90.0 to
+  98.0% per language; the 397B scores 54.1%, 39.2 to 68.6%. T9 translates T6's English sources, so the policies are
+  familiar and only the language is new.
 
 ## Why this is hard
 
@@ -605,7 +636,13 @@ private for now: Kaggle refuses to publish notebooks from an account without pho
   independent T3 intents TetraScribe scores 55.0% and the 397B few-shot 60.0%.
 - T4 is not blind for iteration 2: its failures shaped the iteration-2 data, so iteration 2's T4 numbers (75.0% against
   60.0%, 0 of 27 escalations) overstate the gain. T7 is the blind check.
-- T6 is machine translated, and the independent T3 and T7 requests were written by a model, not by practitioners.
+- T6 and T9 are machine translated, and the independent T3, T7 and T8 requests were written by a model, not by
+  practitioners.
+- T7 is not blind for iteration 3: iteration 2's T7 failures guided the iteration-3 data. T8 is the blind check.
+- The pre-registered rule decides only which 4B iteration is released. The 9B and the 2B are reported on the same sets
+  with the same harness, but no rule was written for them in advance.
+- A repair round is a second model call with the verifier's findings. It is reported as its own system, never mixed
+  into the single-answer numbers.
 - The simulator models the policy language, not the kernel.
 - Three independent T3 golds (t3-0049, t3-0061, t3-0065) are looser than the request, so a more precise policy can be
   scored wrong. Seven T2 requests name `xmrig` without a path while the gold expects `/tmp/xmrig`.
