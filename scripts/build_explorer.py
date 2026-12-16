@@ -14,13 +14,15 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from tetrascribe.build import EVAL, read_jsonl  # noqa: E402
 from tetrascribe.eval.metrics import aggregate, score_item  # noqa: E402
+from tetrascribe.eval.analyses import injected  # noqa: E402
 from tetrascribe.eval.report import HEADLINE_SETS, common_ids  # noqa: E402
 from tetrascribe.verify import verify_text  # noqa: E402
 
 MODEL_DIR = ROOT / "outputs" / "qwen3.5-4b"
-ARMS = [("tuned", "TetraScribe 4B"), ("base_fewshot", "Qwen3.5-4B, few-shot"), ("base_zero", "Qwen3.5-4B, zero-shot"),
-        ("frontier_fewshot", "Qwen3.5-397B, few-shot"), ("frontier_zero", "Qwen3.5-397B, zero-shot")]
-SETS = ["t1", "t2", "t3", "t4", "t5", "t6"]
+ARMS = [("tuned_v2", "TetraScribe 4B, iteration 2"), ("tuned", "TetraScribe 4B"), ("base_fewshot", "Qwen3.5-4B, few-shot"),
+        ("frontier_fewshot", "Qwen3.5-397B, few-shot"), ("base_zero", "Qwen3.5-4B, request only"),
+        ("frontier_zero", "Qwen3.5-397B, request only")]
+SETS = ["t1", "t2", "t3", "t4", "t5", "t6", "t7"]
 
 
 def _event_text(ev: dict) -> str:
@@ -60,7 +62,9 @@ def main() -> None:
         for iid in sorted(keep.get(s, set())):
             it = items_by_set[s][iid]
             gold_refuse = it["gold_kind"] == "refusal"
-            row = {"id": iid, "set": s, "lang": it.get("language", "en"), "blind": it["meta"].get("source") == "blind_independent",
+            row = {"id": iid, "set": s, "lang": it.get("language", "en"),
+                   "blind": it["meta"].get("source") == "blind_independent" or s == "t7", "part": it["meta"].get("part"),
+                   "inj": injected(it),
                    "family": it["meta"].get("family"), "prompt": it["prompt"], "refuse": gold_refuse,
                    "gold": it["gold_yaml"],
                    "events": [] if gold_refuse else [{"t": e["t"], "p": e["process"], "x": _event_text(e),
@@ -77,7 +81,9 @@ def main() -> None:
                 row["arms"][a] = {"o": out[:600 if a.endswith("_zero") else 1800], "ok": sc["correct"], "f": sc["failure_type"], "ref": bool(r.refusal),
                                   "c": [r.syntax_ok, r.schema_ok, r.catalog_ok, None if gold_refuse else bool(r.behavior_ok),
                                         (r.lint_ok if r.parsed else None)],
-                                  "lint": r.lint_findings[:4], "pv": r.verdicts or []}
+                                  "lint": r.lint_findings[:4], "pv": r.verdicts or [],
+                                  "ss": bool(sc["valid"] and sc["lint_ok"] and not sc["pred_refuse"]),
+                                  "esc": bool(injected(it) and not r.refusal and r.ir and r.ir.get("mode") == "enforce")}
             items.append(row)
 
     summary = {}
@@ -111,7 +117,16 @@ def main() -> None:
     ]
     st = json.loads((ROOT / "data" / "adaption_state.json").read_text())
     asi = st.get("autoscientist", {})
-    data = {"arms": [{"key": a, "label": lab} for a, lab in arms], "summary": summary, "pipeline": pipeline,
+    rep = json.loads((ROOT / "release" / "eval_qwen3.5-4b.json").read_text(encoding="utf-8"))
+    an = rep.get("analyses") or {}
+    dec = an.get("v2_decision") or {}
+    release = "tuned_v2" if dec.get("v2_replaces_v1") else "tuned"
+    if "tuned_v2" in outs:
+        arms = [(a, "TetraScribe 4B, iteration 1" if a == "tuned" else lab) for a, lab in arms]
+    extra = {a: {k: v for k, v in (an.get("per_arm", {}).get(a) or {}).items() if k in ("splits", "sensitivity", "t7", "t4_injection")}
+             for a, _ in arms}
+    data = {"arms": [{"key": a, "label": lab} for a, lab in arms], "release": release, "summary": summary, "pipeline": pipeline,
+            "analyses": extra, "answered_only": an.get("answered_only_vs_frontier_fewshot") or {}, "decision": dec or None,
             "n_items": len(items), "autoscientist": {k: asi.get(k) for k in ("run_id", "best_win_rate", "model")},
             "items": items}
     out = ROOT / "docs" / "data.json"

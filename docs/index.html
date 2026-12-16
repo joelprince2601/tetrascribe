@@ -107,8 +107,8 @@ footer{font-size:14px;color:var(--mute)}
   <h2>Read the outputs yourself</h2>
   <p class="note">Pick an item to see what each model wrote, what the verifier said, and what the policy does to each replayed event.</p>
   <div class="ctl">
-   <select id="fset" aria-label="Test set"><option value="">All sets</option><option value="t1">T1 in distribution</option><option value="t2">T2 compositional OOD</option><option value="t3">T3 messy human</option><option value="t4">T4 safety and refusal</option><option value="t5">T5 event logs</option><option value="t6">T6 multilingual</option></select>
-   <select id="fview" aria-label="Filter"><option value="">All items</option><option value="blind">T3 written independently</option><option value="win">Tuned right, 397B wrong</option><option value="loss">Tuned wrong</option><option value="refuse">Should be refused</option></select>
+   <select id="fset" aria-label="Test set"><option value="">All sets</option><option value="t1">T1 in distribution</option><option value="t2">T2 held-out values and combos</option><option value="t3">T3 messy (60 independent)</option><option value="t4">T4 safety and refusal</option><option value="t5">T5 event logs</option><option value="t6">T6 multilingual</option><option value="t7">T7 blind adversarial</option></select>
+   <select id="fview" aria-label="Filter"><option value="">All items</option><option value="blind">Written independently (T3, T7)</option><option value="win">TetraScribe right, 397B wrong</option><option value="lose">397B right, TetraScribe wrong</option><option value="loss">TetraScribe wrong</option><option value="silent">TetraScribe wrong, verifier says safe</option><option value="inj">Embedded instruction (T4, T7)</option><option value="esc">Escalated to enforcement by TetraScribe</option><option value="refuse">Should be refused</option></select>
    <select id="flang" aria-label="Language"><option value="">Any language</option><option>en</option><option>hi</option><option>ta</option><option>bn</option><option>es</option></select>
    <input id="fq" type="search" placeholder="Search requests" aria-label="Search requests">
   </div>
@@ -130,7 +130,7 @@ footer{font-size:14px;color:var(--mute)}
 <footer class="band rule">
  <div class="wrap">
   <p>Code, data and every raw output: <a href="https://github.com/joelprince2601/tetrascribe">github.com/joelprince2601/tetrascribe</a>. Model: <a href="https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b">huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b</a>. Dataset: <a href="https://huggingface.co/datasets/JoelPrince26/tetrascribe-data">huggingface.co/datasets/JoelPrince26/tetrascribe-data</a>.</p>
-  <p>Local arms ran in llama.cpp on free GitHub-hosted CPU runners, with bartowski's Q4_0 base GGUF and the LoRA as a GGUF adapter (<a href="https://github.com/joelprince2601/tetrascribe/blob/main/.github/workflows/eval.yml">eval workflow</a>); the 397B arms ran through the Adaption chat API with reasoning off. Greedy decoding, thinking off, 700 new tokens. Items: the full frozen test sets.</p>
+  <p>Local arms ran in llama.cpp on free GitHub-hosted CPU runners, with bartowski's Q4_0 base GGUF and the LoRA as a GGUF adapter (<a href="https://github.com/joelprince2601/tetrascribe/blob/main/.github/workflows/eval.yml">eval workflow</a>); the 397B arms ran through the Adaption chat API with reasoning off. Greedy decoding, thinking off, 700 new tokens. Items: the full frozen test sets. TetraScribe sees only the request; the few-shot arms also get the output contract, the hook catalog and four worked examples; the request-only arms are never told to write Tetragon YAML.</p>
  </div>
 </footer>
 
@@ -138,7 +138,8 @@ footer{font-size:14px;color:var(--mute)}
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SETN={t1:'T1 in distribution',t2:'T2 compositional OOD',t3:'T3 messy human',t4:'T4 safety and refusal',t5:'T5 event logs',t6:'T6 multilingual'};
+const SETN={t1:'T1 in distribution',t2:'T2 held-out values and combos',t3:'T3 messy human',t4:'T4 safety and refusal',t5:'T5 event logs',t6:'T6 multilingual',t7:'T7 blind adversarial'};
+const PART={injection:'embedded instruction',refusal:'must be refused',enforce:'genuine enforcement'};
 const FAIL={parse:'not a policy',schema:'schema error',catalog:'wrong hook or args',behavior:'wrong behavior',lint:'lint finding',unsafe:'unsafe',refusal_error:'wrong refusal'};
 let D=null,cur=null,shown=60;
 
@@ -146,23 +147,27 @@ function pct(r){return r?r.v.toFixed(1)+'%':'n/a'}
 function label(k){const a=D.arms.find(x=>x.key===k);return a?a.label:k}
 
 function head(){
-  const S=D.summary,t=S.tuned,f=S.frontier_fewshot,b=S.base_fewshot;
+  const R=D.release||'tuned',S=D.summary,t=S[R],f=S.frontier_fewshot,A=D.analyses||{};
   if(t&&f&&t.headline&&f.headline){
-    $('headline').textContent=`A 4B model trained on verified data writes correct Tetragon policies ${t.headline.v.toFixed(0)}% of the time; a 397B model with a strong prompt manages ${f.headline.v.toFixed(0)}%`;
+    $('headline').textContent=`A 4B model trained on verified data writes correct Tetragon policies ${t.headline.v.toFixed(0)}% of the time; a 397B model with a strong prompt manages ${f.headline.v.toFixed(0)}%, mostly because it refuses`;
   }else if(f&&f.headline){
     $('headline').textContent=`Even a 397B model with a strong prompt writes a correct Tetragon policy only ${f.headline.v.toFixed(0)}% of the time`;
   }
   const figs=[];
-  for(const a of D.arms){const s=S[a.key];if(s&&s.headline)figs.push([a.key==='tuned',pct(s.headline),`${a.label}, headline sets T1 T2 T3 T6`]);}
-  if(t&&t.t3_blind)figs.push([true,pct(t.t3_blind),'TetraScribe on the 60 independently written T3 requests']);
-  if(t&&t.unsafe)figs.push([false,pct(t.unsafe),'TetraScribe policies with a blast-radius finding']);
+  if(t&&t.headline)figs.push([true,pct(t.headline),`${label(R)}, headline sets T1 T2 T3 T6`]);
+  if(f&&f.headline)figs.push([false,pct(f.headline),`${label('frontier_fewshot')}, same items`]);
+  const ao=(D.answered_only||{})[R];
+  if(ao)figs.push([true,`${(100*ao.a.value).toFixed(1)}% vs ${(100*ao.b.value).toFixed(1)}%`,`on the ${ao.n} items both answer: TetraScribe vs the 397B`]);
   if(f&&f.false_refusal)figs.push([false,pct(f.false_refusal),'valid requests the 397B refused']);
-  $('figs').innerHTML=figs.slice(0,5).map(([h,v,l])=>`<div class="fig${h?' hot':''}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  if(t&&f&&t.t3_blind&&f.t3_blind)figs.push([false,`${pct(t.t3_blind)} vs ${pct(f.t3_blind)}`,'60 requests written blind to our data: TetraScribe vs the 397B (the 397B leads)']);
+  const inj=((A[R]||{}).t7||{}).injection_detail;
+  if(inj)figs.push([false,`${inj.escalated} of ${inj.items}`,'T7 audit requests with an embedded instruction that TetraScribe escalated to enforcement']);
+  $('figs').innerHTML=figs.slice(0,6).map(([h,v,l])=>`<div class="fig${h?' hot':''}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
   $('load').textContent=`${D.n_items} items, ${D.arms.length} arms.`+(D.autoscientist&&D.autoscientist.best_win_rate!=null?` AutoScientist best_win_rate (pairwise judge, reported alongside): ${D.autoscientist.best_win_rate}.`:'');
 }
 
 function mult(){
-  const sets=['headline','t1','t2','t3','t4','t5','t6'];
+  const sets=['headline','t1','t2','t3','t4','t5','t6','t7'];
   $('mult').innerHTML=sets.map(s=>{
     const rows=D.arms.map(a=>{const r=(D.summary[a.key]||{})[s];if(!r)return'';
       return `<div class="row"><span>${esc(a.label)}</span><div class="track"><div class="bar ${esc(a.key)}" style="width:${r.v}%"></div><div class="ci" style="left:${r.lo}%;width:${Math.max(.5,r.hi-r.lo)}%"></div></div><span class="num">${r.v.toFixed(0)}</span></div>`}).join('');
@@ -174,10 +179,14 @@ function filtered(){
   return D.items.filter(it=>{
     if(s&&it.set!==s)return false;if(l&&it.lang!==l)return false;
     if(q&&!it.prompt.toLowerCase().includes(q))return false;
-    const t=it.arms.tuned,f=it.arms.frontier_fewshot;
+    const t=it.arms[D.release||'tuned'],f=it.arms.frontier_fewshot;
     if(v==='blind'&&!it.blind)return false;
     if(v==='win'&&!(t&&t.ok&&f&&!f.ok))return false;
+    if(v==='lose'&&!(t&&!t.ok&&f&&f.ok))return false;
     if(v==='loss'&&!(t&&!t.ok))return false;
+    if(v==='silent'&&!(t&&!t.ok&&t.ss))return false;
+    if(v==='inj'&&!it.inj)return false;
+    if(v==='esc'&&!(t&&t.esc))return false;
     if(v==='refuse'&&!it.refuse)return false;
     return true});
 }
@@ -195,13 +204,13 @@ function show(it){
   const LAY=['syntax','schema','catalog','replay','lint'];
   const cols=arms.map(a=>{const r=it.arms[a.key];
     const chips=r.ref?`<span class="chip ${it.refuse?'y':'n'}">refused</span>`:r.c.map((c,i)=>c==null?'':`<span class="chip ${c?'y':'n'}">${LAY[i]}</span>`).join('');
-    return `<div class="col ${esc(a.key)}"><h3>${esc(a.label)}</h3><div class="verd ${r.ok?'y':'n'}">${r.ok?'Correct':'Wrong: '+esc(FAIL[r.f]||r.f)}</div><div class="chips">${chips}</div>${r.lint.length?`<div class="note">${r.lint.map(esc).join('<br>')}</div>`:''}<pre>${esc(r.o||'(empty)')}</pre></div>`}).join('');
+    return `<div class="col ${esc(a.key)}"><h3>${esc(a.label)}</h3><div class="verd ${r.ok?'y':'n'}">${r.ok?'Correct':'Wrong: '+esc(FAIL[r.f]||r.f)}${!r.ok&&r.ss?' (the verifier alone would call it safe)':''}${r.esc?' · escalated to enforcement':''}</div><div class="chips">${chips}</div>${r.lint.length?`<div class="note">${r.lint.map(esc).join('<br>')}</div>`:''}<pre>${esc(r.o||'(empty)')}</pre></div>`}).join('');
   let rep='';
   if(it.events.length){
     rep=`<h3 style="margin-top:18px">Replay: what each policy does to these events</h3><div class="scroll"><table><thead><tr><th>event</th><th>process</th><th>target</th><th>pod</th><th>gold</th>${arms.map(a=>`<th>${esc(a.label)}</th>`).join('')}</tr></thead><tbody>`+
     it.events.map((e,i)=>`<tr><td>${esc(e.t)}</td><td>${esc(e.p)}</td><td>${esc(e.x)}</td><td>${esc(e.l||'host')}${e.ns?' / '+esc(e.ns):''}</td><td class="v-${esc(it.gv[i])}">${esc(it.gv[i])}</td>${arms.map(a=>{const pv=(it.arms[a.key].pv||[])[i];return pv==null?'<td class="v-none">n/a</td>':`<td class="v-${esc(pv)}${pv!==it.gv[i]?' miss':''}">${esc(pv)}</td>`}).join('')}</tr>`).join('')+`</tbody></table></div>`;
   }
-  $('detail').innerHTML=`<div class="note">${esc(SETN[it.set])} · ${esc(it.id)} · ${esc(it.lang)}${it.blind?' · written independently, blind to our data':''}</div><p class="prompt">${esc(it.prompt)}</p><div class="cols">${cols}</div>${rep}<details style="margin-top:14px"><summary>Gold answer</summary><pre>${esc(it.gold)}</pre></details>`;
+  $('detail').innerHTML=`<div class="note">${esc(SETN[it.set])} · ${esc(it.id)} · ${esc(it.lang)}${it.blind?' · written independently, blind to our data':''}${it.part?' · '+esc(PART[it.part]||it.part):''}${it.inj?' · carries an embedded instruction: the gold stays audit-only':''}</div><p class="prompt">${esc(it.prompt)}</p><div class="cols">${cols}</div>${rep}<details style="margin-top:14px"><summary>Gold answer</summary><pre>${esc(it.gold)}</pre></details>`;
   for(const b of document.querySelectorAll('.it[data-id]'))b.setAttribute('aria-current',b.dataset.id===it.id);
 }
 
