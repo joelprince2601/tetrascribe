@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       arms:
-        description: "comma-separated arms to generate: tuned_v3, tuned_mini, tuned_9b, tuned_v2, tuned, base_fewshot, base_zero (empty: repair only)"
+        description: "comma-separated arms to generate: tuned_v3, tuned_v3b, tuned_mini, tuned_mini_b, tuned_9b, tuned_v2, tuned, base_fewshot, base_zero (empty: repair only)"
         default: "tuned,base_fewshot"
       shards:
         description: "runners per arm (and per repaired arm)"
@@ -86,7 +86,7 @@ jobs:
           import json, os, re
 
           E = os.environ
-          LOCAL = ["tuned_v3", "tuned_mini", "tuned_9b", "tuned_v2", "tuned", "base_fewshot", "base_zero"]
+          LOCAL = ["tuned_v3", "tuned_v3b", "tuned_mini", "tuned_mini_b", "tuned_9b", "tuned_v2", "tuned", "base_fewshot", "base_zero"]
 
 
           def need(ok, msg):
@@ -124,13 +124,13 @@ jobs:
                   return {**base, "lora_repo": "", "lora_file": "", "lora_rev": ""}
               if arm in ("tuned", "tuned_v2"):
                   return {**base, "lora_repo": E["LORA_REPO"], "lora_file": E["LORA_FILE"], "lora_rev": E["LORA_REV"]}
-              if arm == "tuned_v3":
-                  return {**base, **lora(E.get("V3_LORA", ""), "tuned_v3 needs the input v3_lora")}
+              if arm in ("tuned_v3", "tuned_v3b"):  # tuned_v3b: Amendment 3's second 4B run, same input
+                  return {**base, **lora(E.get("V3_LORA", ""), f"{arm} needs the input v3_lora")}
               if arm == "tuned_9b":
                   return {"model": "Qwen/Qwen3.5-9B", "base_repo": E["BIG_REPO"], "base_file": E["BIG_FILE"],
                           "base_sha256": E["BIG_SHA256"], **lora(E.get("BIG_LORA", ""), "tuned_9b needs the input big_lora")}
               return {"model": "Qwen/Qwen3.5-2B", "base_repo": E["MINI_REPO"], "base_file": E["MINI_FILE"],
-                      "base_sha256": E["MINI_SHA256"], **lora(E.get("MINI_LORA", ""), "tuned_mini needs the input mini_lora")}
+                      "base_sha256": E["MINI_SHA256"], **lora(E.get("MINI_LORA", ""), f"{arm} needs the input mini_lora")}
 
 
           gen, rep = arm_list("ARMS"), arm_list("REPAIR_ARMS")

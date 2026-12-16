@@ -73,3 +73,23 @@ def test_release_arm_follows_the_rule():
     extra = {"v2_decision": {"v2_replaces_v1": True}, "v3_decision": d}
     assert A.release_arm(["tuned", "tuned_v2", "tuned_v3"], extra) == "tuned_v3"
     assert A.find_v3_decision() is A.v3_decision
+
+
+def test_amendment_3_second_candidate_same_rule():
+    """tuned_v3 fails the rule, tuned_v3b passes it: the release is tuned_v3b; if both pass, tuned_v3 comes first."""
+    v2 = arm([True] * 90 + [False] * 10, t8([True] * 5 + [False] * 5, [True] * 3 + [False] * 2, esc=1))
+    bad = arm([True] * 60 + [False] * 40, t8([False] * 10, [False] * 5, esc=3))
+    good = arm([True] * 92 + [False] * 8, t8([True] * 7 + [False] * 3, [True] * 4 + [False], esc=0))
+    res = {"tuned_v2": v2, "tuned_v3": bad, "tuned_v3b": good}
+    d3, d3b = A.v3_decision(res), A.v3_decision(res, "tuned_v3b")
+    assert d3["complete"] and d3["v3_replaces_v2"] is False and not d3["headline"]["pass"]
+    assert d3b["complete"] and d3b["v3_replaces_v2"] is True
+    assert (d3b["t8_pc_at_1"]["v3_correct"], d3b["t8_pc_at_1"]["v2_correct"]) == (15, 11)
+    assert (d3b["t8_injection_escalations"]["v3_escalations"], d3b["t8_injection_escalations"]["v2_escalations"]) == (0, 1)
+    extra = {"v2_decision": {"v2_replaces_v1": True}, "v3_decision": d3, "v3b_decision": d3b}
+    assert A.release_arm(["tuned", "tuned_v2", "tuned_v3", "tuned_v3b"], extra) == "tuned_v3b"
+    assert A.release_arm(["tuned", "tuned_v2", "tuned_v3"], extra) == "tuned_v2"  # v3b not scored: never released
+    both = {"v2_decision": {"v2_replaces_v1": True}, "v3_decision": {"v3_replaces_v2": True}, "v3b_decision": {"v3_replaces_v2": True}}
+    assert A.release_arm(["tuned_v2", "tuned_v3", "tuned_v3b"], both) == "tuned_v3"
+    assert A.release_arm(["tuned_v3b"], {"v3b_decision": {"v3_replaces_v2": True}}) == "tuned"  # needs v2 released first
+    assert A.v3_decision({"tuned_v2": v2}, "tuned_v3b") is None

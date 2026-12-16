@@ -26,6 +26,8 @@ REPO = "JoelPrince26/tetrascribe-qwen3.5-4b"
 BRANCH = "v3-candidates"
 NAMES = {"autoscientist_v3": ("tuned_v3", "tetrascribe-v3-4b-lora-f16.gguf", "Qwen/Qwen3.5-4B"),
          "autoscientist_v3_mini": ("tuned_mini", "tetrascribe-v3-2b-lora-f16.gguf", "Qwen/Qwen3.5-2B"),
+         "autoscientist_v3b": ("tuned_v3b", "tetrascribe-v3b-4b-lora-f16.gguf", "Qwen/Qwen3.5-4B"),
+         "autoscientist_v3b_mini": ("tuned_mini_b", "tetrascribe-v3b-2b-lora-f16.gguf", "Qwen/Qwen3.5-2B"),
          "autoscientist_v3_9b": ("tuned_9b", "tetrascribe-v3-9b-lora-f16.gguf", "Qwen/Qwen3.5-9B")}
 OUT = ROOT / "release" / "v3_candidates.json"
 

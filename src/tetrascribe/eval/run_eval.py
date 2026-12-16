@@ -34,7 +34,7 @@ OUT = ROOT / "outputs"
 FROZEN_SETS = ("t1", "t2", "t3", "t4", "t5", "t6", "t7")
 # iteration 3: T8 (blind, parts expressible, refusal, injection, hard) and T9 (eight new languages, T6's schema)
 V3_SETS = ("t8", "t9")
-ARMS = ("base_zero", "base_fewshot", "tuned", "tuned_v0", "tuned_v2", "tuned_v3", "tuned_mini", "tuned_9b", "gold",
+ARMS = ("base_zero", "base_fewshot", "tuned", "tuned_v0", "tuned_v2", "tuned_v3", "tuned_v3b", "tuned_mini", "tuned_mini_b", "tuned_9b", "gold",
         "frontier_zero", "frontier_fewshot")
 
 

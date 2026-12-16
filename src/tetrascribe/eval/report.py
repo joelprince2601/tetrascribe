@@ -25,7 +25,7 @@ OUT = ROOT / "outputs"
 REL = ROOT / "release"
 HEADLINE_SETS = ["t1", "t2", "t3", "t6"]
 ARM_ORDER = ["base_zero", "base_fewshot", "frontier_zero", "frontier_fewshot", "tuned_v0", "tuned", "tuned_v2", "tuned_v3",
-             "tuned_mini", "tuned_9b", "gold"]
+             "tuned_v3b", "tuned_mini", "tuned_mini_b", "tuned_9b", "gold"]
 FROZEN_SETS = ("t1", "t2", "t3", "t4", "t5", "t6", "t7")  # the sets of iterations 1 and 2; their numbers never move
 # the arms published for T1 to T7; on those sets only they decide the common items (see common_ids)
 ANCHOR_ARMS = ("base_zero", "base_fewshot", "frontier_zero", "frontier_fewshot", "tuned", "tuned_v2")
@@ -61,7 +61,8 @@ def load_scores(model_dir: Path, eval_dir: Path | None = None) -> dict[str, dict
     return res
 
 
-V3_RUNS = {"tuned_v3": "autoscientist_v3", "tuned_mini": "autoscientist_v3_mini", "tuned_9b": "autoscientist_v3_9b"}
+V3_RUNS = {"tuned_v3": "autoscientist_v3", "tuned_v3b": "autoscientist_v3b", "tuned_mini": "autoscientist_v3_mini",
+           "tuned_mini_b": "autoscientist_v3b_mini", "tuned_9b": "autoscientist_v3_9b"}
 
 
 def autoscientist_v3_info() -> dict | None:

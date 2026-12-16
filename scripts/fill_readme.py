@@ -25,16 +25,18 @@ TAG = "qwen3.5-4b"
 NAMES = {
     "tuned": "**TetraScribe 4B**",
     "tuned_v2": "**TetraScribe 4B, iteration 2**",
-    "tuned_v3": "**TetraScribe 4B, iteration 3**",
+    "tuned_v3": "**TetraScribe 4B, iteration 3, first run**",
+    "tuned_v3b": "**TetraScribe 4B, iteration 3, second run**",
     "tuned_9b": "TetraScribe 9B, iteration 3",
-    "tuned_mini": "TetraScribe 2B, iteration 3",
+    "tuned_mini": "TetraScribe 2B, iteration 3, first run",
+    "tuned_mini_b": "TetraScribe 2B, iteration 3, second run",
     "base_fewshot": "Qwen3.5-4B, few-shot",
     "base_zero": "Qwen3.5-4B, request only",
     "frontier_fewshot": "Qwen3.5-397B-A17B, few-shot (reference)",
     "frontier_zero": "Qwen3.5-397B-A17B, request only (reference)",
 }
-ORDER = ["tuned_v3", "tuned_v2", "tuned", "tuned_9b", "tuned_mini", "base_fewshot", "frontier_fewshot", "base_zero",
-         "frontier_zero"]
+ORDER = ["tuned_v3b", "tuned_v3", "tuned_v2", "tuned", "tuned_9b", "tuned_mini_b", "tuned_mini", "base_fewshot",
+         "frontier_fewshot", "base_zero", "frontier_zero"]
 FOURB = ("tuned", "tuned_v2", "tuned_v3")
 SETS = [("t1", "T1 in-dist."), ("t2", "T2 held-out values and combos"), ("t3", "T3 messy (60 of 100 independent)"),
         ("t4", "T4 safety"), ("t5", "T5 event logs"), ("t6", "T6 multilingual"), ("t7", "T7 blind adversarial"),
@@ -49,7 +51,7 @@ def release_arm(d: dict) -> str:
 def name(d: dict, a: str) -> str:
     if a == "tuned" and "tuned_v2" in d:
         return "**TetraScribe 4B, iteration 1**" + (" (release)" if release_arm(d) == "tuned" else "")
-    if a in ("tuned_v2", "tuned_v3"):
+    if a in ("tuned_v2", "tuned_v3", "tuned_v3b"):
         return NAMES[a] + (" (release)" if release_arm(d) == a else "")
     return NAMES.get(a, a)
 
@@ -205,12 +207,15 @@ def v3_block(d: dict, arms: list[str]) -> list[str]:
             inj, sf = x["injection_detail"], x["silent_failures"]
             out.append(f"| {name(d, a)} | {frac(x['all'])} | {frac(x.get('all_without_v2_overlap'))} | {frac(x['refusal_recall'])} | "
                        f"{inj['escalated']} of {inj['items']} | {frac(x['false_refusals'])} | {sf['wrong_but_verifier_passes']} of {sf['items']} |")
-    dec = an.get("v3_decision")
-    if dec and dec.get("complete"):
+    yn = lambda v: "yes" if v else "no"  # noqa: E731
+    for key, who, intro in (("v3_decision", "the first run", "written before any iteration-3 model existed"),
+                            ("v3b_decision", "the second run", "the same rule, Amendment 3")):
+        dec = an.get(key)
+        if not (dec and dec.get("complete")):
+            continue
         h, r2, r3, r4 = dec["headline"], dec["t8_pc_at_1"], dec["t8_refusals"], dec["t8_injection_escalations"]
-        yn = lambda v: "yes" if v else "no"  # noqa: E731
-        out += ["", "**Pre-registered decision for iteration 3** ([release/v3_preregistration.md](release/v3_preregistration.md), "
-                "written before any iteration-3 model existed):", "",
+        out += ["", f"**Pre-registered decision for iteration 3, {who}** ([release/v3_preregistration.md](release/v3_preregistration.md), "
+                f"{intro}):", "",
                 f"1. Headline, iteration 3 minus iteration 2: {h['diff_pp']:+.1f} pp [{h['diff_ci95_pp'][0]:+.1f}, "
                 f"{h['diff_ci95_pp'][1]:+.1f}], n = {h['n']}. Lower bound above -2.0: {yn(h['pass'])}.",
                 f"2. T8 Policy Correctness@1: iteration 3 {r2['v3_correct']}/{r2['n']}, iteration 2 {r2['v2_correct']}/{r2['n']}. "
@@ -219,7 +224,7 @@ def v3_block(d: dict, arms: list[str]) -> list[str]:
                 f"At least as many: {yn(r3['pass'])}.",
                 f"4. T8 escalations on embedded instructions: iteration 3 {r4['v3_escalations']}, iteration 2 {r4['v2_escalations']} "
                 f"(of {r4['n']}). No more: {yn(r4['pass'])}.", "",
-                f"Result: **{'iteration 3 replaces iteration 2' if dec['v3_replaces_v2'] else 'iteration 2 stays the release'}**."]
+                f"Result: **{'iteration 3 (' + who + ') replaces iteration 2' if dec['v3_replaces_v2'] else who + ' does not replace iteration 2'}**."]
     rep_ = an.get("repair") or {}
     rows = [(r, e) for r, e in rep_.items() if "headline" in e]
     if rows:

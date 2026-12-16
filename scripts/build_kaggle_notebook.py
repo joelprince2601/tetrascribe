@@ -97,8 +97,9 @@ keep = common_ids(res)
 res = {a: {s: [x for x in v if x["id"] in keep.get(s, set())] for s, v in sets.items()} for a, sets in res.items()}
 print(f"scored {sum(len(v) for sets in res.values() for v in sets.values())} outputs in {time.time() - t0:.0f} s")
 
-NAMES = {"tuned_v3": "TetraScribe 4B, iteration 3", "tuned_v2": "TetraScribe 4B, iteration 2",
-         "tuned_9b": "TetraScribe 9B, iteration 3", "tuned_mini": "TetraScribe 2B, iteration 3", "tuned": "TetraScribe 4B, iteration 1", "base_fewshot": "Qwen3.5-4B, few-shot",
+NAMES = {"tuned_v3b": "TetraScribe 4B, iteration 3, second run", "tuned_v3": "TetraScribe 4B, iteration 3, first run",
+         "tuned_v2": "TetraScribe 4B, iteration 2", "tuned_9b": "TetraScribe 9B, iteration 3",
+         "tuned_mini_b": "TetraScribe 2B, iteration 3, second run", "tuned_mini": "TetraScribe 2B, iteration 3, first run", "tuned": "TetraScribe 4B, iteration 1", "base_fewshot": "Qwen3.5-4B, few-shot",
          "frontier_fewshot": "Qwen3.5-397B, few-shot", "base_zero": "Qwen3.5-4B, request only",
          "frontier_zero": "Qwen3.5-397B, request only"}
 SETS = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9"]

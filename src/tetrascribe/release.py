@@ -53,6 +53,8 @@ def adaption_table() -> str:
         "autoscientist_v3": "AutoScientist SFT iteration 3, Qwen3.5-4B, 16,204 rows (pre-registered)",
         "autoscientist_v3_mini": "AutoScientist SFT iteration 3, Qwen3.5-2B, 16,204 rows",
         "autoscientist_v3_9b": "AutoScientist SFT iteration 3, Qwen3.5-9B, 16,204 rows",
+        "autoscientist_v3b": "AutoScientist SFT iteration 3, second run, Qwen3.5-4B, iteration 2's hyperparameters, 1 iteration (Amendment 3)",
+        "autoscientist_v3b_mini": "AutoScientist SFT iteration 3, second run, Qwen3.5-2B, same settings (Amendment 3)",
     }
     for k, label in what.items():
         if k not in st:
@@ -151,13 +153,17 @@ def main() -> None:
                           "so this card's adapter is iteration 1; iteration 2 is on the `v2` branch of this repo.")
     from .eval.analyses_v3 import release_arm
     an = ev.get("analyses") or {}
-    if release_arm(ev.keys(), an) == "tuned_v3" and "autoscientist_v3" in st:
+    rel3 = release_arm(ev.keys(), an)
+    if rel3 in ("tuned_v3", "tuned_v3b") and ("autoscientist_v3" if rel3 == "tuned_v3" else "autoscientist_v3b") in st:
+        key3 = "autoscientist_v3" if rel3 == "tuned_v3" else "autoscientist_v3b"
         v2run = run
-        run, ckpt = st["autoscientist_v3"], ROOT / "checkpoints" / "autoscientist_v3"
-        d3 = an["v3_decision"]
+        run, ckpt = st[key3], ROOT / "checkpoints" / key3
+        d3 = an["v3_decision" if rel3 == "tuned_v3" else "v3b_decision"]
         iteration_note = (f"This is iteration 3 (AutoScientist run `{run.get('run_id')}`, 16,204 rows: iteration 2's rows "
                           "plus Adaption translate rows in eight more languages, messy Adapt rewrites, Invent refusals and "
-                          "repair rows). It replaced iteration 2 (run "
+                          "repair rows"
+                          + ("; the second iteration-3 run, with iteration 2's hyperparameters, under Amendment 3" if rel3 == "tuned_v3b" else "")
+                          + "). It replaced iteration 2 (run "
                           f"`{v2run.get('run_id')}`) only because it met all four conditions pre-registered in "
                           "[release/v3_preregistration.md]({github_url}/blob/main/release/v3_preregistration.md) "
                           f"(headline difference {d3['headline']['diff_pp']:+.1f} points, T8 "

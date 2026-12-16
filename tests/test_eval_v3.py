@@ -660,6 +660,23 @@ def test_plan_resolves_tuned_v3_and_tuned_mini(wf):
     assert mini["out_tag"] == "qwen3.5-4b"
 
 
+def test_plan_resolves_amendment_3_arms(wf):
+    """tuned_v3b and tuned_mini_b (Amendment 3) take the same inputs as tuned_v3 and tuned_mini, on the same bases."""
+    rc, out, err = _plan(wf, arms="tuned_v3b,tuned_mini_b", repair_arms="tuned_v3b,tuned_mini_b", shards="2",
+                         v3_lora="gguf/v3/b-4b.gguf@r1", mini_lora="gguf/v3/b-2b.gguf@r2")
+    assert rc == 0, err
+    run = json.loads(out["run"])["include"]
+    b4, b2 = run[0], run[2]
+    assert (b4["arm"], b4["model"], b4["base_file"], b4["lora_file"], b4["lora_rev"]) == (
+        "tuned_v3b", "Qwen/Qwen3.5-4B", "Qwen_Qwen3.5-4B-Q4_0.gguf", "gguf/v3/b-4b.gguf", "r1")
+    assert (b2["arm"], b2["model"], b2["base_file"], b2["lora_file"], b2["lora_rev"]) == (
+        "tuned_mini_b", "Qwen/Qwen3.5-2B", "Qwen_Qwen3.5-2B-Q4_0.gguf", "gguf/v3/b-2b.gguf", "r2")
+    rep = json.loads(out["repair"])["include"]
+    assert [(r["arm"], r["from_run"]) for r in rep] == [("tuned_v3b", True)] * 2 + [("tuned_mini_b", True)] * 2
+    rc, out, err = _plan(wf, arms="tuned_v3b")
+    assert rc != 0 and "tuned_v3b needs the input v3_lora" in err
+
+
 def test_plan_repair_only_and_repair_after_generation(wf):
     rc, out, err = _plan(wf, arms="", repair_arms="tuned_v2", shards="3")
     assert rc == 0, err

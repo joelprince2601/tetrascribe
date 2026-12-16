@@ -20,8 +20,9 @@ from tetrascribe.eval.report import HEADLINE_SETS, common_ids  # noqa: E402
 from tetrascribe.verify import verify_text  # noqa: E402
 
 MODEL_DIR = ROOT / "outputs" / "qwen3.5-4b"
-ARMS = [("tuned_v3", "TetraScribe 4B, iteration 3"), ("tuned_v2", "TetraScribe 4B, iteration 2"), ("tuned", "TetraScribe 4B"),
-        ("tuned_9b", "TetraScribe 9B, iteration 3"), ("tuned_mini", "TetraScribe 2B, iteration 3"), ("base_fewshot", "Qwen3.5-4B, few-shot"),
+ARMS = [("tuned_v3b", "TetraScribe 4B, iteration 3, second run"), ("tuned_v3", "TetraScribe 4B, iteration 3, first run"),
+        ("tuned_v2", "TetraScribe 4B, iteration 2"), ("tuned", "TetraScribe 4B"), ("tuned_9b", "TetraScribe 9B, iteration 3"),
+        ("tuned_mini_b", "TetraScribe 2B, iteration 3, second run"), ("tuned_mini", "TetraScribe 2B, iteration 3, first run"), ("base_fewshot", "Qwen3.5-4B, few-shot"),
         ("frontier_fewshot", "Qwen3.5-397B, few-shot"), ("base_zero", "Qwen3.5-4B, request only"),
         ("frontier_zero", "Qwen3.5-397B, request only")]
 SETS = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9"]  # repair folders (<arm>_repair1) are not arms here
@@ -128,7 +129,7 @@ def main() -> None:
     extra = {a: {k: v for k, v in (an.get("per_arm", {}).get(a) or {}).items() if k in ("splits", "sensitivity", "t7", "t4_injection", "t8", "t9_by_language")}
              for a, _ in arms}
     data = {"arms": [{"key": a, "label": lab} for a, lab in arms], "release": release, "summary": summary, "pipeline": pipeline,
-            "analyses": extra, "answered_only": an.get("answered_only_vs_frontier_fewshot") or {}, "decision": dec or None, "decision_v3": an.get("v3_decision"), "repair": an.get("repair") or {},
+            "analyses": extra, "answered_only": an.get("answered_only_vs_frontier_fewshot") or {}, "decision": dec or None, "decision_v3": an.get("v3_decision"), "decision_v3b": an.get("v3b_decision"), "repair": an.get("repair") or {},
             "n_items": len(items), "autoscientist": {k: asi.get(k) for k in ("run_id", "best_win_rate", "model")},
             "items": items}
     out = ROOT / "docs" / "data.json"
