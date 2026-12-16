@@ -157,11 +157,14 @@ def report_model(model_dir: Path) -> None:
             cells = [fmt(aggregate([x for x in t6 if x["item"].get("language") == lg]).get("policy_correctness_at_1")) for lg in langs]
             lines.append(f"| {arm} | " + " | ".join(cells) + " |")
 
-    # paired tests: tuned vs every other arm on the headline sets (same items, one-sided bootstrap)
-    if "tuned" in res:
+    # paired tests: the released TetraScribe arm vs every other arm on the headline sets (same items, one-sided bootstrap).
+    # The release is iteration 2 only when the pre-registered rule says so (analyses.decision).
+    from .analyses import decision as _decision
+    rel = "tuned_v2" if (_decision(res) or {}).get("v2_replaces_v1") else "tuned"
+    if rel in res:
         tests = []
-        ta = {x["id"]: x["correct"] for s in HEADLINE_SETS for x in res["tuned"].get(s, [])}
-        for other in [a for a in arms if a not in ("tuned", "gold")]:
+        ta = {x["id"]: x["correct"] for s in HEADLINE_SETS for x in res[rel].get(s, [])}
+        for other in [a for a in arms if a not in (rel, "gold")]:
             ba = {x["id"]: x["correct"] for s in HEADLINE_SETS for x in res[other].get(s, [])}
             ids = sorted(set(ta) & set(ba))
             if not ids:
@@ -172,14 +175,14 @@ def report_model(model_dir: Path) -> None:
             tests.append({"tuned_vs": other, "n": len(ids), "diff_pp": round(100 * diff, 1),
                           "diff_ci95_pp": [round(100 * lo, 1), round(100 * hi, 1)], "p_value": p})
         # the same test on the blind T3 slice only: where the advantage is smallest, and where it could reverse
-        blind = {x["id"] for x in res["tuned"].get("t3", []) if x["item"]["meta"].get("source") == "blind_independent"}
+        blind = {x["id"] for x in res[rel].get("t3", []) if x["item"]["meta"].get("source") == "blind_independent"}
         btests = []
-        for other in [a for a in arms if a not in ("tuned", "gold")]:
+        for other in [a for a in arms if a not in (rel, "gold")]:
             ba = {x["id"]: x["correct"] for x in res[other].get("t3", []) if x["id"] in blind}
             ids = sorted(set(ba) & blind)
             if not ids:
                 continue
-            tb = {x["id"]: x["correct"] for x in res["tuned"]["t3"]}
+            tb = {x["id"]: x["correct"] for x in res[rel]["t3"]}
             a_, b_ = [tb[i] for i in ids], [ba[i] for i in ids]
             lo, hi = paired_diff_ci(a_, b_)
             btests.append({"tuned_vs": other, "n": len(ids), "diff_pp": round(100 * (sum(a_) - sum(b_)) / len(ids), 1),
@@ -188,13 +191,14 @@ def report_model(model_dir: Path) -> None:
             summary["paired_tests_t3_blind"] = btests
         if tests:
             summary["paired_tests"] = tests
-            lines += ["", "## Paired bootstrap, tuned vs each arm (headline sets, same items, one-sided)", "",
-                      "| tuned vs | n | difference (pp) | 95% CI (pp) | p |", "|---|---|---|---|---|"]
+            summary["paired_release_arm"] = rel
+            lines += ["", f"## Paired bootstrap, {rel} vs each arm (headline sets, same items, one-sided)", "",
+                      f"| {rel} vs | n | difference (pp) | 95% CI (pp) | p |", "|---|---|---|---|---|"]
             lines += [f"| {t['tuned_vs']} | {t['n']} | {t['diff_pp']:+.1f} | [{t['diff_ci95_pp'][0]:+.1f}, {t['diff_ci95_pp'][1]:+.1f}] "
                       f"| {t['p_value']:.4f} |" for t in tests]
         if btests:
-            lines += ["", "## Paired difference on the blind T3 intents only (tuned minus each arm)", "",
-                      "| tuned vs | n | difference (pp) | 95% CI (pp) |", "|---|---|---|---|"]
+            lines += ["", f"## Paired difference on the blind T3 intents only ({rel} minus each arm)", "",
+                      f"| {rel} vs | n | difference (pp) | 95% CI (pp) |", "|---|---|---|---|"]
             lines += [f"| {t['tuned_vs']} | {t['n']} | {t['diff_pp']:+.1f} | [{t['diff_ci95_pp'][0]:+.1f}, {t['diff_ci95_pp'][1]:+.1f}] |"
                       for t in btests]
 

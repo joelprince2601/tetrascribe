@@ -148,7 +148,7 @@ def main() -> None:
         "base_model_note": "Gemma Terms of Use apply" if gemma else "Apache-2.0",
         "as_run_id": run.get("run_id", "not run yet"), "best_win_rate": run.get("best_win_rate", "n/a"),
         "hf_model": args.hf_model, "hf_dataset": args.hf_dataset, "github_url": args.github, "hf_space": args.hf_space,
-        "eval_tables": eval_tables(tag), "adapter_details": adapter_details(ckpt), "iteration_note": ("\n- " + iteration_note.replace("{github_url}", args.github)) if iteration_note else "", "data_summary": data_summary(), "adaption_ids": adaption_table(),
+        "eval_tables": eval_tables(tag), "adapter_details": (" " + adapter_details(ckpt)).rstrip(), "iteration_note": ("\n- " + iteration_note.replace("{github_url}", args.github)) if iteration_note else "", "data_summary": data_summary(), "adaption_ids": adaption_table(),
         "license_text": GEMMA_TERMS if gemma else QWEN_TERMS.format(base=args.model),
     }
     card = (REL / "templates" / "model_card.md").read_text(encoding="utf-8").format(**fill)

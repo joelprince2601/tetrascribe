@@ -101,26 +101,26 @@ def results_block(d: dict) -> str:
         out.append(f"| {name(d, a)} | {'n/a' if fr is None else f'{100 * fr:.1f}%'} | {'n/a' if f1 is None else f'{f1:.3f}'} | "
                    f"{pc(b)} | {frac(t7.get('refusal'))} | {'n/a' if sh is None else sh} of {d[a].get('headline', {}).get('n', 'n/a')}"
                    f" / {'n/a' if s7 is None else s7} of 60 |")
-    tests = [t for t in (d.get("paired_tests") or []) if t["tuned_vs"] not in ("base_zero", "frontier_zero", "tuned_v2")]
+    tests = [t for t in (d.get("paired_tests") or []) if t["tuned_vs"] not in ("base_zero", "frontier_zero")]
     if tests:
-        who = "TetraScribe iteration 1" if "tuned_v2" in d else "TetraScribe"
+        who = re.sub(r"\*\*|\s*\(release\)", "", name(d, rel))
         out += ["", f"Paired on identical headline items, {who} minus each arm, percentile bootstrap:", ""]
         for t in tests:
             lo, hi = t["diff_ci95_pp"]
-            out.append(f"- vs {NAMES.get(t['tuned_vs'], t['tuned_vs'])}: **{t['diff_pp']:+.1f} pp** [{lo:+.1f}, {hi:+.1f}], "
+            out.append(f"- vs {re.sub(r'[*]{2}', '', name(d, t['tuned_vs']))}: **{t['diff_pp']:+.1f} pp** [{lo:+.1f}, {hi:+.1f}], "
                        f"n = {t['n']}, one-sided p = {t['p_value']:.4f}")
     ao = an.get("answered_only_vs_frontier_fewshot") or {}
-    for a, x in ao.items():
+    for a, x in ((k, v) for k, v in ao.items() if k == rel):
         lo, hi = x["diff_ci95_pp"]
         out.append(f"- **Most of the gap to the 397B is its refusals.** On the {x['n']} headline policy items that both {name(d, a)} "
                    f"and the 397B answer, they score {100 * x['a']['value']:.1f}% and {100 * x['b']['value']:.1f}%: "
                    f"{x['diff_pp']:+.1f} pp [{lo:+.1f}, {hi:+.1f}].")
-    bt = [t for t in (d.get("paired_tests_t3_blind") or []) if t["tuned_vs"] not in ("base_zero", "frontier_zero", "tuned_v2")]
+    bt = [t for t in (d.get("paired_tests_t3_blind") or []) if t["tuned_vs"] not in ("base_zero", "frontier_zero")]
     if bt:
         out += ["", "The same paired difference on the 60 blind T3 intents only:", ""]
         for t in bt:
             lo, hi = t["diff_ci95_pp"]
-            out.append(f"- vs {NAMES.get(t['tuned_vs'], t['tuned_vs'])}: {t['diff_pp']:+.1f} pp [{lo:+.1f}, {hi:+.1f}], n = {t['n']}")
+            out.append(f"- vs {re.sub(r'[*]{2}', '', name(d, t['tuned_vs']))}: {t['diff_pp']:+.1f} pp [{lo:+.1f}, {hi:+.1f}], n = {t['n']}")
     sens = {a: per.get(a, {}).get("sensitivity") for a in arms if per.get(a, {}).get("sensitivity")}
     if sens:
         out += ["", "The same outputs scored more strictly and more leniently. The frozen column is the result; the others show how much "
@@ -180,9 +180,9 @@ def results_block(d: dict) -> str:
     return "\n".join(out)
 
 
-def example_block() -> str | None:
+def example_block(arm: str = "tuned") -> str | None:
     base = ROOT / "outputs" / TAG
-    tuned = base / "tuned" / "t3.jsonl"
+    tuned = base / arm / "t3.jsonl"
     if not tuned.exists():
         return None
     items = {x["id"]: x for x in read_jsonl(EVAL / "t3.jsonl")}
@@ -247,7 +247,7 @@ def main() -> None:
     p = ROOT / "README.md"
     s = p.read_text(encoding="utf-8")
     s = put(s, "RESULTS", results_block(d))
-    ex = example_block()
+    ex = example_block(release_arm(d))
     if ex:
         s = put(s, "EXAMPLE", ex)
     cc = crosscheck()
