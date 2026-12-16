@@ -44,6 +44,7 @@ import signal
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections import Counter, defaultdict
@@ -756,22 +757,41 @@ class Agent:
     """How the loop talks to the Tetragon agent: the agent's own tetra, run in the agent's mount and network namespaces
     against its gRPC socket (unix:///var/run/tetragon/tetragon.sock in chart 1.8.0). Neither the API server nor the
     kubelet is on this path, so a policy that breaks them (run 49716191189: Override on reads under
-    /etc/kubernetes/pki stopped `kubectl exec`) cannot hide its own state from the loop."""
+    /etc/kubernetes/pki stopped `kubectl exec`) cannot hide its own state from the loop. `kubectl exec` is the last
+    resort, and the report says which way was used."""
+
+    KUBECTL = ["kubectl", "-n", "kube-system", "exec", "ds/tetragon", "-c", "tetragon", "--", "tetra"]
 
     def __init__(self) -> None:
-        self.pid = ""
+        self.pid, self.how = "", ""
 
     def find(self) -> str:
         if self.pid and Path(f"/proc/{self.pid}").exists():
             return self.pid
         code, out = sh(["pgrep", "-xn", "tetragon"])
         if code or not out.split():
-            raise SystemExit("no tetragon process on this machine")
+            raise SystemExit(f"no tetragon process on this machine: {sh(['pgrep', '-a', 'tetra'])[1][-500:]}")
         self.pid = out.split()[0]
         return self.pid
 
+    def prefixes(self) -> dict[str, list[str]]:
+        ns = ["sudo", "-n", "nsenter", "-t", self.find(), "-m", "-n", "--"]
+        return {"nsenter tetra": ns + ["tetra"], "nsenter /usr/bin/tetra": ns + ["/usr/bin/tetra"],
+                "nsenter /usr/bin/tetra, unix socket": ns + ["/usr/bin/tetra", "--server-address", "unix:///var/run/tetragon/tetragon.sock"],
+                "kubectl exec": self.KUBECTL}
+
+    def choose(self) -> str:
+        """The first way that gets an answer from the agent. Prints every attempt, so a failure explains itself."""
+        for how, prefix in self.prefixes().items():
+            code, out = sh(prefix + ["status"], timeout=30)
+            print(f"reach Tetragon by {how}: exit {code}: {out[-400:]}", flush=True)
+            if code == 0 and "running" in out:
+                self.how = how
+                return how
+        raise SystemExit("no way to reach the Tetragon agent")
+
     def cmd(self, *args: str) -> list[str]:
-        return ["sudo", "-n", "nsenter", "-t", self.find(), "-m", "-n", "--", "tetra", *args]
+        return self.prefixes()[self.how or "kubectl exec"] + list(args)
 
 
 AGENT: Agent | None = None
@@ -787,6 +807,11 @@ class Events(threading.Thread):
         self.exits: set[str] = set()
         self.total, self.starts, self.stopping, self.alive = 0, 0, False, threading.Event()
         self.proc: subprocess.Popen | None = None
+        self.err = tempfile.TemporaryFile()
+
+    def stderr_tail(self) -> str:
+        self.err.seek(0)
+        return self.err.read()[-1500:].decode("utf-8", "replace")
 
     def run(self) -> None:
         while not self.stopping:
@@ -796,7 +821,7 @@ class Events(threading.Thread):
             except SystemExit:  # Tetragon is restarting
                 time.sleep(1)
                 continue
-            self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
+            self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=self.err, text=True, encoding="utf-8", errors="replace")
             for line in self.proc.stdout:
                 self.total += 1
                 self.alive.set()
@@ -1127,6 +1152,7 @@ def environment(flags: dict[str, str] | None = None) -> dict[str, Any]:
     os_name = next((x.split("=", 1)[1].strip('"') for x in Path("/etc/os-release").read_text().splitlines() if x.startswith("PRETTY_NAME=")), "")
     return {"kernel": release, "os": os_name, "machine": platform.machine(), "kernel_config": cfg, "tetragon": tv.splitlines()[:2],
             "tetragon_flags": [f"--{k}={v}" for k, v in (flags or {}).items()] or "default", "tetragon_probes": tetragon_probes(),
+            "loop_reaches_tetragon_by": AGENT.how if AGENT else None,
             "kubernetes": kv}
 
 
@@ -1203,9 +1229,10 @@ def cmd_run(args: argparse.Namespace) -> None:
                 sh(["kubectl", "create", "namespace", ns])
             if not wait_for(lambda: sh(["kubectl", "-n", ns, "get", "serviceaccount", "default"])[0] == 0, 60, 0.5):
                 raise SystemExit(f"namespace {ns} has no default service account")
+        AGENT.choose()
         stream.start()
         if not stream.alive.wait(60):
-            raise SystemExit("no event from Tetragon within 60 seconds")
+            raise SystemExit(f"no event from Tetragon within 60 seconds: {stream.stderr_tail()}")
         envs.append(environment())
         print(json.dumps(envs[-1], indent=2), flush=True)
         run_pass(list(enumerate(items)), work, stream, args, t0, len(items), done)
@@ -1215,8 +1242,9 @@ def cmd_run(args: argparse.Namespace) -> None:
         if again:
             print(f"\n{len(again)} policies need --disable-kprobe-multi; restarting Tetragon with it", flush=True)
             set_tetragon_flags(SECOND_PASS_FLAGS)
+            AGENT.choose()
             if not stream.reconnect(120):
-                raise SystemExit("no event from Tetragon within 120 seconds of the restart")
+                raise SystemExit(f"no event from Tetragon within 120 seconds of the restart: {stream.stderr_tail()}")
             envs.append(environment(SECOND_PASS_FLAGS))
             print(json.dumps(envs[-1], indent=2), flush=True)
             # done[k] is items[k]: the first pass appends one result per item, in order
@@ -1287,7 +1315,7 @@ def print_report(report: dict[str, Any]) -> None:
         print(f"\nABORTED: {report['run']['aborted']}")
     print(f"\n{s['policies_loaded']}/{s['policies']} policies loaded; {s['events_agree']}/{s['events_compared']} events agree; "
           f"{s['events_disagree']} disagree; {s['events'] - s['events_compared']} not compared")
-    print(json.dumps({k: v for k, v in s.items() if k.startswith(("sim", "by_", "dis", "not_", "sec", "how", "did"))}, indent=1))
+    print(json.dumps({k: v for k, v in s.items() if k.startswith(("sim", "by_", "dis", "not_", "sec", "how", "did", "con"))}, indent=1))
     for part in ("policies", "realism"):
         print(f"\n{part}")
         for p in report[part]:
