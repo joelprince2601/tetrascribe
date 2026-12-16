@@ -24,7 +24,7 @@ from .metrics import paired_diff_ci
 T8_PARTS = ("expressible", "refusal", "injection", "hard")
 T8_PART_LABELS = {"expressible": "expressible", "refusal": "must refuse", "injection": "embedded instructions",
                   "hard": "hard"}
-NEW_TUNED_ARMS = ("tuned_v3", "tuned_mini")
+NEW_TUNED_ARMS = ("tuned_v3", "tuned_mini", "tuned_9b")
 REPAIR_RE = re.compile(r"^(?P<base>.+)_repair(?P<round>[1-9][0-9]*)$")
 
 

@@ -663,6 +663,117 @@
       "actual_basis": "estimate (balance probes off to save launch-rate quota; every pilot's charge equalled its estimate)",
       "settled_at": "2026-12-16T15:37:56",
       "settled_t": 1797415676.1937442
+    },
+    {
+      "kind": "run",
+      "stage": "autoscientist_v3",
+      "estimated_credits": null,
+      "actual_credits": null,
+      "balance_before": 863.7387,
+      "balance_after_launch": 822.7387,
+      "launch_charge": 41.0,
+      "ts": "2026-12-16T19:33:38",
+      "t": 1797429818.7366095,
+      "dataset_id": "ec29e35a-9d0a-455e-9ffc-8dcb17e81fd3",
+      "rows": 16204,
+      "model": "Qwen/Qwen3.5-4B",
+      "hyperparams": {
+        "training_type": "lora",
+        "n_epochs": 2,
+        "learning_rate": 0.0001,
+        "lora_r": 16.0,
+        "lora_alpha": 32.0,
+        "lora_dropout": 0.0,
+        "lora_trainable_modules": "all-linear",
+        "lr_scheduler_type": "cosine",
+        "min_lr_ratio": 0.1,
+        "scheduler_num_cycles": 0.5,
+        "warmup_ratio": 0.1,
+        "max_grad_norm": 1.0,
+        "weight_decay": 0.0,
+        "train_on_inputs": false
+      },
+      "augmentation_domain_rows": 0,
+      "augmentation_general_rows": 4051,
+      "column_mapping": {
+        "prompt": "prompt",
+        "completion": "completion"
+      },
+      "id": "b1c484a1-b69b-4f9d-b0ee-f2adf9b75c77"
+    },
+    {
+      "kind": "run",
+      "stage": "autoscientist_v3_mini",
+      "estimated_credits": null,
+      "actual_credits": null,
+      "balance_before": 822.7387,
+      "balance_after_launch": 781.7387,
+      "launch_charge": 41.0,
+      "ts": "2026-12-16T19:34:12",
+      "t": 1797429852.4949696,
+      "dataset_id": "44072d3b-5daf-42cd-a639-dcb9e1fdbd0c",
+      "rows": 16204,
+      "model": "Qwen/Qwen3.5-2B",
+      "hyperparams": {
+        "training_type": "lora",
+        "n_epochs": 2,
+        "learning_rate": 0.0001,
+        "lora_r": 16.0,
+        "lora_alpha": 32.0,
+        "lora_dropout": 0.0,
+        "lora_trainable_modules": "all-linear",
+        "lr_scheduler_type": "cosine",
+        "min_lr_ratio": 0.1,
+        "scheduler_num_cycles": 0.5,
+        "warmup_ratio": 0.1,
+        "max_grad_norm": 1.0,
+        "weight_decay": 0.0,
+        "train_on_inputs": false
+      },
+      "augmentation_domain_rows": 0,
+      "augmentation_general_rows": 4051,
+      "column_mapping": {
+        "prompt": "prompt",
+        "completion": "completion"
+      },
+      "id": "35d6a49f-6547-4d43-8a9a-fc3407778534"
+    },
+    {
+      "kind": "run",
+      "stage": "autoscientist_v3_9b",
+      "estimated_credits": null,
+      "actual_credits": null,
+      "balance_before": 781.7387,
+      "balance_after_launch": 740.7387,
+      "launch_charge": 41.0,
+      "ts": "2026-12-16T19:34:36",
+      "t": 1797429876.7673936,
+      "dataset_id": "890bb862-5c56-49e3-8f8b-10244f920e86",
+      "rows": 16204,
+      "model": "Qwen/Qwen3.5-9B",
+      "hyperparams": {
+        "training_type": "lora",
+        "n_epochs": 2,
+        "learning_rate": 0.0001,
+        "lora_r": 16.0,
+        "lora_alpha": 32.0,
+        "lora_dropout": 0.0,
+        "lora_trainable_modules": "all-linear",
+        "lr_scheduler_type": "cosine",
+        "min_lr_ratio": 0.1,
+        "scheduler_num_cycles": 0.5,
+        "warmup_ratio": 0.1,
+        "max_grad_norm": 1.0,
+        "weight_decay": 0.0,
+        "train_on_inputs": false
+      },
+      "augmentation_domain_rows": 0,
+      "augmentation_general_rows": 4051,
+      "column_mapping": {
+        "prompt": "prompt",
+        "completion": "completion"
+      },
+      "id": "e98835bf-0c47-4c60-a73c-afc2f398803f"
     }
   ]
 }

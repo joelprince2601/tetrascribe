@@ -29,11 +29,13 @@ replayed events), every raw output is public, and every local arm reruns on free
 
 | | |
 |---|---|
+| Project page | https://joelprince2601.github.io/tetrascribe/ |
 | Try the model (free Colab GPU) | [notebooks/tetrascribe_colab.ipynb](https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb) |
-| Check any policy in your browser | https://huggingface.co/spaces/JoelPrince26/tetrascribe (the verifier runs in Python inside the page; nothing is uploaded) |
-| Results explorer, every output | https://joelprince2601.github.io/tetrascribe/ |
+| Write, check and explain a policy in your browser | [Studio](https://joelprince2601.github.io/tetrascribe/studio.html) ([how it works](docs/studio.md)), or the simpler [policy checker](https://huggingface.co/spaces/JoelPrince26/tetrascribe). The verifier runs in Python inside the page; nothing you paste is uploaded. |
+| Results explorer, every output | https://joelprince2601.github.io/tetrascribe/explorer.html |
 | Attack simulator, spot the bad policy, cookbook | [simulator](https://joelprince2601.github.io/tetrascribe/simulator.html), [game](https://joelprince2601.github.io/tetrascribe/game.html), [36 ATT&CK recipes](https://joelprince2601.github.io/tetrascribe/cookbook.html) |
-| Check policies in pull requests, or from an AI agent | [GitHub Action](docs/github-action.md), [MCP server for AI agents](docs/mcp.md) |
+| Command line, REST API, kubectl plugin, pre-commit, Docker | [docs/cli.md](docs/cli.md): explain, coverage, pack, from-logs, watch, serve, fix |
+| In your editor, in pull requests, from an AI agent | [VS Code extension](editors/vscode/README.md), [GitHub Action](docs/github-action.md), [MCP server](docs/mcp.md) |
 | Model (LoRA + GGUF adapter) | https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b |
 | Dataset + 7 frozen test sets | https://huggingface.co/datasets/JoelPrince26/tetrascribe-data |
 | Kaggle (dataset, test sets and the adapter under `model/`) | https://www.kaggle.com/datasets/joelprince1/tetrascribe-data |
@@ -290,6 +292,10 @@ Everything here works on policies from any source, needs no model and no cluster
 
 | | what it does | measured |
 |---|---|---|
+| [Studio](https://joelprince2601.github.io/tetrascribe/studio.html) ([docs](docs/studio.md)) | An editor for TracingPolicy that runs this repository's verifier, read-back, guard, diff and simulator inside the page (Pyodide), marks findings on their lines, replays your own events, and offers five one-click fixes (audit mode, scope, namespaced kind, the kprobe-multi option, quoting), each shown as a diff with the verdict before and after. | Every view and dialog checked in headless Chrome in both themes; Python is ready 17 to 21 s after the page loads. Generation needs a model server you point it at. |
+| [Self-repair](docs/repair.md) (`python -m tetrascribe.fix_cli`) | Turns the verifier's and the guard's findings into one more turn for the model: request, draft, findings, "answer with the corrected YAML or one refusal line". | 3,000 repair rows in the iteration-3 training data, each a real mutation of a training gold that a checker objects to, plus 15% already-correct drafts that must come back unchanged. |
+| [Command-line toolkit](docs/cli.md) | `tetrascribe-explain` (five verdicts from ok to do-not-apply, `--live` for `kubectl get -o yaml`), `-coverage` (MITRE ATT&CK heatmap from the cookbook's labeled events, `--min-covered` as a CI gate), `-pack` (scoped recipe packs with `kustomization.yaml`, each policy replayed in and out of scope before writing), `-from-logs` (Tetragon JSON events into the model's input format), `-watch`, `-serve` (REST API), a kubectl plugin, a pre-commit hook and a Dockerfile. | 72 tests. Docker, kubectl and kustomize were not available where it was built, so those three are tested with stand-ins only. |
+| [VS Code extension](editors/vscode/README.md) | The CI checker on every save: findings on their lines, the verdict in the status bar, the read-back on hover, and commands for explain, diff against git HEAD and open in Studio. | Packaged as an 82 KB `.vsix`; tested against a mocked VS Code API. |
 | [Request guard](docs/guard.md) (`tetrascribe-guard`) | Reads the request next to the policy, which the verifier never sees: enforcement nobody asked for, an instruction hidden in the request, UDP asked and TCP written, a path or label that changed on the way. Word lists and rules, no model. | Measured once on the blind T7 set: it flags 25 of the 26 wrong iteration-2 policies it can read, 12 of the 13 that pass every verifier layer, with 4 false alarms on 30 correct policies. On T1 to T6: 49 of 84 wrong, 36 of the 60 the verifier passes, 1 false alarm in 994 ([T1 to T6](release/guard_eval.json), [T7](release/guard_eval_t7.json)). |
 | [GitHub Action](docs/github-action.md) (`action.yml`) | Checks every `TracingPolicy` in a pull request: CRD schema, whether Tetragon could load it, blast radius, and the plain-English read-back, as diff annotations, a job summary and SARIF for code scanning. | Tetragon v1.8.0's own 85 example policies: 0 broken, 2 flagged as risky, 78 use hooks outside the seven it models and are only schema-checked. |
 | [Policy diff](docs/policy-diff.md) (`tetrascribe-diff`) | Compares two policies by what they do, replaying events at the edges of every value: "this edit turns 6 alerts into kills". | Agrees with the simulator on every replayed event in its tests and fuzz runs. |

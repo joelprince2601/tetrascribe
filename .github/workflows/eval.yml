@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       arms:
-        description: "comma-separated arms to generate: tuned_v3, tuned_mini, tuned_v2, tuned, base_fewshot, base_zero (empty: repair only)"
+        description: "comma-separated arms to generate: tuned_v3, tuned_mini, tuned_9b, tuned_v2, tuned, base_fewshot, base_zero (empty: repair only)"
         default: "tuned,base_fewshot"
       shards:
         description: "runners per arm (and per repaired arm)"
@@ -34,6 +34,9 @@ on:
       mini_lora:
         description: "tuned_mini only, required for it: its LoRA GGUF for Qwen3.5-2B, in the same form as v3_lora"
         default: ""
+      big_lora:
+        description: "tuned_9b only, required for it: its LoRA GGUF for Qwen3.5-9B, in the same form as v3_lora"
+        default: ""
       repair_arms:
         description: "comma-separated arms that get one repair round (scripts/eval_repair.py) on the same shards; empty for none"
         default: ""
@@ -51,6 +54,10 @@ env:
   MINI_REPO: bartowski/Qwen_Qwen3.5-2B-GGUF
   MINI_FILE: Qwen_Qwen3.5-2B-Q4_0.gguf
   MINI_SHA256: 91c102fc9a86de80e427057ee938e1e34fcaf3bba956b7296e252406e05f36f6
+  # tuned_9b's base, pinned the same way (LFS object id, checked against the download)
+  BIG_REPO: bartowski/Qwen_Qwen3.5-9B-GGUF
+  BIG_FILE: Qwen_Qwen3.5-9B-Q4_0.gguf
+  BIG_SHA256: a44b0e06af0c97cece312f6dca52b3639d038d1a74a2e194b22e159f9ccdbb21
   LORA_REPO: JoelPrince26/tetrascribe-qwen3.5-4b
   LORA_FILE: gguf/tetrascribe-lora-f16.gguf
   # every arm, the 2B one included, lands in outputs/qwen3.5-4b/ so that one report compares them
@@ -73,12 +80,13 @@ jobs:
           LORA_REV: ${{ inputs.lora_revision }}
           V3_LORA: ${{ inputs.v3_lora }}
           MINI_LORA: ${{ inputs.mini_lora }}
+          BIG_LORA: ${{ inputs.big_lora }}
         run: |
           python3 - <<'EOF' >> "$GITHUB_OUTPUT"
           import json, os, re
 
           E = os.environ
-          LOCAL = ["tuned_v3", "tuned_mini", "tuned_v2", "tuned", "base_fewshot", "base_zero"]
+          LOCAL = ["tuned_v3", "tuned_mini", "tuned_9b", "tuned_v2", "tuned", "base_fewshot", "base_zero"]
 
 
           def need(ok, msg):
@@ -118,6 +126,9 @@ jobs:
                   return {**base, "lora_repo": E["LORA_REPO"], "lora_file": E["LORA_FILE"], "lora_rev": E["LORA_REV"]}
               if arm == "tuned_v3":
                   return {**base, **lora(E.get("V3_LORA", ""), "tuned_v3 needs the input v3_lora")}
+              if arm == "tuned_9b":
+                  return {"model": "Qwen/Qwen3.5-9B", "base_repo": E["BIG_REPO"], "base_file": E["BIG_FILE"],
+                          "base_sha256": E["BIG_SHA256"], **lora(E.get("BIG_LORA", ""), "tuned_9b needs the input big_lora")}
               return {"model": "Qwen/Qwen3.5-2B", "base_repo": E["MINI_REPO"], "base_file": E["MINI_FILE"],
                       "base_sha256": E["MINI_SHA256"], **lora(E.get("MINI_LORA", ""), "tuned_mini needs the input mini_lora")}
 
