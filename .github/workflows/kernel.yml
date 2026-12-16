@@ -24,8 +24,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  TUNED: ${{ inputs.tuned || '8' }}
-  GOLD: ${{ inputs.gold || '4' }}
+  TUNED: ${{ inputs.tuned || '1' }}
+  GOLD: ${{ inputs.gold || '1' }}
 
 jobs:
   loop:
@@ -89,12 +89,14 @@ jobs:
           kubectl get events -A --sort-by=.lastTimestamp | tail -30
           kubectl -n kube-system logs ds/tetragon -c tetragon --tail=150
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: kernel-loop-part-${{ matrix.shard }}
           path: kernel_loop.*.json
 
   merge:
     needs: loop
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -107,8 +109,14 @@ jobs:
           pattern: kernel-loop-part-*
           merge-multiple: true
       - run: python scripts/kernel_loop.py merge --out release/kernel_loop.json kernel_loop.*.json
-      - run: pytest -q tests/test_kernel_loop.py
       - uses: actions/upload-artifact@v7
         with:
           name: kernel-loop
           path: release/kernel_loop.json
+      - name: Summary
+        run: |
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          python scripts/kernel_loop.py report release/kernel_loop.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: The recorded run against the simulator and the loop's own checks
+        run: pytest -q tests/test_kernel_loop.py

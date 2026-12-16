@@ -17,9 +17,16 @@ How one policy is tested:
    plain container outside Kubernetes on the same kernel.
 2. Every actor starts and blocks before the policy exists, so starting it cannot trip the policy.
 3. A control actor performs the action with no policy loaded. If that fails, the event is reported as not runnable.
-4. The policy is loaded, the measured actor performs the action once, and the policy is deleted.
-5. The kernel verdict comes from two independent places: the actor's wait status and errno (SIGKILL or EPERM is "block"),
-   and Tetragon's own process_kprobe events for this policy and this actor ("alert" when the actor survived).
+4. The policy is loaded and the loop waits until Tetragon reports it ENABLED (or a load error). The measured actor
+   performs the action once, and the policy is deleted.
+5. The kernel verdict comes from two independent places: the actor's wait status and errno (SIGKILL, or the policy's
+   argError, EPERM by default, is "block"), and Tetragon's own process_kprobe events for this policy and this actor
+   ("alert" when the actor survived).
+
+Tetragon runs with its default flags first. A policy that Tetragon refuses to load is a finding and stays in the report.
+Tetragon v1.8.0 refuses Override on security_ hooks while kprobe_multi is in use (it implements that Override with
+fmod_ret), so those policies get a second pass: Tetragon is restarted with --disable-kprobe-multi and they are measured
+again. Their rows carry both the default-flags refusal and the second measurement.
 """
 from __future__ import annotations
 
@@ -55,6 +62,11 @@ SETS = ("t1", "t2", "t3", "t4", "t5", "t6")  # t7 is blind and is never opened h
 TUNED = ROOT / "outputs" / "qwen3.5-4b" / "tuned"
 VERDICTS = ("none", "alert", "block")
 MAX_RUNS = 64
+TETRAGON_CHART, TETRAGON_VERSION = "cilium/tetragon", "1.8.0"
+# Tetragon's own words (pkg/sensors/tracing/generickprobe.go, validateOverride) when Override meets kprobe_multi
+NEEDS_NO_KPROBE_MULTI = "use --disable-kprobe-multi option"
+SECOND_PASS_FLAGS = {"disable-kprobe-multi": "true"}
+SETTLED = ("TP_STATE_ENABLED", "TP_STATE_LOAD_ERROR", "TP_STATE_ERROR", "TP_STATE_DISABLED")
 
 # --------------------------------------------------------------------------------------------------------------------
 # The actor. One static binary plays three roles, chosen by argv[1]:
@@ -430,8 +442,9 @@ def decode_run(raw: bytes) -> dict[str, Any]:
 # --------------------------------------------------------------------------------------------------------------------
 # Pure logic: sampling, verdicts, causes, summary (covered by tests/test_kernel_loop.py)
 # --------------------------------------------------------------------------------------------------------------------
-def fate(kind: str, r: dict[str, Any]) -> str:
-    """What happened to the actor: ok, killed, denied, or error:<detail>. From wait status, return value and errno only."""
+def fate(kind: str, r: dict[str, Any], deny: frozenset[int] = frozenset({1})) -> str:
+    """What happened to the actor: ok, killed, denied, or error:<detail>. From wait status, return value and errno only.
+    deny holds the errnos an Override of this policy returns (EPERM unless its argError says otherwise)."""
     if not r["reaped"]:
         return "error:did not finish"
     ws = r["wstatus"]
@@ -444,7 +457,34 @@ def fate(kind: str, r: dict[str, Any]) -> str:
         return f"error:exit {code}"
     if kind != "exec" and r["ret"] >= 0:
         return "ok"
-    return "denied" if r["errno"] == 1 else f"error:errno {r['errno']}"
+    return "denied" if r["errno"] in deny else f"error:errno {r['errno']}"
+
+
+def deny_errnos(doc: dict[str, Any]) -> frozenset[int]:
+    """EPERM, plus every errno the policy's Override actions return (argError -13 means EACCES)."""
+    out = {1}
+    for kp in (doc.get("spec") or {}).get("kprobes") or []:
+        for sel in kp.get("selectors") or []:
+            for a in sel.get("matchActions") or []:
+                if a.get("action") == "Override" and a.get("argError") is not None:
+                    try:
+                        out.add(abs(int(a["argError"])))
+                    except (TypeError, ValueError):
+                        pass
+    return frozenset(out)
+
+
+def load_cause(error: str) -> str:
+    """A short, stable name for why a policy did not load. The full message stays on the policy's row."""
+    if NEEDS_NO_KPROBE_MULTI in error:
+        return "Tetragon refuses Override on a security_ hook while kprobe_multi is in use (its default)"
+    if "writeMatchAddrsInMap" in error:
+        return "Tetragon refuses a DAddr/NotDAddr value that is not an IP address or CIDR"
+    if error.startswith("API server"):
+        return "the Kubernetes API server rejected the object"
+    if "TP_STATE_LOADING" in error:
+        return "Tetragon was still loading the policy when the loop gave up"
+    return error[:200]
 
 
 def kernel_verdict(control: str, measured: str, actions: list[str]) -> str | None:
@@ -629,12 +669,17 @@ def realism_cases() -> list[dict[str, Any]]:
 def summarize(policies: list[dict[str, Any]]) -> dict[str, Any]:
     """Counts over finished policies. Only rows with a kernel verdict and a simulator verdict are compared."""
     table: Counter = Counter()
-    by: dict[str, dict[str, Counter]] = {k: defaultdict(Counter) for k in ("hook", "action", "source", "event")}
+    by: dict[str, dict[str, Counter]] = {k: defaultdict(Counter) for k in ("hook", "action", "source", "event", "tetragon_flags")}
     causes, not_run, fates, agree_by_policy = Counter(), Counter(), Counter(), 0
     effects: dict[str, Counter] = defaultdict(Counter)
     loaded = [p for p in policies if p["loaded"]]
+    not_loaded = Counter(load_cause(p.get("load_error") or "") for p in policies if not p["loaded"])
+    second_pass = Counter(f"{load_cause(p['default_flags_load_error'])}; with --{' --'.join(p['tetragon_flags'])}: "
+                          + ("loaded" if p["loaded"] else load_cause(p.get("load_error") or ""))
+                          for p in policies if p.get("default_flags_load_error"))
     for p in loaded:
         clean = True
+        flags = " ".join(f"--{f}" for f in p.get("tetragon_flags") or []) or "default"
         for e in p["events"]:
             if e["kernel"] is None or e["simulator"] == "unsupported":
                 not_run[e.get("why") or "unsupported by the simulator"] += 1
@@ -642,7 +687,8 @@ def summarize(policies: list[dict[str, Any]]) -> dict[str, Any]:
             same = e["kernel"] == e["simulator"]
             clean &= same
             table[f"{e['simulator']}/{e['kernel']}"] += 1
-            for dim, key in (("hook", p["hook"]), ("action", p["action"]), ("source", p["source"]), ("event", e["event"]["t"])):
+            for dim, key in (("hook", p["hook"]), ("action", p["action"]), ("source", p["source"]), ("event", e["event"]["t"]),
+                             ("tetragon_flags", flags)):
                 by[dim][key]["compared"] += 1
                 by[dim][key]["agree"] += same
             if not same:
@@ -656,6 +702,7 @@ def summarize(policies: list[dict[str, Any]]) -> dict[str, Any]:
     agree = sum(n for k, n in table.items() if k.split("/")[0] == k.split("/")[1])
     return {
         "policies": len(policies), "policies_loaded": len(loaded), "policies_fully_agreeing": agree_by_policy,
+        "not_loaded": dict(not_loaded.most_common()), "second_pass": dict(second_pass.most_common()),
         "events": sum(len(p["events"]) for p in loaded), "events_compared": compared, "events_agree": agree,
         "events_disagree": compared - agree,
         "simulator/kernel": {f"{a}/{b}": table[f"{a}/{b}"] for a in VERDICTS for b in VERDICTS if table[f"{a}/{b}"]},
@@ -728,6 +775,13 @@ class Events(threading.Thread):
                     else:
                         self.kprobes[token].append(b)
 
+    def reconnect(self, timeout: float = 120) -> bool:
+        """After Tetragon restarts: drop the current stream and wait for lines from the new agent."""
+        self.alive.clear()
+        if self.proc:
+            self.proc.terminate()
+        return self.alive.wait(timeout)
+
     def stop(self) -> None:
         self.stopping = True
         if self.proc:
@@ -755,6 +809,41 @@ def policy_state(name: str) -> str | None:
         if r.get("name") == name:
             return f"{r.get('state')} {r.get('error') or ''}".strip()
     return None
+
+
+def settled(state: str | None) -> bool:
+    """True once Tetragon has finished with a policy: enabled, or failed. LOADING is not an answer yet."""
+    return bool(state) and state.split()[0] in SETTLED
+
+
+def wait_settled(name: str, timeout: float = 120) -> str | None:
+    end, state = time.time() + timeout, None
+    while time.time() < end:
+        state = policy_state(name)
+        if settled(state):
+            return state
+        time.sleep(0.25)
+    return f"{state} after {timeout:.0f} s" if state else None
+
+
+def tetragon_probes() -> dict[str, str]:
+    """`tetra probe`: which BPF features this kernel gives Tetragon (override_return, fmodret, kprobe_multi, ...)."""
+    _, out = tetra("probe")
+    return {k.strip(): v.strip() for k, _, v in (line.partition(":") for line in out.splitlines()) if v.strip() in ("true", "false")}
+
+
+def set_tetragon_flags(flags: dict[str, str]) -> None:
+    """Restart Tetragon with extra agent flags, keeping every other value of the release."""
+    cmd = ["helm", "upgrade", "tetragon", TETRAGON_CHART, "--version", TETRAGON_VERSION, "-n", "kube-system", "--reuse-values"]
+    for k, v in flags.items():
+        cmd += ["--set", f"tetragon.extraArgs.{k}={v}"]
+    for c in (cmd, ["kubectl", "-n", "kube-system", "rollout", "status", "ds/tetragon", "--timeout=300s"]):
+        code, out = sh(c, timeout=360)
+        print(out[-1500:], flush=True)
+        if code:
+            raise SystemExit(f"could not restart Tetragon with {flags}")
+    if not wait_for(lambda: tetra("tracingpolicy", "list", "-o", "json")[0] == 0, 120, 1):
+        raise SystemExit("Tetragon did not answer after the restart")
 
 
 def pod_yaml(name: str, ns: str, labels: dict[str, str], ctl: str, image: str) -> dict[str, Any]:
@@ -854,8 +943,8 @@ def why_not(control: str, c: dict[str, Any], m: dict[str, Any], measured: str) -
 def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> dict[str, Any]:
     doc = yaml.safe_load(item["text"])
     name = doc["metadata"]["name"]
-    ns = doc["metadata"].get("namespace")
-    resource = ["tracingpolicynamespaced", name, "-n", ns] if ns else ["tracingpolicy", name]
+    ns = doc["metadata"].get("namespace") or "default"
+    resource = ["tracingpolicynamespaced", name, "-n", ns] if doc.get("kind") == "TracingPolicyNamespaced" else ["tracingpolicy", name]
     out: dict[str, Any] = {k: item[k] for k in ("source", "id", "hook", "action", "matches_gold", "text")}
     n = len(item["events"])
     for j in range(n):
@@ -865,13 +954,9 @@ def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> 
     code, msg = sh(["kubectl", "create", "-f", "-"], stdin=item["text"])
     if code:
         return dict(out, loaded=False, load_error=f"API server: {msg[-600:]}", events=[])
-    state = None
-    for _ in range(40):
-        state = policy_state(name)
-        if state:
-            break
-        time.sleep(0.25)
-    ok = bool(state) and "ENABLED" in state
+    state = wait_settled(name)
+    ok = bool(state) and state.split()[0] == "TP_STATE_ENABLED"
+    seen_all = False
     try:
         if ok:
             time.sleep(0.5)
@@ -893,6 +978,7 @@ def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> 
     batch.collect(idx)
 
     rows = []
+    deny = deny_errnos(doc)
     for j, ev in enumerate(item["events"]):
         kind = actor_kind(ev)[0]
         c, m = batch.result(idx, j, "c"), batch.result(idx, j, "m")
@@ -900,7 +986,7 @@ def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> 
         with stream.lock:
             evs = [brief_event(b) for b in stream.kprobes.get(token, []) if b.get("policy_name") == name]
         actions = sorted({e["action"] for e in evs})
-        control, measured = fate(kind, c), fate(kind, m)
+        control, measured = fate(kind, c, deny), fate(kind, m, deny)
         sim, kernel = sim_verdict(doc, ev), kernel_verdict(control, measured, actions)
         row: dict[str, Any] = {"event": {k: v for k, v in ev.items() if k != "pid"}, "simulator": sim, "kernel": kernel,
                                "measured": measured, "tetragon_actions": actions, "tetragon_events": len(evs)}
@@ -919,7 +1005,7 @@ def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> 
     return dict(out, loaded=True, state=state, seconds=round(time.time() - t0, 1), all_exits_seen=seen_all, events=rows)
 
 
-def environment() -> dict[str, Any]:
+def environment(flags: dict[str, str] | None = None) -> dict[str, Any]:
     release = platform.release()
     cfg = {}
     for p in (Path(f"/boot/config-{release}"),):
@@ -935,7 +1021,9 @@ def environment() -> dict[str, Any]:
     except Exception:  # noqa: BLE001
         kv = "unknown"
     os_name = next((x.split("=", 1)[1].strip('"') for x in Path("/etc/os-release").read_text().splitlines() if x.startswith("PRETTY_NAME=")), "")
-    return {"kernel": release, "os": os_name, "machine": platform.machine(), "kernel_config": cfg, "tetragon": tv.splitlines()[:2], "kubernetes": kv}
+    return {"kernel": release, "os": os_name, "machine": platform.machine(), "kernel_config": cfg, "tetragon": tv.splitlines()[:2],
+            "tetragon_flags": [f"--{k}={v}" for k, v in (flags or {}).items()] or "default", "tetragon_probes": tetragon_probes(),
+            "kubernetes": kv}
 
 
 def build_images(work: Path) -> None:
@@ -968,54 +1056,91 @@ def cmd_plan(args: argparse.Namespace) -> None:
     print(f"{len(items)} policies, {sum(len(i['events']) for i in items)} events")
 
 
-def cmd_run(args: argparse.Namespace) -> None:
-    items, info = plan(args)
-    work = Path(args.ctl)
-    build_images(work.parent / "kernel-loop-build")
-    for ns in sorted({e["namespace"] for i in items for e in i["events"] if e["namespace"]} | {i["ir"]["namespace"] for i in items if i["ir"]["namespace"]}):
-        if ns != "default":
-            sh(["kubectl", "create", "namespace", ns])
-        if not wait_for(lambda: sh(["kubectl", "-n", ns, "get", "serviceaccount", "default"])[0] == 0, 60, 0.5):
-            raise SystemExit(f"namespace {ns} has no default service account")
-    stream = Events()
-    stream.start()
-    if not stream.alive.wait(60):
-        raise SystemExit("no event from Tetragon within 60 seconds")
-    env = environment()
-    print(json.dumps(env, indent=2), flush=True)
-    done, t0 = [], time.time()
-    for b in range(0, len(items), args.batch):
-        group = list(enumerate(items))[b: b + args.batch]
+def run_pass(group_items: list[tuple[int, dict[str, Any]]], work: Path, stream: Events, args: argparse.Namespace, t0: float,
+             total: int, done: list[dict[str, Any]]) -> None:
+    """Run policies batch by batch, appending one result per policy to done as soon as it is known."""
+    for b in range(0, len(group_items), args.batch):
+        group = group_items[b: b + args.batch]
         batch = Batch(group, work)
-        missing = batch.start()
-        if missing:
-            print(f"containers that did not come up: {missing}")
-            print(sh(["kubectl", "get", "pods", "-A"])[1][-3000:])
-            raise SystemExit(1)
         try:
+            missing = batch.start()
+            if missing:
+                print(f"containers that did not come up: {missing}")
+                print(sh(["kubectl", "get", "pods", "-A"])[1][-3000:])
+                raise SystemExit(1)
             for idx, item in group:
                 r = run_policy(idx, item, batch, stream)
+                if item.get("tetragon_flags"):
+                    r.update(tetragon_flags=item["tetragon_flags"], default_flags_load_error=item["default_flags_load_error"])
                 done.append(r)
                 bad = [e for e in r["events"] if e["kernel"] is not None and e["kernel"] != e["simulator"]]
-                print(f"[{time.time() - t0:6.0f}s] {idx + 1}/{len(items)} {r['source']} {r['id']} {r['hook']} {r['action']}: "
+                print(f"[{time.time() - t0:6.0f}s] {len(done)}/{total} {r['source']} {r['id']} {r['hook']} {r['action']}: "
                       + (f"{len(r['events'])} events, {len(bad)} disagree, {sum(e['kernel'] is None for e in r['events'])} not compared"
                          if r["loaded"] else f"NOT LOADED {r['load_error']}"), flush=True)
                 for e in bad:
                     print(f"      sim {e['simulator']} kernel {e['kernel']} ({e['measured']}): {json.dumps(e['event'])} :: {e['cause']}", flush=True)
         finally:
             batch.stop()
-    stream.stop()
-    env["event_stream"] = {"lines_read": stream.total, "connections": stream.starts}
-    write_report(args.out, done, info, [env], round(time.time() - t0))
 
 
-def write_report(out: str, policies: list[dict[str, Any]], info: dict[str, Any], envs: list[dict[str, Any]], seconds: int) -> None:
+def cmd_run(args: argparse.Namespace) -> None:
+    items, info = plan(args)
+    work = Path(args.ctl)
+    done: list[dict[str, Any]] = []
+    envs: list[dict[str, Any]] = []
+    t0, aborted = time.time(), None
+    stream = Events()
+    try:
+        build_images(work.parent / "kernel-loop-build")
+        for ns in sorted({e["namespace"] for i in items for e in i["events"] if e["namespace"]} | {i["ir"]["namespace"] for i in items if i["ir"]["namespace"]}):
+            if ns != "default":
+                sh(["kubectl", "create", "namespace", ns])
+            if not wait_for(lambda: sh(["kubectl", "-n", ns, "get", "serviceaccount", "default"])[0] == 0, 60, 0.5):
+                raise SystemExit(f"namespace {ns} has no default service account")
+        stream.start()
+        if not stream.alive.wait(60):
+            raise SystemExit("no event from Tetragon within 60 seconds")
+        envs.append(environment())
+        print(json.dumps(envs[-1], indent=2), flush=True)
+        run_pass(list(enumerate(items)), work, stream, args, t0, len(items), done)
+
+        # second pass: what Tetragon refused under its default flags only because of kprobe_multi
+        again = [(k, r) for k, r in enumerate(done) if not r["loaded"] and NEEDS_NO_KPROBE_MULTI in (r.get("load_error") or "")]
+        if again:
+            print(f"\n{len(again)} policies need --disable-kprobe-multi; restarting Tetragon with it", flush=True)
+            set_tetragon_flags(SECOND_PASS_FLAGS)
+            if not stream.reconnect(120):
+                raise SystemExit("no event from Tetragon within 120 seconds of the restart")
+            envs.append(environment(SECOND_PASS_FLAGS))
+            print(json.dumps(envs[-1], indent=2), flush=True)
+            # done[k] is items[k]: the first pass appends one result per item, in order
+            retry = [(len(items) + n, dict(items[k], tetragon_flags=list(SECOND_PASS_FLAGS), default_flags_load_error=r["load_error"]))
+                     for n, (k, r) in enumerate(again)]
+            redo: list[dict[str, Any]] = []
+            try:
+                run_pass(retry, work, stream, args, t0, len(retry), redo)
+            finally:
+                for (k, _), r in zip(again, redo):
+                    done[k] = r
+    except BaseException as e:  # noqa: BLE001 - the partial report is written, then the error goes on
+        aborted = f"{type(e).__name__}: {e}"
+        raise
+    finally:
+        stream.stop()
+        if envs:
+            envs[0]["event_stream"] = {"lines_read": stream.total, "connections": stream.starts}
+        write_report(args.out, done, info, envs, round(time.time() - t0), aborted=aborted, planned=len(items))
+
+
+def write_report(out: str, policies: list[dict[str, Any]], info: dict[str, Any], envs: list[dict[str, Any]], seconds: int,
+                 aborted: str | list[str] | None = None, planned: int | None = None) -> None:
     sampled = [p for p in policies if p["source"] != "realism"]
     real = [p for p in policies if p["source"] == "realism"]
     report = {
         "what": "simulator verdicts (none, alert, block) vs Tetragon v1.8.0 enforcing the same policies on a real kernel",
         "run": {"url": f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
-                if os.environ.get("GITHUB_RUN_ID") else None, "commit": os.environ.get("GITHUB_SHA"), "seconds": seconds},
+                if os.environ.get("GITHUB_RUN_ID") else None, "commit": os.environ.get("GITHUB_SHA"), "seconds": seconds,
+                "planned_policies": planned if planned is not None else len(policies), "aborted": aborted or None},
         "environments": envs, "sample": info,
         "summary": summarize(sampled), "realism_summary": summarize(real),
         "policies": sampled, "realism": real,
@@ -1045,14 +1170,18 @@ def cmd_merge(args: argparse.Namespace) -> None:
     policies = [p for r in parts for p in r["policies"] + r["realism"]]
     order = {(h, a): i for i, (h, a) in enumerate((h, a) for h in HOOKS for a in ("Post", "Sigkill", "Override"))}
     policies.sort(key=lambda p: (order[(p["hook"], p["action"])], p["source"], p["id"]))
-    write_report(args.out, policies, parts[0]["sample"], [e for r in parts for e in r["environments"]], sum(r["run"]["seconds"] for r in parts))
+    aborted = [f"{p}: {r['run']['aborted']}" for p, r in zip(sorted(args.parts), parts) if r["run"].get("aborted")]
+    write_report(args.out, policies, parts[0]["sample"], [e for r in parts for e in r["environments"]], sum(r["run"]["seconds"] for r in parts),
+                 aborted=aborted, planned=sum(r["run"].get("planned_policies", 0) for r in parts))
 
 
 def print_report(report: dict[str, Any]) -> None:
     s = report["summary"]
+    if report["run"].get("aborted"):
+        print(f"\nABORTED: {report['run']['aborted']}")
     print(f"\n{s['policies_loaded']}/{s['policies']} policies loaded; {s['events_agree']}/{s['events_compared']} events agree; "
           f"{s['events_disagree']} disagree; {s['events'] - s['events_compared']} not compared")
-    print(json.dumps({k: v for k, v in s.items() if k.startswith(("sim", "by_", "dis", "not_", "how", "did"))}, indent=1))
+    print(json.dumps({k: v for k, v in s.items() if k.startswith(("sim", "by_", "dis", "not_", "sec", "how", "did"))}, indent=1))
     for part in ("policies", "realism"):
         print(f"\n{part}")
         for p in report[part]:
