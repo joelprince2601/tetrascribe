@@ -111,3 +111,27 @@ Written before the iteration-3 merge and before any iteration-3 model existed.
   because our gold policy would answer a different question. The messy Blueprint mostly produced long structured
   specs rather than chat-style text (median 566 characters, no Hinglish); `data/adapt_messy_report.json` has the
   style numbers.
+
+## Amendment 3 (17 December 2026, 00:15 IST)
+
+Written after the first iteration-3 4B run was evaluated and before any run named here was launched.
+
+- **What happened.** AutoScientist run `b1c484a1-b69b-4f9d-b0ee-f2adf9b75c77` (4B, `train_v3`) returned the checkpoint of
+  its launch settings, 2 epochs, LoRA rank 16, alpha 32, dropout 0, which its pairwise judge preferred (best_win_rate
+  0.683; iteration 2: 0.6715). Its training loss ended at 0.52; iteration 2's returned checkpoint (5 epochs, rank 32)
+  ended at 0.27, on half the data. On the executable metric it is far below iteration 2: its first attempts score 564 of
+  905 on the headline (iteration 2: 824) and 30 of 100 on T8 (iteration 2: 55). The 2B run `35d6a49f` returned the
+  same settings. Under the rule above, this run does not replace iteration 2, and it is reported in full as `tuned_v3`.
+- **What we do.** One more AutoScientist run per size, 4B and 2B, on the identical frozen `train_v3` (csv sha256
+  92237246..., parquet e46a2917...), with the same 25% general rows, a single iteration (`max_iterations` 1, so the
+  platform does not choose again), and the hyperparameters iteration 2's run returned, copied, not tuned: 5 epochs,
+  learning rate 1.5e-4, LoRA rank 32, alpha 64, dropout 0.05, cosine schedule. They are AutoScientist runs
+  `autoscientist_v3b` and `autoscientist_v3b_mini`, and arms `tuned_v3b` and `tuned_mini_b`.
+- **The rule does not change.** `tuned_v3b` replaces iteration 2 only if the same four conditions hold for `tuned_v3b`
+  against `tuned_v2` (headline paired lower bound above -2.0; T8 at least as high; T8 refusals at least as many; T8
+  injection escalations no more). Iteration 3 now has two candidates, which is one more chance to pass; we state it here
+  and report both.
+- **What T8 still is.** The training data is unchanged, so no T8 item, label or output shaped any training row. The
+  choice of hyperparameters comes from iteration 2's returned checkpoint and from the training loss, not from any test
+  item. We have seen aggregate T8 counts (above, and Qwen3.5-397B few-shot's 61 of 100), and nothing per item guided
+  this amendment.

@@ -557,6 +557,9 @@ def stage_train(client, args) -> None:
         hp["n_epochs"] = args.epochs
     if args.lr is not None:
         hp["learning_rate"] = args.lr
+    for key in ("lora_r", "lora_alpha", "lora_dropout"):  # fixed LoRA shape (Amendment 3: copy a returned checkpoint's)
+        if getattr(args, key, None) is not None:
+            hp[key] = getattr(args, key)
     hp.pop("batch_size", None)  # keep the platform default "max"
     meta = {"dataset_id": up.dataset_id, "rows": n, "model": model, "hyperparams": hp,
             "augmentation_domain_rows": 0, "augmentation_general_rows": general, "column_mapping": {"prompt": "prompt", "completion": "completion"}}
@@ -690,6 +693,9 @@ def main() -> None:
     ap.add_argument("--model", default="Qwen/Qwen3.5-4B")
     ap.add_argument("--epochs", type=int, default=None, help="default: what recommend_hyperparams suggests")
     ap.add_argument("--lr", type=float, default=None, help="override the recommended learning rate")
+    ap.add_argument("--lora-r", dest="lora_r", type=float, default=None, help="override the recommended LoRA rank")
+    ap.add_argument("--lora-alpha", dest="lora_alpha", type=float, default=None, help="override the recommended LoRA alpha")
+    ap.add_argument("--lora-dropout", dest="lora_dropout", type=float, default=None, help="override the recommended LoRA dropout")
     ap.add_argument("--general-frac", type=float, default=0.25)
     ap.add_argument("--max-iterations", type=int, default=3)
     ap.add_argument("--slice", type=int, default=None, help="train on a stratified slice of N rows (Qwen pilot: 1000)")
