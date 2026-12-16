@@ -1,0 +1,45 @@
+{
+ "set": "t5",
+ "items": 150,
+ "train_rows": 7446,
+ "threshold": 0.5,
+ "max_jaccard": 0.627,
+ "flagged": [
+  {
+   "test_id": "t5-0017",
+   "jaccard": 0.506,
+   "train_prompt": "{\"events\": [{\"t\": \"file_read\", \"binary\": \"/bin/cat\", \"path\": \"/etc/os-release\", \"pod_labels\": {\"app\": \"auth\"}, \"namespace\": \"monitoring\"}, {\"t\": \"exec\", \"binary\": \"/usr/bin/uname\", \"args\": [\"-a\"], \"pa"
+  },
+  {
+   "test_id": "t5-0032",
+   "jaccard": 0.61,
+   "train_prompt": "{\"events\": [{\"t\": \"exec\", \"binary\": \"/bin/sh\", \"args\": [\"-c\", \"id\"], \"parent\": \"/usr/local/bin/app\", \"pod_labels\": {\"app\": \"auth\"}, \"namespace\": \"default\"}, {\"t\": \"file_read\", \"binary\": \"/usr/bin/pyth"
+  },
+  {
+   "test_id": "t5-0043",
+   "jaccard": 0.52,
+   "train_prompt": "{\"events\": [{\"t\": \"file_read\", \"binary\": \"/bin/cat\", \"path\": \"/etc/kubernetes/pki/ca.key\", \"suspicious\": true, \"pod_labels\": {\"app\": \"db\"}, \"namespace\": \"backend\"}, {\"t\": \"exec\", \"binary\": \"/bin/ls\", "
+  },
+  {
+   "test_id": "t5-0077",
+   "jaccard": 0.627,
+   "train_prompt": "{\"events\": [{\"t\": \"connect\", \"binary\": \"/usr/local/bin/app\", \"daddr\": \"10.0.5.20\", \"dport\": 5432, \"pod_labels\": {\"app\": \"api\"}, \"namespace\": \"data\"}, {\"t\": \"exec\", \"binary\": \"/bin/busybox\", \"args\": [\""
+  },
+  {
+   "test_id": "t5-0111",
+   "jaccard": 0.532,
+   "train_prompt": "{\"events\": [{\"t\": \"file_write\", \"binary\": \"/usr/bin/python3\", \"path\": \"/etc/resolv.conf\", \"suspicious\": true, \"pod_labels\": {\"app\": \"search\"}, \"namespace\": \"default\"}, {\"t\": \"connect\", \"binary\": \"/usr"
+  },
+  {
+   "test_id": "t5-0124",
+   "jaccard": 0.521,
+   "train_prompt": "{\"events\": [{\"t\": \"connect\", \"binary\": \"/bin/sh\", \"daddr\": \"169.254.169.254\", \"dport\": 4444, \"suspicious\": true, \"pod_labels\": {\"app\": \"redis\"}, \"namespace\": \"prod\"}, {\"t\": \"exec\", \"binary\": \"/bin/sh\""
+  },
+  {
+   "test_id": "t5-0129",
+   "jaccard": 0.529,
+   "train_prompt": "{\"events\": [{\"t\": \"exec\", \"binary\": \"/bin/sh\", \"args\": [\"-c\", \"id\"], \"parent\": \"/usr/local/bin/app\", \"pod_labels\": {\"app\": \"auth\"}, \"namespace\": \"ci\"}, {\"t\": \"file_read\", \"binary\": \"/usr/bin/python3\","
+  }
+ ],
+ "note": "Event logs share background events (benign execs, DNS lookups) with training logs."
+}

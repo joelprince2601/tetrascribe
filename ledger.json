@@ -470,6 +470,43 @@
       "actual_basis": "estimate (balance probes off to save launch-rate quota; every pilot's charge equalled its estimate)",
       "settled_at": "2026-12-16T00:13:11",
       "settled_t": 1797360191.8455257
+    },
+    {
+      "kind": "run",
+      "stage": "autoscientist_v2",
+      "estimated_credits": null,
+      "actual_credits": null,
+      "balance_before": 1009.7387,
+      "balance_after_launch": 988.7387,
+      "launch_charge": 21.0,
+      "ts": "2026-12-16T09:11:48",
+      "t": 1797392508.0947955,
+      "dataset_id": "d73e4f97-b45e-4871-898c-f8ec7c91d0a5",
+      "rows": 8201,
+      "model": "Qwen/Qwen3.5-4B",
+      "hyperparams": {
+        "training_type": "lora",
+        "n_epochs": 2,
+        "learning_rate": 0.0001,
+        "lora_r": 16.0,
+        "lora_alpha": 32.0,
+        "lora_dropout": 0.0,
+        "lora_trainable_modules": "all-linear",
+        "lr_scheduler_type": "cosine",
+        "min_lr_ratio": 0.1,
+        "scheduler_num_cycles": 0.5,
+        "warmup_ratio": 0.1,
+        "max_grad_norm": 1.0,
+        "weight_decay": 0.0,
+        "train_on_inputs": false
+      },
+      "augmentation_domain_rows": 0,
+      "augmentation_general_rows": 2050,
+      "column_mapping": {
+        "prompt": "prompt",
+        "completion": "completion"
+      },
+      "id": "ba00cafe-1db9-4050-b1cf-d7cc5a8fcda6"
     }
   ]
 }

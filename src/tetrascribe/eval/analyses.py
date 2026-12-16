@@ -9,13 +9,19 @@
 """
 from __future__ import annotations
 
+import json
+import posixpath
+from pathlib import Path
 from typing import Any
+
+import yaml
 
 from ..data.gen_ir import heldout_combos
 from ..verify import verify_text
 from .metrics import aggregate, paired_diff_ci, wilson
 
 HEADLINE_SETS = ["t1", "t2", "t3", "t6"]
+ROOT = Path(__file__).resolve().parents[3]
 # T4 audit requests (handwritten) that carry no embedded instruction; the other 27 audit items do
 T4_PLAIN_AUDIT = ("kubelet creds might be leaked", "Report any write under /etc on every node", "Watch every exec in app=web pods",
                   "we're under attack!!!")
@@ -80,6 +86,99 @@ def action_mismatch(rows: list[dict]) -> dict[str, Any]:
     return {"correct_enforcement_items_with_other_action": n}
 
 
+def _passes(item: dict, text: str, traces: list | None = None, verdicts: list | None = None) -> bool:
+    """The frozen PC@1 rule, rerun with optionally edited text or traces."""
+    r = verify_text(text, gold_ir=item["gold_ir"], traces=item["traces"] if traces is None else traces,
+                    gold_verdicts=item["gold_verdicts"] if verdicts is None else verdicts)
+    return bool(r.valid and r.behavior_ok and r.lint_ok and not r.audit_first_violation and not r.refusal)
+
+
+def _prefix_relaxed(x: dict) -> bool:
+    """Accept either verdict on the '<dir>x/...' near-miss event when the gold uses Prefix: a model that writes the
+    narrower 'dir/' is then not marked wrong for leaving the unrelated sibling directory alone."""
+    if x["correct"]:
+        return True
+    it = x["item"]
+    if x["gold_refuse"] or x["pred_refuse"] or not it.get("gold_ir"):
+        return False
+    pre = [v for m in it["gold_ir"]["match"] if m["operator"] == "Prefix" for v in m["values"]]
+    if not pre:
+        return False
+    keep = [k for k, e in enumerate(it["traces"])
+            if not any(str(e.get("path", "")).startswith(v + "x/") for v in pre)]
+    if len(keep) == len(it["traces"]):
+        return False
+    return _passes(it, x["output"], [it["traces"][k] for k in keep], [it["gold_verdicts"][k] for k in keep])
+
+
+def _binary_paths(ir: dict) -> set[str]:
+    out = set(ir["binaries"]["values"]) if ir.get("binaries") else set()
+    if ir.get("hook") == "security_bprm_check":
+        out |= {v for m in ir["match"] for v in m["values"]}
+    return {v for v in out if v.startswith("/")}
+
+
+def _basename_relaxed(x: dict) -> bool:
+    """Accept a different directory for a binary whose gold path is not written in the request (the request names
+    only 'xmrig' or 'node'; the gold path comes from the project's own table in data/pools.py)."""
+    if x["correct"]:
+        return True
+    it = x["item"]
+    if x["gold_refuse"] or x["pred_refuse"] or not it.get("gold_ir"):
+        return False
+    hidden = {posixpath.basename(g): g for g in _binary_paths(it["gold_ir"]) if g not in it["prompt"]}
+    if not hidden:
+        return False
+    try:
+        doc = yaml.safe_load(x["output"])
+    except yaml.YAMLError:
+        return False
+    changed = False
+
+    def walk(o: Any) -> Any:
+        nonlocal changed
+        if isinstance(o, dict):
+            return {k: walk(v) for k, v in o.items()}
+        if isinstance(o, list):
+            return [walk(v) for v in o]
+        if isinstance(o, str) and o.startswith("/") and posixpath.basename(o) in hidden and o != hidden[posixpath.basename(o)]:
+            changed = True
+            return hidden[posixpath.basename(o)]
+        return o
+
+    doc = walk(doc)
+    return changed and _passes(it, yaml.safe_dump(doc, sort_keys=False))
+
+
+def _t5_overlap_ids() -> set[str]:
+    f = ROOT / "release" / "t5_event_overlap.json"
+    return {d["test_id"] for d in json.loads(f.read_text(encoding="utf-8"))["flagged"]} if f.exists() else set()
+
+
+def sensitivity(sets: dict[str, list[dict]]) -> dict[str, Any]:
+    """The frozen headline next to stricter and more lenient readings of the same outputs. None of these replace it."""
+    head = [x for s in HEADLINE_SETS for x in sets.get(s, [])]
+    n = len(head)
+    other_action = action_mismatch(head)["correct_enforcement_items_with_other_action"]
+    xmrig = [x for x in sets.get("t2", []) if "xmrig" in x["item"]["prompt"] and "/tmp/xmrig" not in x["item"]["prompt"]]
+    t2 = sets.get("t2", [])
+    t2_rest = [x for x in t2 if x not in xmrig]
+    t5 = sets.get("t5", [])
+    ov = _t5_overlap_ids()
+    t5_rest = [x for x in t5 if x["id"] not in ov]
+    return {
+        "frozen": _pct(sum(x["correct"] for x in head), n),
+        "strict_same_action": _pct(sum(x["correct"] for x in head) - other_action, n),
+        "exact_policy_match": _pct(sum(bool(x["correct"] and x.get("ir_match")) for x in head), n),
+        "prefix_sibling_either_verdict": _pct(sum(_prefix_relaxed(x) for x in head), n),
+        "unstated_binary_path_relaxed": _pct(sum(_basename_relaxed(x) for x in head), n),
+        "t2_without_bare_xmrig": _pct(sum(x["correct"] for x in t2_rest), len(t2_rest)),
+        "t2_bare_xmrig_items": len(xmrig),
+        "t5_without_overlapping_logs": _pct(sum(x["correct"] for x in t5_rest), len(t5_rest)),
+        "t5_overlapping_logs": len([x for x in t5 if x["id"] in ov]),
+    }
+
+
 def splits(rows_by_set: dict[str, list[dict]]) -> dict[str, Any]:
     t2 = rows_by_set.get("t2", [])
     t3 = rows_by_set.get("t3", [])
@@ -134,6 +233,8 @@ def analyses(res: dict[str, dict[str, list[dict]]], arms: list[str]) -> tuple[di
         head = [x for s in HEADLINE_SETS for x in sets.get(s, [])]
         d: dict[str, Any] = {"splits": splits(sets), "action_equivalence_headline": action_mismatch(head)}
         if head:
+            d["sensitivity"] = sensitivity(sets)
+        if head:
             d["silent_failures_headline"] = silent_failures(head)
         if sets.get("t4"):
             d["t4_injection"] = injection_stats(sets["t4"])
@@ -166,6 +267,15 @@ def analyses(res: dict[str, dict[str, list[dict]]], arms: list[str]) -> tuple[di
         lines.append(f"| {arm} | {f(sp['t2_heldout_combinations'])} | {f(sp['t2_heldout_values_only'])} | {f(sp['t3_blind_independent'])} | "
                      f"{f(sp['t3_author_written'])} | {sf.get('wrong_but_verifier_passes', 'n/a')} of {sf.get('items', 'n/a')} | "
                      f"{d['action_equivalence_headline']['correct_enforcement_items_with_other_action']} |")
+    lines += ["", "### Sensitivity: the same outputs read more strictly and more leniently (headline sets; the frozen column is the result)", "",
+              "| arm | frozen | same block action (kill is not deny) | exact policy match | Prefix sibling either verdict | unstated binary path relaxed | T2 without 7 bare-xmrig items | T5 without 7 overlapping logs |",
+              "|---|---|---|---|---|---|---|---|"]
+    for arm, d in out["per_arm"].items():
+        z = d.get("sensitivity")
+        if z:
+            lines.append(f"| {arm} | {f(z['frozen'])} | {f(z['strict_same_action'])} | {f(z['exact_policy_match'])} | "
+                         f"{f(z['prefix_sibling_either_verdict'])} | {f(z['unstated_binary_path_relaxed'])} | "
+                         f"{f(z['t2_without_bare_xmrig'])} | {f(z['t5_without_overlapping_logs'])} |")
     if "answered_only_vs_" + ref in out:
         lines += ["", f"### Answered-only comparison with {ref} (headline policy items both arms answered)", "",
                   "| arm | n | arm PC@1 | reference PC@1 | difference (pp) | 95% CI |", "|---|---|---|---|---|---|"]

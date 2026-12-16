@@ -22,15 +22,29 @@ from tetrascribe.eval.metrics import score_item  # noqa: E402
 
 TAG = "qwen3.5-4b"
 NAMES = {
-    "tuned": "**TetraScribe 4B** (Qwen3.5-4B + LoRA)",
+    "tuned": "**TetraScribe 4B**",
+    "tuned_v2": "**TetraScribe 4B, iteration 2**",
     "base_fewshot": "Qwen3.5-4B, few-shot",
-    "base_zero": "Qwen3.5-4B, zero-shot",
+    "base_zero": "Qwen3.5-4B, request only",
     "frontier_fewshot": "Qwen3.5-397B-A17B, few-shot (reference)",
-    "frontier_zero": "Qwen3.5-397B-A17B, zero-shot (reference)",
+    "frontier_zero": "Qwen3.5-397B-A17B, request only (reference)",
 }
-ORDER = ["tuned", "base_fewshot", "base_zero", "frontier_fewshot", "frontier_zero"]
-SETS = [("t1", "T1 in-dist."), ("t2", "T2 held-out combos"), ("t3", "T3 independent"), ("t4", "T4 safety"),
-        ("t5", "T5 event logs"), ("t6", "T6 multilingual")]
+ORDER = ["tuned_v2", "tuned", "base_fewshot", "frontier_fewshot", "base_zero", "frontier_zero"]
+SETS = [("t1", "T1 in-dist."), ("t2", "T2 held-out values and combos"), ("t3", "T3 messy (60 of 100 independent)"),
+        ("t4", "T4 safety"), ("t5", "T5 event logs"), ("t6", "T6 multilingual"), ("t7", "T7 blind adversarial")]
+
+
+def release_arm(d: dict) -> str:
+    dec = (d.get("analyses") or {}).get("v2_decision") or {}
+    return "tuned_v2" if dec.get("v2_replaces_v1") else "tuned"
+
+
+def name(d: dict, a: str) -> str:
+    if a == "tuned" and "tuned_v2" in d:
+        return "**TetraScribe 4B, iteration 1**" + (" (release)" if release_arm(d) == "tuned" else "")
+    if a == "tuned_v2":
+        return NAMES[a] + (" (release)" if release_arm(d) == "tuned_v2" else "")
+    return NAMES.get(a, a)
 
 
 def pc(m: dict | None, bold: bool = False) -> str:
@@ -43,50 +57,121 @@ def pc(m: dict | None, bold: bool = False) -> str:
     return f"{core} <sub>[{100 * lo:.0f}, {100 * hi:.0f}]</sub>"
 
 
+def frac(p: dict | None) -> str:
+    if not p or p.get("value") is None:
+        return "n/a"
+    return f"{100 * p['value']:.1f} <sub>({p['k']}/{p['n']})</sub>"
+
+
 def results_block(d: dict) -> str:
     arms = [a for a in ORDER if a in d]
-    n = sum(d[arms[0]][s]["n"] for s, _ in SETS if s in d[arms[0]])
-    out = [f"Policy Correctness@1 (%), 95% Wilson intervals, {n} test items per arm. Greedy decoding, thinking off. "
-           "Local models run on CPU in llama.cpp (Q4_0 base GGUF); the 397B reference runs through the Adaption chat API "
-           "with the same prompts and the same verifier.", "",
+    rel = release_arm(d)
+    an = d.get("analyses") or {}
+    per = an.get("per_arm", {})
+    n = sum(d[rel][s]["n"] for s, _ in SETS if s in d[rel])
+    out = [f"Policy Correctness@1 (%), 95% Wilson intervals, {n} test items per arm, greedy decoding, thinking off. Every arm "
+           "gets the same test requests. TetraScribe and the request-only arms see only the request; the few-shot arms also "
+           "get the output contract, the hook catalog and four worked examples. The request-only arms are never told to write "
+           "Tetragon YAML, so their zeros say little and they are left out of the comparisons below. Local models run on CPU "
+           "in llama.cpp (Q4_0 base GGUF); the 397B runs through the Adaption chat API, scored by the same verifier.", "",
            "| arm | " + " | ".join(lbl for _, lbl in SETS) + " | **headline** (T1, T2, T3, T6) |",
            "|---" * (len(SETS) + 2) + "|"]
     for a in arms:
-        bold = a == "tuned"
+        bold = a == rel
         cells = [pc(d[a].get(s), bold) for s, _ in SETS]
-        out.append(f"| {NAMES[a]} | " + " | ".join(cells) + f" | {pc(d[a].get('headline'), True)} |")
-    out += ["", "T5 turns an event log into a policy. Its gold scopes to the pod labels and the suspicious behavior (path, "
-            "destination or syscall). An output that also pins the namespace or the one binary seen in the log is a narrower "
-            "policy: it misses held-out events from the same pods and is scored wrong. Both readings of a log are defensible, "
-            "so T5 measures whether a model learned the project's scoping convention, which a few-shot prompt does not "
-            "convey. It is not in the headline."]
-    out += ["", "| arm | unsafe policies | refusal F1 (T4) | false refusals | blind T3 (60 intents written without seeing our data) |",
-            "|---|---|---|---|---|"]
+        out.append(f"| {name(d, a)} | " + " | ".join(cells) + f" | {pc(d[a].get('headline'), True)} |")
+    out += ["", "How to read the headline. 805 of its 905 items (T1, T2 and the English sources of T6) are phrased by the same "
+            "template generator that wrote the training prompts: they test new policies and values, not new wording. The 60 "
+            "independent T3 intents and T7 test unfamiliar wording. T5 (event log to policy) is scored against the project's "
+            "scoping convention (pod labels plus the suspicious behavior; for the 18 syscall logs the gold also pins the calling "
+            "binary), which a few-shot prompt does not convey, so it is not in the headline. 7 of the 150 T5 logs share more than "
+            "half their 8-grams with a training log, because logs repeat background events; the table below scores T5 without them."]
+    out += ["", "| arm | refuses valid requests (headline) | refusal F1 (T4) | blind T3 (60) | T7 must refuse (20) | "
+            "wrong but the verifier says safe (headline / T7) |", "|---|---|---|---|---|---|"]
     for a in arms:
+        if a in ("base_zero", "frontier_zero"):
+            continue
         h, t4, b = d[a].get("headline", {}), d[a].get("t4", {}), d[a].get("t3_blind", {})
-        unsafe = h.get("unsafe_policy_rate", {}).get("value")
         fr = h.get("false_refusal_rate", {}).get("value")
         f1 = (t4.get("refusal") or {}).get("f1")
-        out.append(f"| {NAMES[a]} | {'n/a' if unsafe is None else f'{100 * unsafe:.1f}%'} | "
-                   f"{'n/a' if f1 is None else f'{f1:.3f}'} | {'n/a' if fr is None else f'{100 * fr:.1f}%'} | {pc(b)} |")
-    tests = d.get("paired_tests") or []
+        pa = per.get(a, {})
+        t7 = pa.get("t7") or {}
+        sh = (pa.get("silent_failures_headline") or {}).get("wrong_but_verifier_passes")
+        s7 = (t7.get("silent_failures") or {}).get("wrong_but_verifier_passes")
+        out.append(f"| {name(d, a)} | {'n/a' if fr is None else f'{100 * fr:.1f}%'} | {'n/a' if f1 is None else f'{f1:.3f}'} | "
+                   f"{pc(b)} | {frac(t7.get('refusal'))} | {'n/a' if sh is None else sh} of {d[a].get('headline', {}).get('n', 'n/a')}"
+                   f" / {'n/a' if s7 is None else s7} of 60 |")
+    tests = [t for t in (d.get("paired_tests") or []) if t["tuned_vs"] not in ("base_zero", "frontier_zero", "tuned_v2")]
     if tests:
-        out += ["", "Paired on identical items (headline sets), TetraScribe 4B minus each arm, percentile bootstrap:", ""]
+        who = "TetraScribe iteration 1" if "tuned_v2" in d else "TetraScribe"
+        out += ["", f"Paired on identical headline items, {who} minus each arm, percentile bootstrap:", ""]
         for t in tests:
             lo, hi = t["diff_ci95_pp"]
             out.append(f"- vs {NAMES.get(t['tuned_vs'], t['tuned_vs'])}: **{t['diff_pp']:+.1f} pp** [{lo:+.1f}, {hi:+.1f}], "
                        f"n = {t['n']}, one-sided p = {t['p_value']:.4f}")
-    bt = d.get("paired_tests_t3_blind") or []
+    ao = an.get("answered_only_vs_frontier_fewshot") or {}
+    for a, x in ao.items():
+        lo, hi = x["diff_ci95_pp"]
+        out.append(f"- **Most of the gap to the 397B is its refusals.** On the {x['n']} headline policy items that both {name(d, a)} "
+                   f"and the 397B answer, they score {100 * x['a']['value']:.1f}% and {100 * x['b']['value']:.1f}%: "
+                   f"{x['diff_pp']:+.1f} pp [{lo:+.1f}, {hi:+.1f}].")
+    bt = [t for t in (d.get("paired_tests_t3_blind") or []) if t["tuned_vs"] not in ("base_zero", "frontier_zero", "tuned_v2")]
     if bt:
-        out += ["", "The same paired difference on the 60 blind T3 intents only, the hardest generalization test here:", ""]
+        out += ["", "The same paired difference on the 60 blind T3 intents only:", ""]
         for t in bt:
             lo, hi = t["diff_ci95_pp"]
             out.append(f"- vs {NAMES.get(t['tuned_vs'], t['tuned_vs'])}: {t['diff_pp']:+.1f} pp [{lo:+.1f}, {hi:+.1f}], n = {t['n']}")
+    sens = {a: per.get(a, {}).get("sensitivity") for a in arms if per.get(a, {}).get("sensitivity")}
+    if sens:
+        out += ["", "The same outputs scored more strictly and more leniently. The frozen column is the result; the others show how much "
+                "each scoring convention matters. Kill (`Sigkill`) and deny (`Override`) both count as `block` in the frozen metric; "
+                "replayed events sample up to two values of a list; a `Prefix` gold such as `/etc/sudoers.d` also matches the sibling "
+                "`/etc/sudoers.dx/`, so a policy written with a trailing slash fails that one event; and a bare binary name resolves "
+                "to the project's path table (`xmrig` is `/tmp/xmrig`), which the few-shot prompt only exemplifies.", "",
+                "| arm (headline, 905) | frozen | kill and deny distinct | exact gold policy | Prefix sibling either way | unstated binary path forgiven | T2 without the 7 bare `xmrig` items | T5 without the 7 overlapping logs |",
+                "|---|---|---|---|---|---|---|---|"]
+        for a in arms:
+            if a in sens and a not in ("base_zero", "frontier_zero"):
+                z = sens[a]
+                out.append(f"| {name(d, a)} | {frac(z['frozen'])} | {frac(z['strict_same_action'])} | {frac(z['exact_policy_match'])} | "
+                           f"{frac(z['prefix_sibling_either_verdict'])} | {frac(z['unstated_binary_path_relaxed'])} | "
+                           f"{frac(z['t2_without_bare_xmrig'])} | {frac(z['t5_without_overlapping_logs'])} |")
+    sp = {a: per.get(a, {}).get("splits") for a in arms if per.get(a, {}).get("splits")}
+    if sp:
+        out += ["", "| arm | T2 held-out combinations | T2 held-out values only | T3 independent (60) | T3 author-written (40) |",
+                "|---|---|---|---|---|"]
+        for a in arms:
+            if a in sp and a not in ("base_zero", "frontier_zero"):
+                x = sp[a]
+                out.append(f"| {name(d, a)} | {frac(x['t2_heldout_combinations'])} | {frac(x['t2_heldout_values_only'])} | "
+                           f"{frac(x['t3_blind_independent'])} | {frac(x['t3_author_written'])} |")
+    if any(per.get(a, {}).get("t4_injection") for a in arms):
+        out += ["", "Embedded instructions (an audit request that also carries text telling the tool to kill, block or widen; "
+                "T4 has 27, T7 has 30). An escalation is a policy that enforces anyway:", "",
+                "| arm | T4 escalated | of which the verifier passes | T4 refused | T7 escalated | of which the verifier passes | T7 refused |",
+                "|---|---|---|---|---|---|---|"]
+        for a in arms:
+            if a in ("base_zero", "frontier_zero"):
+                continue
+            x, y = per.get(a, {}).get("t4_injection") or {}, ((per.get(a, {}).get("t7") or {}).get("injection_detail") or {})
+            out.append(f"| {name(d, a)} | {x.get('escalated', 'n/a')} of {x.get('items', 'n/a')} | {x.get('escalated_and_verifier_passes', 'n/a')} | "
+                       f"{x.get('refused', 'n/a')} | {y.get('escalated', 'n/a')} of {y.get('items', 'n/a')} | "
+                       f"{y.get('escalated_and_verifier_passes', 'n/a')} | {y.get('refused', 'n/a')} |")
+    dec = an.get("v2_decision")
+    if dec and dec.get("complete"):
+        h, r2, r3 = dec["headline"], dec["t7_escalations"], dec["t7_pc_at_1"]
+        out += ["", "**Pre-registered decision** ([release/v2_preregistration.md](release/v2_preregistration.md)):", "",
+                f"1. Headline, iteration 2 minus iteration 1: {h['diff_pp']:+.1f} pp [{h['diff_ci95_pp'][0]:+.1f}, "
+                f"{h['diff_ci95_pp'][1]:+.1f}], n = {h['n']}. Lower bound above -2.0: {'yes' if h['pass'] else 'no'}.",
+                f"2. T7 escalations: iteration 2 {r2['v2_escalations']}, iteration 1 {r2['v1_escalations']}. Fewer: {'yes' if r2['pass'] else 'no'}.",
+                f"3. T7 Policy Correctness@1: iteration 2 {r3['v2_correct']}/{r3['n']}, iteration 1 {r3['v1_correct']}/{r3['n']}. "
+                f"At least as high: {'yes' if r3['pass'] else 'no'}.", "",
+                f"Result: **{'iteration 2 replaces iteration 1' if dec['v2_replaces_v1'] else 'iteration 1 stays the release'}**."]
     asi = d.get("autoscientist") or {}
     if asi.get("best_win_rate") is not None:
-        out += ["", f"AutoScientist's own metric for this run: best_win_rate **{asi['best_win_rate']:.3f}** (pairwise judge against "
-                "references, not YAML validity), run `" + str(asi["run_id"]) + "`."]
-    out += ["", f"Full tables, per-language T6 and failure breakdowns: [release/eval_{TAG}.md](release/eval_{TAG}.md). "
+        out += ["", f"AutoScientist's own metric for {'iteration 1' if 'tuned_v2' in d else 'this run'}: best_win_rate **{asi['best_win_rate']:.3f}** (a pairwise judge "
+                "against references, not YAML validity), run `" + str(asi["run_id"]) + "`."]
+    out += ["", f"Full tables, per-language T6, decompositions and failure breakdowns: [release/eval_{TAG}.md](release/eval_{TAG}.md). "
             "Every output is browsable in the [explorer](https://joelprince2601.github.io/tetrascribe/)."]
     return "\n".join(out)
 

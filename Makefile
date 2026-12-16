@@ -18,9 +18,9 @@ eval-cpu:        ## local arms on a CPU with llama.cpp (set LLAMA_BIN, BASE_GGUF
 	$(PY) scripts/cpu_eval.py --gguf $(BASE_GGUF) --arms base_fewshot
 	$(PY) scripts/cpu_eval.py --gguf $(BASE_GGUF) --arms base_zero --subset eval_sets/cpu_subset_small.json
 
-eval-frontier:   ## Qwen3.5-397B reference arms through the Adaption chat API (about 2 credits)
-	$(PY) -m tetrascribe.eval.run_eval --arm frontier_fewshot --backend adaption --api-model qwen3.5-397b --reasoning-effort none --out-tag qwen3.5-4b --subset eval_sets/cpu_subset.json
-	$(PY) -m tetrascribe.eval.run_eval --arm frontier_zero --backend adaption --api-model qwen3.5-397b --reasoning-effort none --out-tag qwen3.5-4b --subset eval_sets/cpu_subset.json
+eval-frontier:   ## Qwen3.5-397B reference arms on every test set through the Adaption chat API (needs ADAPTION_API_KEY; about 2.5 credits)
+	$(PY) -m tetrascribe.eval.run_eval --arm frontier_fewshot --backend adaption --api-model qwen3.5-397b --reasoning-effort none --out-tag qwen3.5-4b
+	$(PY) -m tetrascribe.eval.run_eval --arm frontier_zero --backend adaption --api-model qwen3.5-397b --reasoning-effort none --out-tag qwen3.5-4b
 
 report:          ## metrics tables, CIs, paired tests, charts and the failure CSV from saved outputs
 	$(PY) -m tetrascribe.eval.report

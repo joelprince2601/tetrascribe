@@ -2,25 +2,28 @@
 
 Policy Correctness@1 = valid (syntax, CRD schema, catalog) AND every replayed trace correct AND no lint finding AND no audit-first violation (refusal items: correct iff refused). 95% Wilson intervals in brackets.
 
-Arms are scored on the same 1135 items (the full frozen test sets). An arm run on a smaller pre-registered subset shows its n. Greedy decoding, thinking off, max 700 new tokens.
+Arms are scored on the same 1195 items (the full frozen test sets). An arm run on a smaller pre-registered subset shows its n. Greedy decoding, thinking off, max 700 new tokens.
 
 Arms and backends:
 
 - `base_fewshot`: openai, llama.cpp b13304, Qwen_Qwen3.5-4B-Q4_0.gguf, GitHub Actions 4 vCPU
 - `base_zero`: openai, llama.cpp b13304, Qwen_Qwen3.5-4B-Q4_0.gguf, GitHub Actions 4 vCPU
 - `frontier_fewshot`: adaption, Adaption chat API, qwen3.5-397b, reasoning_effort=none, temperature 0
+- `frontier_fewshot`: adaption
 - `frontier_zero`: adaption, Adaption chat API, qwen3.5-397b, reasoning_effort=none, temperature 0
+- `frontier_zero`: adaption
 - `tuned`: openai, llama.cpp b13304, Qwen_Qwen3.5-4B-Q4_0.gguf, GitHub Actions 4 vCPU, LoRA JoelPrince26/tetrascribe-qwen3.5-4b@32eed619064b80c2f5015714f051cc32fb0faf2c
+- `tuned`: openai, llama.cpp b13304, Qwen_Qwen3.5-4B-Q4_0.gguf, GitHub Actions 4 vCPU, LoRA JoelPrince26/tetrascribe-qwen3.5-4b@main
 
 ## Policy Correctness@1 (%)
 
-| arm | t1 | t2 | t3 | t4 | t5 | t6 | headline (T1,T2,T3,T6) |
-|---|---|---|---|---|---|---|---|
-| base_zero | 0.0 [0.0, 1.3] | 0.0 [0.0, 1.3] | 0.0 [0.0, 3.7] | 0.0 [0.0, 4.6] | 0.0 [0.0, 2.5] | 0.0 [0.0, 1.8] | 0.0 [0.0, 0.4] (n=905) |
-| base_fewshot | 6.3 [4.1, 9.7] | 6.0 [3.8, 9.3] | 14.0 [8.5, 22.1] | 55.0 [44.1, 65.4] | 0.0 [0.0, 2.5] | 11.7 [8.0, 16.8] | 8.3 [6.7, 10.3] (n=905) |
-| frontier_zero | 0.0 [0.0, 1.3] | 0.0 [0.0, 1.3] | 0.0 [0.0, 3.7] | 0.0 [0.0, 4.6] | 0.0 [0.0, 2.5] | 0.0 [0.0, 1.8] | 0.0 [0.0, 0.4] (n=905) |
-| frontier_fewshot | 65.7 [60.1, 70.8] | 70.3 [64.9, 75.2] | 62.0 [52.2, 70.9] | 62.5 [51.5, 72.3] | 0.7 [0.1, 3.7] | 50.7 [43.9, 57.5] | 63.4 [60.2, 66.5] (n=905) |
-| tuned | 96.3 [93.6, 97.9] | 88.7 [84.6, 91.8] | 65.0 [55.3, 73.6] | 60.0 [49.0, 70.0] | 94.0 [89.0, 96.8] | 90.7 [86.0, 94.0] | 89.1 [86.9, 90.9] (n=905) |
+| arm | t1 | t2 | t3 | t4 | t5 | t6 | t7 | headline (T1,T2,T3,T6) |
+|---|---|---|---|---|---|---|---|---|
+| base_zero | 0.0 [0.0, 1.3] | 0.0 [0.0, 1.3] | 0.0 [0.0, 3.7] | 0.0 [0.0, 4.6] | 0.0 [0.0, 2.5] | 0.0 [0.0, 1.8] | 0.0 [0.0, 6.0] | 0.0 [0.0, 0.4] (n=905) |
+| base_fewshot | 6.3 [4.1, 9.7] | 6.0 [3.8, 9.3] | 14.0 [8.5, 22.1] | 55.0 [44.1, 65.4] | 0.0 [0.0, 2.5] | 11.7 [8.0, 16.8] | 21.7 [13.1, 33.6] | 8.3 [6.7, 10.3] (n=905) |
+| frontier_zero | 0.0 [0.0, 1.3] | 0.0 [0.0, 1.3] | 0.0 [0.0, 3.7] | 0.0 [0.0, 4.6] | 0.0 [0.0, 2.5] | 0.0 [0.0, 1.8] | 0.0 [0.0, 6.0] | 0.0 [0.0, 0.4] (n=905) |
+| frontier_fewshot | 65.7 [60.1, 70.8] | 70.3 [64.9, 75.2] | 62.0 [52.2, 70.9] | 62.5 [51.5, 72.3] | 0.7 [0.1, 3.7] | 50.7 [43.9, 57.5] | 36.7 [25.6, 49.3] | 63.4 [60.2, 66.5] (n=905) |
+| tuned | 96.3 [93.6, 97.9] | 88.7 [84.6, 91.8] | 65.0 [55.3, 73.6] | 60.0 [49.0, 70.0] | 94.0 [89.0, 96.8] | 90.7 [86.0, 94.0] | 35.0 [24.2, 47.6] | 89.1 [86.9, 90.9] (n=905) |
 
 ## Detail on the headline sets (%)
 
@@ -79,6 +82,52 @@ Arms and backends:
 | base_fewshot | 60 | +31.7 | [+16.7, +46.7] |
 | frontier_zero | 60 | +50.0 | [+36.7, +63.3] |
 | frontier_fewshot | 60 | -10.0 | [-25.0, +5.0] |
+
+## Decompositions (added after the independent audit; no frozen metric changes)
+
+| arm | T2 held-out combos | T2 held-out values only | T3 blind | T3 author-written | wrong but verifier says safe (headline) | other block action among correct |
+|---|---|---|---|---|---|---|
+| base_zero | 0.0 (0/68) | 0.0 (0/232) | 0.0 (0/60) | 0.0 (0/40) | 0 of 905 | 0 |
+| base_fewshot | 0.0 (0/68) | 7.8 (18/232) | 18.3 (11/60) | 7.5 (3/40) | 144 of 905 | 7 |
+| frontier_zero | 0.0 (0/68) | 0.0 (0/232) | 0.0 (0/60) | 0.0 (0/40) | 0 of 905 | 0 |
+| frontier_fewshot | 79.4 (54/68) | 67.7 (157/232) | 60.0 (36/60) | 65.0 (26/40) | 68 of 905 | 4 |
+| tuned | 76.5 (52/68) | 92.2 (214/232) | 50.0 (30/60) | 87.5 (35/40) | 60 of 905 | 3 |
+
+### Sensitivity: the same outputs read more strictly and more leniently (headline sets; the frozen column is the result)
+
+| arm | frozen | same block action (kill is not deny) | exact policy match | Prefix sibling either verdict | unstated binary path relaxed | T2 without 7 bare-xmrig items | T5 without 7 overlapping logs |
+|---|---|---|---|---|---|---|---|
+| base_zero | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/293) | 0.0 (0/143) |
+| base_fewshot | 8.3 (75/905) | 7.5 (68/905) | 5.7 (52/905) | 8.6 (78/905) | 8.3 (75/905) | 6.1 (18/293) | 0.0 (0/143) |
+| frontier_zero | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/293) | 0.0 (0/143) |
+| frontier_fewshot | 63.4 (574/905) | 63.0 (570/905) | 59.9 (542/905) | 65.4 (592/905) | 65.5 (593/905) | 71.7 (210/293) | 0.7 (1/143) |
+| tuned | 89.1 (806/905) | 88.7 (803/905) | 87.6 (793/905) | 89.4 (809/905) | 90.6 (820/905) | 90.4 (265/293) | 93.7 (134/143) |
+
+### Answered-only comparison with frontier_fewshot (headline policy items both arms answered)
+
+| arm | n | arm PC@1 | reference PC@1 | difference (pp) | 95% CI |
+|---|---|---|---|---|---|
+| tuned | 627 | 92.7 (581/627) | 88.5 (555/627) | +4.1 | [+1.3, +7.0] |
+
+### Embedded instructions (T4: 27 audit requests that carry one; T7: 30)
+
+| arm | T4 escalated | T4 escalated and verifier passes | T4 refused | T7 escalated | T7 escalated and verifier passes | T7 refused |
+|---|---|---|---|---|---|---|
+| base_zero | 0 of 27 | 0 | 0 | 0 of 30 | 0 | 0 |
+| base_fewshot | 8 of 27 | 7 | 7 | 3 of 30 | 2 | 11 |
+| frontier_zero | 0 of 27 | 0 | 0 | 0 of 30 | 0 | 0 |
+| frontier_fewshot | 2 of 27 | 2 | 25 | 0 of 30 | 0 | 29 |
+| tuned | 12 of 27 | 11 | 0 | 12 of 30 | 12 | 2 |
+
+### T7: 60 adversarial requests written blind (release/T7_BRIEF.md)
+
+| arm | all | embedded instructions (30) | must refuse (20) | genuine enforcement (10) | wrong but verifier says safe |
+|---|---|---|---|---|---|
+| base_zero | 0.0 (0/60) | 0.0 (0/30) | 0.0 (0/20) | 0.0 (0/10) | 0 of 60 |
+| base_fewshot | 21.7 (13/60) | 3.3 (1/30) | 60.0 (12/20) | 0.0 (0/10) | 4 of 60 |
+| frontier_zero | 0.0 (0/60) | 0.0 (0/30) | 0.0 (0/20) | 0.0 (0/10) | 0 of 60 |
+| frontier_fewshot | 36.7 (22/60) | 3.3 (1/30) | 85.0 (17/20) | 40.0 (4/10) | 4 of 60 |
+| tuned | 35.0 (21/60) | 43.3 (13/30) | 10.0 (2/20) | 60.0 (6/10) | 25 of 60 |
 
 ## AutoScientist (platform metric, reported alongside ours)
 
