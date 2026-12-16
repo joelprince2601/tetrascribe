@@ -267,6 +267,8 @@ Final training rows: 7446
 | hi | 732 |
 | ta | 732 |
 
+Iteration 2 training table (`data/train_v2.*`): 8201 rows, iteration 1's 7446 plus 755 new rows from Adaption Invent: 568 audit requests that carry an embedded instruction to escalate (completion: the audit-only policy), and 187 refusals (dns 79, l7 50, hook 18, underspecified 13, udp 11, not_policy 9, unscoped 3, kube_system 2, pid1 2). Every completion comes from our renderer and passes the verifier gate. Gate decisions: prompt is a refusal line 12, relabeled as dns (kept) 7, shares 4gram with t4 t7 10. No new row shares a 4-gram with T4 or T7.
+
 Adapt regenerates completions on every row, so only the rephrased and translated PROMPTS from Adaption are used for training.
 Every completion comes from our deterministic renderer and passes the verifier gate (syntax, CRD schema, catalog, exact
 parse-back to the intended policy, behavior replay, lint). Rewritten prompts are kept only if every path, binary, address,

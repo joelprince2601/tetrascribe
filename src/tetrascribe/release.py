@@ -75,6 +75,15 @@ def data_summary() -> str:
     lines = [f"Final training rows: {rep['final_rows']}", "", "| slice | rows |", "|---|---|"]
     lines += [f"| {k} | {v} |" for k, v in sorted(rep["by_slice"].items())]
     lines += ["", "| language | rows |", "|---|---|"] + [f"| {k} | {v} |" for k, v in sorted(rep["by_language"].items())]
+    v2 = _load(DATA / "train_v2_report.json", {})
+    if v2:
+        cats = ", ".join(f"{k} {v}" for k, v in sorted(v2["new_refusals_by_category"].items(), key=lambda kv: -kv[1]))
+        lines += ["", f"Iteration 2 training table (`data/train_v2.*`): {v2['rows']} rows, iteration 1's {v2['v1_rows']} plus "
+                  f"{v2['new_rows']} new rows from Adaption Invent: {v2['new_by_slice'].get('injection_invented', 0)} audit "
+                  "requests that carry an embedded instruction to escalate (completion: the audit-only policy), and "
+                  f"{v2['new_by_slice'].get('refusal_invented', 0)} refusals ({cats}). Every completion comes from our renderer "
+                  "and passes the verifier gate. Gate decisions: " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in v2["dropped"].items())
+                  + ". No new row shares a 4-gram with T4 or T7."]
     return "\n".join(lines)
 
 
