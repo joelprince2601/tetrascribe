@@ -8,10 +8,14 @@
       --subset eval_sets/cpu_subset.json --concurrency 4 --backend-note "llama.cpp b13304, Q8_0"
   # frontier reference arm through the Adaption chat API (same prompts, same verifier)
   python -m tetrascribe.eval.run_eval --arm frontier_fewshot --backend adaption --api-model qwen3.5-397b-a17b --out-tag qwen3.5-4b
+  # iteration 3: tuned_v3 is the 4B base with the iteration-3 LoRA; tuned_mini is a LoRA on Qwen3.5-2B, stored next to
+  # the 4B arms (--out-tag qwen3.5-4b) so that one report compares them; its meta file records the 2B base
+  python -m tetrascribe.eval.run_eval --arm tuned_mini --model Qwen/Qwen3.5-2B --out-tag qwen3.5-4b --backend openai
 Writes are per item to <set>.partial.jsonl, so an interrupted run resumes where it stopped.
 Outputs: outputs/<model_tag>/<arm>/<set>.jsonl with {"id", "prompt", "output", "gen_seconds"}.
 model_tag is derived from the base model id, so numbers from different base models never mix.
 The gold arm is model independent and goes to outputs/_reference/gold/.
+T8 and T9 (iteration 3) are part of ALL_SETS only once their files exist in eval_sets/.
 """
 from __future__ import annotations
 
@@ -27,7 +31,19 @@ from ..build import EVAL, ROOT, read_jsonl
 from .prompts import build_prompt
 
 OUT = ROOT / "outputs"
-ALL_SETS = ["t1", "t2", "t3", "t4", "t5", "t6", "t7"]
+FROZEN_SETS = ("t1", "t2", "t3", "t4", "t5", "t6", "t7")
+# iteration 3: T8 (blind, parts expressible, refusal, injection, hard) and T9 (eight new languages, T6's schema)
+V3_SETS = ("t8", "t9")
+ARMS = ("base_zero", "base_fewshot", "tuned", "tuned_v0", "tuned_v2", "tuned_v3", "tuned_mini", "gold",
+        "frontier_zero", "frontier_fewshot")
+
+
+def available_sets(eval_dir: Path = EVAL) -> list[str]:
+    """T1 to T7, then each iteration-3 set whose file exists, so nothing asks for a set before it is frozen."""
+    return list(FROZEN_SETS) + [s for s in V3_SETS if (eval_dir / f"{s}.jsonl").exists()]
+
+
+ALL_SETS = available_sets()
 
 
 def model_tag(model: str) -> str:
@@ -227,7 +243,7 @@ def run_set(gen, arm: str, items: list[dict], out_path: Path, batch_size: int, c
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arm", required=True, choices=["base_zero", "base_fewshot", "tuned", "tuned_v0", "tuned_v2", "gold", "frontier_zero", "frontier_fewshot"])
+    ap.add_argument("--arm", required=True, choices=list(ARMS))
     ap.add_argument("--model", default="Qwen/Qwen3.5-4B")
     ap.add_argument("--adapter", default=None)
     ap.add_argument("--sets", default=",".join(ALL_SETS))

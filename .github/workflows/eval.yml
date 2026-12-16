@@ -1,29 +1,42 @@
 name: eval
 
 # Reproduce the CPU evaluation on GitHub-hosted runners: no GPU, no API key, nothing private.
-# Every runner starts llama.cpp on the same Q4_0 base GGUF (sha256 pinned below), optionally with the TetraScribe LoRA,
-# runs one arm on its slice of the frozen test sets (item i goes to runner i mod N), and uploads what it generated.
-# The merge job puts the slices back in eval-set order. Score locally:
+# Every runner starts llama.cpp on a sha256-pinned Q4_0 base GGUF (Qwen3.5-4B; Qwen3.5-2B for tuned_mini), optionally
+# with a TetraScribe LoRA, runs one arm on its slice of the frozen test sets (item i goes to runner i mod N), and uploads
+# what it generated. The plan job resolves every arm to its base GGUF and LoRA once, so the runners only read the matrix.
+# Optional repair stage: for each arm in repair_arms, the same N slices get one round of scripts/eval_repair.py on the
+# same model, from this run's outputs of that arm (all slices merged first) or, for an arm this run does not generate,
+# from the committed outputs/.
+# The merge job puts the slices back in eval-set order, repair folders (<arm>_repair1) included. Score locally:
 #   gh run download <run-id> -n eval-merged -D outputs && python -m tetrascribe.eval.report
 
 on:
   workflow_dispatch:
     inputs:
       arms:
-        description: "comma-separated arms: tuned, base_fewshot, base_zero"
+        description: "comma-separated arms to generate: tuned_v3, tuned_mini, tuned_v2, tuned, base_fewshot, base_zero (empty: repair only)"
         default: "tuned,base_fewshot"
       shards:
-        description: "runners per arm"
+        description: "runners per arm (and per repaired arm)"
         default: "10"
       subset:
         description: "pre-registered subset file, empty for the full test sets"
         default: ""
       sets:
-        description: "test sets, in run order"
+        description: "test sets, in run order (t1 to t7; t8 and t9 once their files are in eval_sets/)"
         default: "t3,t4,t1,t2,t5,t6"
       lora_revision:
         description: "revision of the LoRA GGUF in the Hugging Face model repo (commit hash for an exact rerun)"
         default: "main"
+      v3_lora:
+        description: "tuned_v3 only, required for it: its LoRA GGUF as path, owner/repo:path, or either with @revision (defaults: the model repo, lora_revision)"
+        default: ""
+      mini_lora:
+        description: "tuned_mini only, required for it: its LoRA GGUF for Qwen3.5-2B, in the same form as v3_lora"
+        default: ""
+      repair_arms:
+        description: "comma-separated arms that get one repair round (scripts/eval_repair.py) on the same shards; empty for none"
+        default: ""
 
 permissions:
   contents: read
@@ -33,39 +46,116 @@ env:
   BASE_REPO: bartowski/Qwen_Qwen3.5-4B-GGUF
   BASE_FILE: Qwen_Qwen3.5-4B-Q4_0.gguf
   BASE_SHA256: 3e977de32dfb9377ff827f210091cce5d3c05c7b0f0b9b0c8005df7c0677a49b
+  # tuned_mini's base. The sha256 is the LFS object id Hugging Face reports for this file (for the 4B file above the same
+  # lookup gives exactly the pinned BASE_SHA256); the Models step hashes the download and stops on a mismatch.
+  MINI_REPO: bartowski/Qwen_Qwen3.5-2B-GGUF
+  MINI_FILE: Qwen_Qwen3.5-2B-Q4_0.gguf
+  MINI_SHA256: 91c102fc9a86de80e427057ee938e1e34fcaf3bba956b7296e252406e05f36f6
   LORA_REPO: JoelPrince26/tetrascribe-qwen3.5-4b
   LORA_FILE: gguf/tetrascribe-lora-f16.gguf
+  # every arm, the 2B one included, lands in outputs/qwen3.5-4b/ so that one report compares them
+  OUT_TAG: qwen3.5-4b
 
 jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      matrix: ${{ steps.m.outputs.matrix }}
+      run: ${{ steps.m.outputs.run }}
+      repair: ${{ steps.m.outputs.repair }}
+      has_run: ${{ steps.m.outputs.has_run }}
+      has_repair: ${{ steps.m.outputs.has_repair }}
     steps:
       - id: m
         env:
           ARMS: ${{ inputs.arms }}
           SHARDS: ${{ inputs.shards }}
+          REPAIR_ARMS: ${{ inputs.repair_arms }}
+          LORA_REV: ${{ inputs.lora_revision }}
+          V3_LORA: ${{ inputs.v3_lora }}
+          MINI_LORA: ${{ inputs.mini_lora }}
         run: |
           python3 - <<'EOF' >> "$GITHUB_OUTPUT"
-          import json, os
-          arms = [a.strip() for a in os.environ["ARMS"].split(",") if a.strip()]
-          ok = {"tuned", "tuned_v2", "base_fewshot", "base_zero"}
-          assert arms and set(arms) <= ok, f"arms must be from {sorted(ok)}"
-          n = int(os.environ["SHARDS"])
-          assert 1 <= n <= 30
-          print("matrix=" + json.dumps({"include": [{"arm": a, "k": k} for a in arms for k in range(n)]}))
+          import json, os, re
+
+          E = os.environ
+          LOCAL = ["tuned_v3", "tuned_mini", "tuned_v2", "tuned", "base_fewshot", "base_zero"]
+
+
+          def need(ok, msg):
+              if not ok:
+                  raise SystemExit(msg)
+
+
+          def arm_list(name):
+              arms = [a.strip() for a in E.get(name, "").split(",") if a.strip()]
+              bad = sorted(set(arms) - set(LOCAL))
+              need(not bad, f"{name}: unknown arms {bad}; choose from {LOCAL}")
+              need(len(arms) == len(set(arms)), f"{name}: an arm is listed twice")
+              return arms
+
+
+          def lora(spec, what):
+              # "[owner/repo:]path[@revision]"; the model repo and lora_revision unless given
+              spec, rev, repo = spec.strip(), E["LORA_REV"], E["LORA_REPO"]
+              need(spec, f"{what}: give the LoRA GGUF")
+              if "@" in spec:
+                  spec, rev = spec.rsplit("@", 1)
+              if ":" in spec:
+                  repo, spec = spec.split(":", 1)
+              need(re.fullmatch(r"[\w.-]+/[\w.-]+", repo), f"{what}: bad repo {repo!r}")
+              need(spec.endswith(".gguf") and all(re.fullmatch(r"[\w.-]+", p) and p not in (".", "..") for p in spec.split("/")),
+                   f"{what}: bad file {spec!r}")
+              need(re.fullmatch(r"[\w./-]+", rev), f"{what}: bad revision {rev!r}")
+              return {"lora_repo": repo, "lora_file": spec, "lora_rev": rev}
+
+
+          def models(arm):
+              base = {"model": "Qwen/Qwen3.5-4B", "base_repo": E["BASE_REPO"], "base_file": E["BASE_FILE"],
+                      "base_sha256": E["BASE_SHA256"]}
+              if arm in ("base_zero", "base_fewshot"):
+                  return {**base, "lora_repo": "", "lora_file": "", "lora_rev": ""}
+              if arm in ("tuned", "tuned_v2"):
+                  return {**base, "lora_repo": E["LORA_REPO"], "lora_file": E["LORA_FILE"], "lora_rev": E["LORA_REV"]}
+              if arm == "tuned_v3":
+                  return {**base, **lora(E.get("V3_LORA", ""), "tuned_v3 needs the input v3_lora")}
+              return {"model": "Qwen/Qwen3.5-2B", "base_repo": E["MINI_REPO"], "base_file": E["MINI_FILE"],
+                      "base_sha256": E["MINI_SHA256"], **lora(E.get("MINI_LORA", ""), "tuned_mini needs the input mini_lora")}
+
+
+          gen, rep = arm_list("ARMS"), arm_list("REPAIR_ARMS")
+          need(gen or rep, "nothing to do: set arms, repair_arms or both")
+          n = int(E["SHARDS"])
+          need(1 <= n <= 30, "shards must be from 1 to 30")
+          tag = E["OUT_TAG"]
+          run = [{"arm": a, "k": k, "out_tag": tag, **models(a)} for a in gen for k in range(n)]
+          repair = [{"arm": a, "k": k, "out_tag": tag, "from_run": a in gen, **models(a)} for a in rep for k in range(n)]
+          print("run=" + json.dumps({"include": run}))
+          print("repair=" + json.dumps({"include": repair}))
+          print("has_run=" + ("true" if run else "false"))
+          print("has_repair=" + ("true" if repair else "false"))
           EOF
 
   run:
     needs: plan
+    if: needs.plan.outputs.has_run == 'true'
     name: ${{ matrix.arm }} ${{ matrix.k }}/${{ inputs.shards }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
       fail-fast: false
       max-parallel: 20
-      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJson(needs.plan.outputs.run) }}
+    env:
+      ARM: ${{ matrix.arm }}
+      SHARD: ${{ matrix.k }}/${{ inputs.shards }}
+      ARM_MODEL: ${{ matrix.model }}
+      ARM_TAG: ${{ matrix.out_tag }}
+      ARM_BASE_REPO: ${{ matrix.base_repo }}
+      ARM_BASE_FILE: ${{ matrix.base_file }}
+      ARM_BASE_SHA256: ${{ matrix.base_sha256 }}
+      ARM_LORA_REPO: ${{ matrix.lora_repo }}
+      ARM_LORA_FILE: ${{ matrix.lora_file }}
+      ARM_LORA_REV: ${{ matrix.lora_rev }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -80,42 +170,45 @@ jobs:
           mkdir -p /tmp/llama && tar -xzf /tmp/llama.tgz -C /tmp/llama
           echo "LLAMA_BIN=$(dirname "$(find /tmp/llama -name llama-server -type f | head -1)")" >> "$GITHUB_ENV"
       - name: Models
-        env:
-          ARM: ${{ matrix.arm }}
-          LORA_REV: ${{ inputs.lora_revision }}
         run: |
           python - <<'EOF'
-          import hashlib, os, shutil
+          import hashlib, os
           from huggingface_hub import hf_hub_download
+          E = os.environ
           os.makedirs("models", exist_ok=True)
-          p = hf_hub_download(os.environ["BASE_REPO"], os.environ["BASE_FILE"], local_dir="models")
+          p = hf_hub_download(E["ARM_BASE_REPO"], E["ARM_BASE_FILE"], local_dir="models")
           h = hashlib.sha256()
           with open(p, "rb") as f:
               for b in iter(lambda: f.read(1 << 24), b""):
                   h.update(b)
-          assert h.hexdigest() == os.environ["BASE_SHA256"], "base GGUF checksum mismatch"
-          if os.environ["ARM"].startswith("tuned"):
-              q = hf_hub_download(os.environ["LORA_REPO"], os.environ["LORA_FILE"], revision=os.environ["LORA_REV"], local_dir="models")
+          assert h.hexdigest() == E["ARM_BASE_SHA256"], "base GGUF checksum mismatch"
+          print("base", p, os.path.getsize(p), h.hexdigest())
+          if E["ARM_LORA_FILE"]:
+              q = hf_hub_download(E["ARM_LORA_REPO"], E["ARM_LORA_FILE"], revision=E["ARM_LORA_REV"], local_dir="models")
               print("lora", q, os.path.getsize(q))
           EOF
           echo "cpus: $(nproc)"; lscpu | grep -E "Model name|Flags" | cut -c1-200
       - name: Generate (stops itself before the job limit; every finished item is kept)
         env:
-          ARM: ${{ matrix.arm }}
-          SHARD: ${{ matrix.k }}/${{ inputs.shards }}
           SUBSET: ${{ inputs.subset }}
           SETS: ${{ inputs.sets }}
-          LORA_REV: ${{ inputs.lora_revision }}
         run: |
-          NOTE="llama.cpp ${LLAMA_BUILD}, ${BASE_FILE}, GitHub Actions $(nproc) vCPU"
+          NOTE="llama.cpp ${LLAMA_BUILD}, ${ARM_BASE_FILE}, GitHub Actions $(nproc) vCPU"
           LORA=()
-          if [[ "$ARM" == tuned* ]]; then
-            LORA=(--lora "models/${LORA_FILE}")
-            NOTE="${NOTE}, LoRA ${LORA_REPO}@${LORA_REV}"
+          if [[ -n "$ARM_LORA_FILE" ]]; then
+            LORA=(--lora "models/${ARM_LORA_FILE}")
+            NOTE="${NOTE}, LoRA ${ARM_LORA_REPO}@${ARM_LORA_REV}"
+            if [[ "$ARM_LORA_FILE" != "$LORA_FILE" ]]; then NOTE="${NOTE}:${ARM_LORA_FILE}"; fi
           fi
-          timeout --signal=INT --kill-after=2m 325m python scripts/cpu_eval.py --gguf "models/${BASE_FILE}" "${LORA[@]}" \
-            --arms "$ARM" --sets "$SETS" --subset "$SUBSET" --shard "$SHARD" --threads "$(nproc)" --parallel 4 --note "$NOTE" --out-dir ci_out \
-            || echo "generation stopped early: the partial slice is uploaded and the merge keeps it"
+          rc=0
+          timeout --signal=INT --kill-after=2m 325m python scripts/cpu_eval.py --gguf "models/${ARM_BASE_FILE}" "${LORA[@]}" \
+            --arms "$ARM" --model "$ARM_MODEL" --out-tag "$ARM_TAG" --sets "$SETS" --subset "$SUBSET" --shard "$SHARD" \
+            --threads "$(nproc)" --parallel 4 --note "$NOTE" --out-dir ci_out || rc=$?
+          case "$rc" in
+            0) ;;
+            124|137) echo "generation stopped at the time limit: the partial slice is uploaded and the merge keeps it" ;;
+            *) echo "::error::cpu_eval.py failed with exit code $rc"; exit "$rc" ;;
+          esac
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -127,9 +220,110 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  repair:
+    needs: [plan, run]
+    if: ${{ !cancelled() && needs.plan.outputs.has_repair == 'true' }}
+    name: repair ${{ matrix.arm }} ${{ matrix.k }}/${{ inputs.shards }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJson(needs.plan.outputs.repair) }}
+    env:
+      ARM: ${{ matrix.arm }}
+      SHARD: ${{ matrix.k }}/${{ inputs.shards }}
+      ARM_MODEL: ${{ matrix.model }}
+      ARM_TAG: ${{ matrix.out_tag }}
+      ARM_BASE_REPO: ${{ matrix.base_repo }}
+      ARM_BASE_FILE: ${{ matrix.base_file }}
+      ARM_BASE_SHA256: ${{ matrix.base_sha256 }}
+      ARM_LORA_REPO: ${{ matrix.lora_repo }}
+      ARM_LORA_FILE: ${{ matrix.lora_file }}
+      ARM_LORA_REV: ${{ matrix.lora_rev }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -e . httpx huggingface_hub
+      - name: llama.cpp ${{ env.LLAMA_BUILD }}
+        run: |
+          curl -sSfL -o /tmp/llama.tgz "https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_BUILD}/llama-${LLAMA_BUILD}-bin-ubuntu-x64.tar.gz"
+          mkdir -p /tmp/llama && tar -xzf /tmp/llama.tgz -C /tmp/llama
+          echo "LLAMA_BIN=$(dirname "$(find /tmp/llama -name llama-server -type f | head -1)")" >> "$GITHUB_ENV"
+      - name: Models
+        run: |
+          python - <<'EOF'
+          import hashlib, os
+          from huggingface_hub import hf_hub_download
+          E = os.environ
+          os.makedirs("models", exist_ok=True)
+          p = hf_hub_download(E["ARM_BASE_REPO"], E["ARM_BASE_FILE"], local_dir="models")
+          h = hashlib.sha256()
+          with open(p, "rb") as f:
+              for b in iter(lambda: f.read(1 << 24), b""):
+                  h.update(b)
+          assert h.hexdigest() == E["ARM_BASE_SHA256"], "base GGUF checksum mismatch"
+          print("base", p, os.path.getsize(p), h.hexdigest())
+          if E["ARM_LORA_FILE"]:
+              q = hf_hub_download(E["ARM_LORA_REPO"], E["ARM_LORA_FILE"], revision=E["ARM_LORA_REV"], local_dir="models")
+              print("lora", q, os.path.getsize(q))
+          EOF
+          echo "cpus: $(nproc)"; lscpu | grep -E "Model name|Flags" | cut -c1-200
+      # eval_repair.py takes its slice with --shard by position among the items that have outputs, so it needs the
+      # arm's whole sets: every runner's slice of this run, merged, or the committed outputs of an arm this run did not
+      # generate. A set left unfinished by any runner is not repaired (the report would not score it either).
+      - name: This run's outputs of the arm, every runner
+        if: ${{ matrix.from_run }}
+        uses: actions/download-artifact@v8
+        with:
+          pattern: eval-${{ matrix.arm }}-*
+          path: repair_in
+      - name: Merge them into whole sets
+        if: ${{ matrix.from_run }}
+        env:
+          SUBSET: ${{ inputs.subset }}
+        run: python scripts/merge_shards.py repair_in --out repair_full --subset "$SUBSET"
+      - name: Repair, one round on the same slice (stops itself before the job limit)
+        env:
+          SETS: ${{ inputs.sets }}
+          FROM_RUN: ${{ matrix.from_run }}
+        run: |
+          SRC="outputs/${ARM_TAG}"
+          if [[ "$FROM_RUN" == "true" ]]; then SRC="repair_full/${ARM_TAG}"; fi
+          NOTE="llama.cpp ${LLAMA_BUILD}, ${ARM_BASE_FILE}, GitHub Actions $(nproc) vCPU"
+          LORA=()
+          if [[ -n "$ARM_LORA_FILE" ]]; then
+            LORA=(--lora "models/${ARM_LORA_FILE}")
+            NOTE="${NOTE}, LoRA ${ARM_LORA_REPO}@${ARM_LORA_REV}"
+            if [[ "$ARM_LORA_FILE" != "$LORA_FILE" ]]; then NOTE="${NOTE}:${ARM_LORA_FILE}"; fi
+          fi
+          rc=0
+          timeout --signal=INT --kill-after=2m 325m python scripts/cpu_eval.py --gguf "models/${ARM_BASE_FILE}" "${LORA[@]}" \
+            --arms "$ARM" --model "$ARM_MODEL" --out-tag "$ARM_TAG" --sets "$SETS" --shard "$SHARD" \
+            --threads "$(nproc)" --parallel 4 --note "$NOTE" --out-dir ci_out --stages repair --repair-from "$SRC" || rc=$?
+          case "$rc" in
+            0) ;;
+            124|137) echo "repair stopped at the time limit: what it wrote is uploaded and the merge keeps it" ;;
+            *) echo "::error::repair failed with exit code $rc"; exit "$rc" ;;
+          esac
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: eval-repair-${{ matrix.arm }}-${{ matrix.k }}
+          path: |
+            ci_out/*/*_repair*/t*.jsonl
+            ci_out/*/*_repair*/t*.meta.json
+            outputs/llama_server_*.log
+          if-no-files-found: warn
+          retention-days: 30
+
   merge:
-    needs: run
-    if: always()
+    needs: [plan, run, repair]
+    if: ${{ always() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

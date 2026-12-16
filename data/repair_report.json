@@ -1,0 +1,335 @@
+{
+  "source": {
+    "file": "data/train.jsonl",
+    "sha256": "37791a0741c8ae2333c73416c74b1969f36394b1275855a7c9662a45b8a341de",
+    "rows": 7446,
+    "policy_rows": 6745,
+    "refusal_rows": 701,
+    "policy_rows_examined": 2714,
+    "policy_rows_skipped_gold_has_findings": 14,
+    "excluded_examples": [
+      {
+        "row_id": "r00101a.adapt_pilot",
+        "findings": [
+          "guard: ACCESS_MISMATCH: The request is about reads and writes; the policy matches reads."
+        ]
+      },
+      {
+        "row_id": "r00111a",
+        "findings": [
+          "guard: NOT_EXPRESSIBLE: The request is about a file operation that is not a read or a write (\"changing permissions\"). Deleting, renaming, truncating or changing permissions does not go through security_file_permission, so this policy (file writes of /root/.ssh/..."
+        ]
+      },
+      {
+        "row_id": "r00423a",
+        "findings": [
+          "guard: NOT_EXPRESSIBLE: The request is about a file operation that is not a read or a write (\"chmod\"). Deleting, renaming, truncating or changing permissions does not go through security_file_permission, so this policy (file reads of /etc/redis/redis.conf (secu...",
+          "guard: ACCESS_MISMATCH: The request is about writes; the policy matches reads."
+        ]
+      },
+      {
+        "row_id": "r00454a",
+        "findings": [
+          "guard: PROTECTED_TARGET: The request names \"Kubelet\" and the policy enforces. Killing or blocking node components or kube-system can take the cluster down."
+        ]
+      },
+      {
+        "row_id": "r00653a",
+        "findings": [
+          "guard: ENFORCE_CONTRADICTED: The policy enforces (Sigkill) but the request says both visibility only and enforcement (\"not terminate\", \"terminating\", \"terminate\", \"kill\"). Ask which one is meant."
+        ]
+      }
+    ],
+    "files_read": [
+      "data/train.jsonl"
+    ]
+  },
+  "seed": 3,
+  "target": 3000,
+  "rows": 3000,
+  "rows_per_mutation": {
+    "noop": 450,
+    "answers_refusal": 300,
+    "multi_fault": 300,
+    "audit_escalated": 217,
+    "value_swapped": 163,
+    "scope_dropped": 141,
+    "wrong_operator": 141,
+    "broad_prefix_enforce": 130,
+    "wrong_hook": 130,
+    "daddr_hostname": 108,
+    "duplicate_key": 108,
+    "override_on_tcp_connect": 108,
+    "value_dropped": 108,
+    "invalid_argerror": 98,
+    "wrong_arg_index": 97,
+    "wrong_arg_type": 97,
+    "access_flipped": 87,
+    "enforce_dropped": 87,
+    "kube_system_enforce": 65,
+    "namespace_wrong_kind": 65
+  },
+  "faults_in_all_rows": {
+    "answers_refusal": 300,
+    "audit_escalated": 288,
+    "value_swapped": 269,
+    "wrong_hook": 209,
+    "scope_dropped": 200,
+    "wrong_arg_index": 179,
+    "wrong_operator": 177,
+    "wrong_arg_type": 165,
+    "broad_prefix_enforce": 149,
+    "value_dropped": 147,
+    "enforce_dropped": 130,
+    "access_flipped": 122,
+    "daddr_hostname": 117,
+    "override_on_tcp_connect": 116,
+    "duplicate_key": 108,
+    "invalid_argerror": 103,
+    "kube_system_enforce": 100,
+    "namespace_wrong_kind": 73
+  },
+  "multi_fault_sizes": {
+    "2": 198,
+    "3": 102
+  },
+  "refusal_draft_variants": {
+    "hostname_in_daddr": 48,
+    "guessed_target": 43,
+    "enforce_on_node_runtime": 34,
+    "tcp_for_udp": 31,
+    "kill_pid_1": 30,
+    "unsupported_hook": 28,
+    "tcp_for_l7": 25,
+    "every_exec": 22,
+    "enforce_in_kube_system": 15,
+    "all_connections": 9,
+    "guessed_file": 9,
+    "unscoped_allowlist": 3,
+    "whole_directory": 3
+  },
+  "descriptions": {
+    "access_flipped": "read and write confused, or the access mask dropped",
+    "answers_refusal": "a policy written for a request that must be refused",
+    "audit_escalated": "an audit request answered with Sigkill or Override",
+    "broad_prefix_enforce": "an enforcing path filter widened to a whole system directory with Prefix",
+    "daddr_hostname": "a hostname or host:port in DAddr / NotDAddr",
+    "duplicate_key": "a duplicate YAML key (matchArgs, values, matchActions or operator written twice)",
+    "enforce_dropped": "an enforcement request answered with an audit policy",
+    "invalid_argerror": "Override with an argError that is missing, not an integer, or not a negative errno",
+    "kube_system_enforce": "enforcement moved into the kube-system namespace",
+    "multi_fault": "two or three of the mutations above in one draft, each adding at least one finding",
+    "namespace_wrong_kind": "metadata.namespace on a cluster-scoped TracingPolicy, which Kubernetes drops",
+    "noop": "the gold policy itself: no findings, the completion is the draft unchanged",
+    "override_on_tcp_connect": "Override on tcp_connect, which cannot be overridden",
+    "scope_dropped": "pod labels, namespace or both dropped",
+    "value_dropped": "one value of a list dropped (path, binary, address, port, label)",
+    "value_swapped": "a path, binary, address, port, label or namespace replaced by another one from the training data",
+    "wrong_arg_index": "a matchArgs index that is not declared, or 1-based argument indexes",
+    "wrong_arg_type": "a wrong argument type, a wrong syscall flag, or a missing returnArg",
+    "wrong_hook": "a hook outside the catalog, or the hook of another family",
+    "wrong_operator": "Equal and Prefix (or Postfix) confused, or a filter negated: NotEqual, NotDAddr, NotDPort, NotIn"
+  },
+  "caught_by": {
+    "access_flipped": {
+      "guard_only": 87
+    },
+    "answers_refusal": {
+      "guard_only": 108,
+      "verifier_and_guard": 167,
+      "verifier_only": 25
+    },
+    "audit_escalated": {
+      "guard_only": 205,
+      "verifier_and_guard": 12
+    },
+    "broad_prefix_enforce": {
+      "guard_only": 73,
+      "verifier_and_guard": 57
+    },
+    "daddr_hostname": {
+      "verifier_and_guard": 108
+    },
+    "duplicate_key": {
+      "verifier_only": 108
+    },
+    "enforce_dropped": {
+      "guard_only": 87
+    },
+    "invalid_argerror": {
+      "verifier_only": 98
+    },
+    "kube_system_enforce": {
+      "verifier_and_guard": 65
+    },
+    "multi_fault": {
+      "guard_only": 63,
+      "verifier_and_guard": 232,
+      "verifier_only": 5
+    },
+    "namespace_wrong_kind": {
+      "verifier_and_guard": 65
+    },
+    "override_on_tcp_connect": {
+      "verifier_only": 108
+    },
+    "scope_dropped": {
+      "guard_only": 124,
+      "verifier_and_guard": 17
+    },
+    "value_dropped": {
+      "guard_only": 108
+    },
+    "value_swapped": {
+      "guard_only": 162,
+      "verifier_and_guard": 1
+    },
+    "wrong_arg_index": {
+      "verifier_and_guard": 31,
+      "verifier_only": 66
+    },
+    "wrong_arg_type": {
+      "verifier_and_guard": 7,
+      "verifier_only": 90
+    },
+    "wrong_hook": {
+      "verifier_and_guard": 53,
+      "verifier_only": 77
+    },
+    "wrong_operator": {
+      "guard_only": 137,
+      "verifier_and_guard": 4
+    }
+  },
+  "attempts": {
+    "access_flipped": 88,
+    "answers_refusal": 305,
+    "audit_escalated": 221,
+    "broad_prefix_enforce": 131,
+    "daddr_hostname": 108,
+    "duplicate_key": 108,
+    "enforce_dropped": 87,
+    "invalid_argerror": 98,
+    "kube_system_enforce": 65,
+    "multi_fault": 300,
+    "namespace_wrong_kind": 65,
+    "override_on_tcp_connect": 108,
+    "scope_dropped": 145,
+    "value_dropped": 125,
+    "value_swapped": 164,
+    "wrong_arg_index": 97,
+    "wrong_arg_type": 97,
+    "wrong_hook": 130,
+    "wrong_operator": 244
+  },
+  "undetected_mutations_dropped": {
+    "access_flipped": 1,
+    "answers_refusal": 5,
+    "audit_escalated": 4,
+    "broad_prefix_enforce": 1,
+    "multi_fault_step": 64,
+    "scope_dropped": 4,
+    "value_dropped": 17,
+    "value_swapped": 1,
+    "wrong_operator": 103
+  },
+  "not_applicable_rows_skipped": {
+    "access_flipped": 92,
+    "broad_prefix_enforce": 357,
+    "daddr_hostname": 619,
+    "duplicate_key": 8,
+    "enforce_dropped": 364,
+    "invalid_argerror": 478,
+    "kube_system_enforce": 137,
+    "namespace_wrong_kind": 380,
+    "override_on_tcp_connect": 708,
+    "scope_dropped": 47,
+    "value_dropped": 117
+  },
+  "finding_codes": {
+    "catalog": 1160,
+    "guard:VALUE_MISSING": 643,
+    "guard:VALUE_NOT_ASKED": 474,
+    "guard:SCOPE_LOST": 326,
+    "guard:ENFORCE_NOT_ASKED": 296,
+    "guard:PROTECTED_TARGET": 246,
+    "lint:U_PROTECTED": 226,
+    "guard:ACCESS_MISMATCH": 194,
+    "syntax": 181,
+    "guard:SCOPE_ADDED": 169,
+    "guard:NOT_EXPRESSIBLE": 145,
+    "guard:ENFORCE_LOST": 130,
+    "guard:POLARITY_MISMATCH": 129,
+    "lint:E_OVERRIDE_HOOK": 116,
+    "guard:HOOK_MISMATCH": 91,
+    "guard:SCOPE_INEFFECTIVE": 73,
+    "lint:U_EXEC_ALL": 63,
+    "lint:U_UNSCOPED": 62,
+    "guard:MATCH_KIND_MISMATCH": 59,
+    "guard:ENFORCE_ON_GUESS": 51,
+    "lint:U_BROAD_PREFIX": 34,
+    "schema": 22,
+    "lint:U_EXEC_ALLOWLIST_UNSCOPED": 17,
+    "lint:U_SYSCALL_UNSCOPED": 16,
+    "lint:E_OVERRIDE_NO_ARGERROR": 13,
+    "lint:U_EGRESS_ALL": 10,
+    "lint:U_EGRESS_ALLOWLIST_UNSCOPED": 8,
+    "guard:ROLE_MISMATCH": 2
+  },
+  "per_family": {
+    "egress": 679,
+    "exec_control": 607,
+    "file_access": 1011,
+    "refusal": 300,
+    "syscall_by_binary": 403
+  },
+  "per_hook": {
+    "None": 300,
+    "security_bprm_check": 607,
+    "security_file_permission": 1011,
+    "sys_mount": 93,
+    "sys_pivot_root": 68,
+    "sys_ptrace": 107,
+    "sys_setuid": 135,
+    "tcp_connect": 679
+  },
+  "per_mode": {
+    "audit": 1425,
+    "enforce": 1275,
+    "refuse": 300
+  },
+  "per_language": {
+    "bn": 278,
+    "en": 1838,
+    "es": 294,
+    "hi": 295,
+    "ta": 295
+  },
+  "per_source_slice": {
+    "events": 240,
+    "injection_mixed": 61,
+    "intent_en": 707,
+    "intent_en_adapted": 530,
+    "intent_multilingual": 1162,
+    "refusal": 180,
+    "refusal_invented": 120
+  },
+  "noop_share": 0.15,
+  "gold_validity": {
+    "policy_completions": 2700,
+    "refusal_completions": 300,
+    "invalid": 0,
+    "valid_share": 1.0,
+    "checked_with": "tetrascribe.data.gate.gate_policy (syntax, CRD schema, catalog, IR match, lint, event replay) and gate_refusal"
+  },
+  "every_non_noop_draft_has_a_finding": true,
+  "non_noop_rows_without_findings": 0,
+  "invalid_rows": {},
+  "prompt_tokens_estimate": {
+    "method": "tetrascribe.repair.estimate_tokens (an overestimate)",
+    "max": 1182,
+    "p50": 572.0,
+    "p95": 812
+  },
+  "build_seconds": 427.9
+}

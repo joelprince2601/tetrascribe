@@ -2,34 +2,55 @@
 
 One report per base model: release/eval_<model_tag>.md, release/eval_<model_tag>.json,
 viz/eval_failures_<model_tag>.csv, release/assets/pc_at_1_<model_tag>.png. Models are never mixed.
+
+Iteration 3 is strictly additive: T8 and T9 get columns and their own sections, tuned_v3 and tuned_mini get rows, and
+<arm>_repair1 folders (one round of scripts/eval_repair.py) get a before-and-after table. Repair folders are never
+treated as arms: they do not shrink the common items, and they are not in the single-shot tables. With none of that
+data present the report is byte-identical to the iteration-2 one (tests/test_eval_v3.py).
 """
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
 
 from ..build import EVAL, ROOT, read_jsonl
-from .analyses import analyses
+from .analyses import analyses, decision
+from .analyses_v3 import add_v3_analyses, is_repair_arm, release_arm, v3_lines
 from .metrics import aggregate, paired_bootstrap, paired_diff_ci, score_item
 
 OUT = ROOT / "outputs"
 REL = ROOT / "release"
 HEADLINE_SETS = ["t1", "t2", "t3", "t6"]
-ARM_ORDER = ["base_zero", "base_fewshot", "frontier_zero", "frontier_fewshot", "tuned_v0", "tuned", "tuned_v2", "gold"]
+ARM_ORDER = ["base_zero", "base_fewshot", "frontier_zero", "frontier_fewshot", "tuned_v0", "tuned", "tuned_v2", "tuned_v3",
+             "tuned_mini", "gold"]
+FROZEN_SETS = ("t1", "t2", "t3", "t4", "t5", "t6", "t7")  # the sets of iterations 1 and 2; their numbers never move
+# the arms published for T1 to T7; on those sets only they decide the common items (see common_ids)
+ANCHOR_ARMS = ("base_zero", "base_fewshot", "frontier_zero", "frontier_fewshot", "tuned", "tuned_v2")
+SET_FILE = re.compile(r"t\d+\.jsonl")
 
 
-def load_scores(model_dir: Path) -> dict[str, dict[str, list[dict]]]:
+def load_scores(model_dir: Path, eval_dir: Path | None = None) -> dict[str, dict[str, list[dict]]]:
+    """Score every finished <arm>/<set>.jsonl. Repair folders (<arm>_repair1) are scored too; build_report sets them apart."""
+    eval_dir = EVAL if eval_dir is None else eval_dir
     res: dict[str, dict[str, list[dict]]] = {}
+    gold: dict[str, dict[str, dict] | None] = {}
     for arm_dir in sorted(p for p in model_dir.iterdir() if p.is_dir()):
         for f in sorted(arm_dir.glob("t*.jsonl")):
-            if f.name.endswith(".partial.jsonl"):
-                continue  # an arm still running: scored once the set is complete
-            items = {x["id"]: x for x in read_jsonl(EVAL / f.name)}
-            outs = read_jsonl(f)
+            if not SET_FILE.fullmatch(f.name):
+                continue  # <set>.partial.jsonl (an arm still running: scored once the set is complete) or a side file
+            if f.name not in gold:
+                p = eval_dir / f.name
+                gold[f.name] = {x["id"]: x for x in read_jsonl(p)} if p.exists() else None
+                if gold[f.name] is None:
+                    print(f"[skip] {f.name}: no {p}")
+            items = gold[f.name]
+            if items is None:
+                continue
             scores = []
-            for o in outs:
+            for o in read_jsonl(f):
                 it = items.get(o["id"])
                 if it is None:
                     continue
@@ -71,27 +92,47 @@ def common_ids(res: dict[str, dict[str, list[dict]]], coverage: float = 0.9) -> 
 
     An arm with fewer than `coverage` x the largest arm's items in a set (one run on a smaller pre-registered subset,
     such as base_zero on CPU) does not shrink the intersection; it is scored on its own items inside it, with its n shown.
+    The gold arm and repair folders (<arm>_repair1) never take part. On T1 to T7, when any published arm (ANCHOR_ARMS)
+    has the set, only those arms decide the items, so an arm added later can never move a published number: if it
+    misses items it is scored on the ones it has, with its n shown.
     """
     out: dict[str, set[str]] = {}
-    sets = {s for arm, v in res.items() if arm != "gold" for s in v}
+    arms = {arm: v for arm, v in res.items() if arm != "gold" and not is_repair_arm(arm)}
+    sets = {s for v in arms.values() for s in v}
     for s in sets:
-        per = {arm: {x["id"] for x in v[s]} for arm, v in res.items() if arm != "gold" and s in v}
+        per = {arm: {x["id"] for x in v[s]} for arm, v in arms.items() if s in v}
+        anchored = {arm: ids for arm, ids in per.items() if arm in ANCHOR_ARMS}
+        if s in FROZEN_SETS and anchored:
+            per = anchored
         top = max(len(ids) for ids in per.values())
         full = [ids for ids in per.values() if len(ids) >= coverage * top]
         out[s] = set.intersection(*full)
     return out
 
 
-def report_model(model_dir: Path) -> None:
-    tag = model_dir.name
-    res = load_scores(model_dir)
-    if not res:
-        return
+def split_repairs(res: dict[str, dict[str, list[dict]]]) -> tuple[dict, dict]:
+    """(arms, repair folders)."""
+    return ({a: v for a, v in res.items() if not is_repair_arm(a)}, {a: v for a, v in res.items() if is_repair_arm(a)})
+
+
+def restrict_to_common(res: dict[str, dict[str, list[dict]]]) -> dict[str, dict[str, list[dict]]]:
+    """Every arm on the common items of each set (see common_ids); empty sets and arms are dropped."""
+    keep = common_ids(res)
+    res = {a: {s: [x for x in v if x["id"] in keep.get(s, set())] for s, v in sets.items()} for a, sets in res.items()}
+    res = {a: {s: v for s, v in sets.items() if v} for a, sets in res.items()}
+    return {a: sets for a, sets in res.items() if sets}
+
+
+def build_report(tag: str, res: dict[str, dict[str, list[dict]]], model_dir: Path | None = None,
+                 eval_dir: Path | None = None) -> tuple[dict, list[str], list[str], list[str], dict]:
+    """The report for one model folder from its scored rows: (summary, markdown lines, arms, sets, rows per arm).
+
+    Does not write anything and does not change `res`.
+    """
+    eval_dir = EVAL if eval_dir is None else eval_dir
+    res, repairs = split_repairs(res)
     if tag != "_reference":
-        keep = common_ids(res)
-        res = {a: {s: [x for x in v if x["id"] in keep.get(s, set())] for s, v in sets.items()} for a, sets in res.items()}
-        res = {a: {s: v for s, v in sets.items() if v} for a, sets in res.items()}
-        res = {a: sets for a, sets in res.items() if sets}
+        res = restrict_to_common(res)
     arms = [a for a in ARM_ORDER if a in res] + [a for a in res if a not in ARM_ORDER]
     summary: dict = {}
     for arm in arms:
@@ -103,13 +144,17 @@ def report_model(model_dir: Path) -> None:
     lines = [f"# Evaluation results: base model `{tag}`" if tag != "_reference" else "# Reference arm (gold outputs, metric sanity check)", "", "Policy Correctness@1 = valid (syntax, CRD schema, catalog) AND every replayed trace correct AND no lint finding AND no audit-first violation (refusal items: correct iff refused). 95% Wilson intervals in brackets.", ""]
     if tag != "_reference":
         per_set = {s: max(len(v[s]) for v in res.values() if s in v) for s in {s for v in res.values() for s in v}}
-        n_items = sum(per_set.values())
-        full = all(per_set[s] == sum(1 for _ in read_jsonl(EVAL / f"{s}.jsonl")) for s in per_set)
+        n_items = sum(n for s, n in per_set.items() if s in FROZEN_SETS)
+        new = sorted((s for s in per_set if s not in FROZEN_SETS), key=lambda s: (len(s), s))
+        full = all(per_set[s] == sum(1 for _ in read_jsonl(eval_dir / f"{s}.jsonl")) for s in per_set)
         where = ("the full frozen test sets" if full else "the pre-registered subset in `eval_sets/cpu_subset.json`")
-        lines += [f"Arms are scored on the same {n_items} items ({where}). An arm run on a smaller pre-registered subset "
+        added = (f" Iteration 3 adds {sum(per_set[s] for s in new)} more: "
+                 + ", ".join(f"{s.upper()} ({per_set[s]})" for s in new) + ".") if new else ""
+        lines += [f"Arms are scored on the same {n_items} items ({where}).{added} An arm run on a smaller pre-registered subset "
                   "shows its n. Greedy decoding, thinking off, max 700 new tokens.", ""]
+        meta_files = [f for f in (model_dir.glob("*/*.meta.json") if model_dir else []) if not is_repair_arm(f.parent.name)]
         metas = sorted({json.dumps({k: m.get(k) for k in ("arm", "backend", "backend_note", "api_model")})
-                        for m in (json.loads(f.read_text()) for f in model_dir.glob("*/*.meta.json"))})
+                        for m in (json.loads(f.read_text()) for f in meta_files)})
         lines += ["Arms and backends:", ""] + [f"- `{json.loads(m)['arm']}`: {json.loads(m)['backend']}"
                                                 + (f", {json.loads(m)['backend_note']}" if json.loads(m)["backend_note"] else "") for m in metas] + [""]
     sets = sorted({s for a in arms for s in res[a]})
@@ -157,10 +202,17 @@ def report_model(model_dir: Path) -> None:
             cells = [fmt(aggregate([x for x in t6 if x["item"].get("language") == lg]).get("policy_correctness_at_1")) for lg in langs]
             lines.append(f"| {arm} | " + " | ".join(cells) + " |")
 
+    # The decompositions come before the release arm, because the iteration-3 decision lives in them; their lines are
+    # still printed after the paired tests, where they always were.
+    extra: dict | None = None
+    extra_lines: list[str] = []
+    if tag != "_reference":
+        extra, extra_lines = analyses(res, arms)
+        add_v3_analyses(extra, res, arms, repairs)
+
     # paired tests: the released TetraScribe arm vs every other arm on the headline sets (same items, one-sided bootstrap).
-    # The release is iteration 2 only when the pre-registered rule says so (analyses.decision).
-    from .analyses import decision as _decision
-    rel = "tuned_v2" if (_decision(res) or {}).get("v2_replaces_v1") else "tuned"
+    # The release is decided in one place, analyses_v3.release_arm, from the pre-registered decisions.
+    rel = release_arm(res, extra if extra is not None else {"v2_decision": decision(res)})
     if rel in res:
         tests = []
         ta = {x["id"]: x["correct"] for s in HEADLINE_SETS for x in res[rel].get(s, [])}
@@ -202,8 +254,7 @@ def report_model(model_dir: Path) -> None:
             lines += [f"| {t['tuned_vs']} | {t['n']} | {t['diff_pp']:+.1f} | [{t['diff_ci95_pp'][0]:+.1f}, {t['diff_ci95_pp'][1]:+.1f}] |"
                       for t in btests]
 
-    if tag != "_reference":
-        extra, extra_lines = analyses(res, arms)
+    if extra is not None:
         summary["analyses"] = extra
         lines += extra_lines
 
@@ -218,9 +269,26 @@ def report_model(model_dir: Path) -> None:
         summary["autoscientist_v2"] = asi2
         lines += [f"- iteration 2 run id: `{asi2['run_id']}`, best_win_rate: {asi2['best_win_rate']}"]
 
-    REL.mkdir(exist_ok=True)
-    (REL / f"eval_{tag}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (REL / f"eval_{tag}.json").write_text(json.dumps(summary, indent=2, default=str))
+    if extra is not None:
+        lines += v3_lines(extra, res, arms, rel)
+    return summary, lines, arms, sets, res
+
+
+def report_model(model_dir: Path, rel_dir: Path | None = None, viz_dir: Path | None = None, charts: bool = True,
+                 eval_dir: Path | None = None) -> dict | None:
+    """Score one model folder and write its report files (release/ and viz/ unless other folders are given)."""
+    tag = model_dir.name
+    res = load_scores(model_dir, eval_dir)
+    if not res:
+        return None
+    summary, lines, arms, sets, res = build_report(tag, res, model_dir, eval_dir)
+    if not arms:
+        return None
+    rel_dir = REL if rel_dir is None else rel_dir
+    viz_dir = ROOT / "viz" if viz_dir is None else viz_dir
+    rel_dir.mkdir(exist_ok=True)
+    (rel_dir / f"eval_{tag}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (rel_dir / f"eval_{tag}.json").write_text(json.dumps(summary, indent=2, default=str))
     print("\n".join(lines))
 
     # failures for Visualize
@@ -236,12 +304,14 @@ def report_model(model_dir: Path) -> None:
                              "path_group": m.get("path_group"), "mode": m.get("mode"), "language": it.get("language"),
                              "failure_type": x["failure_type"], "lint": ";".join(x["lint"]), "intent": it["prompt"][:500],
                              "model_output": x["output"][:1500]})
-    Path(ROOT / "viz").mkdir(exist_ok=True)
-    pd.DataFrame(rows).to_csv(ROOT / "viz" / f"eval_failures_{tag}.csv", index=False)
-    _charts(summary, arms, sets, tag)
+    Path(viz_dir).mkdir(exist_ok=True)
+    pd.DataFrame(rows).to_csv(Path(viz_dir) / f"eval_failures_{tag}.csv", index=False)
+    if charts:
+        _charts(summary, arms, sets, tag, rel_dir)
+    return summary
 
 
-def _charts(summary: dict, arms: list[str], sets: list[str], tag: str) -> None:
+def _charts(summary: dict, arms: list[str], sets: list[str], tag: str, rel_dir: Path | None = None) -> None:
     try:
         import matplotlib
 
@@ -253,6 +323,7 @@ def _charts(summary: dict, arms: list[str], sets: list[str], tag: str) -> None:
     arms = [a for a in arms if a != "gold"]
     if not arms:
         return
+    rel_dir = REL if rel_dir is None else rel_dir
     fig, ax = plt.subplots(figsize=(9, 4))
     w = 0.8 / max(1, len(arms))
     for i, arm in enumerate(arms):
@@ -265,8 +336,8 @@ def _charts(summary: dict, arms: list[str], sets: list[str], tag: str) -> None:
     ax.legend(frameon=False)
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
-    (REL / "assets").mkdir(parents=True, exist_ok=True)
-    fig.savefig(REL / "assets" / f"pc_at_1_{tag}.png", dpi=160)
+    (rel_dir / "assets").mkdir(parents=True, exist_ok=True)
+    fig.savefig(rel_dir / "assets" / f"pc_at_1_{tag}.png", dpi=160)
 
 
 if __name__ == "__main__":
