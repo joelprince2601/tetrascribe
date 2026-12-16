@@ -24,8 +24,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  TUNED: ${{ inputs.tuned || '1' }}
-  GOLD: ${{ inputs.gold || '1' }}
+  TUNED: ${{ inputs.tuned || '8' }}
+  GOLD: ${{ inputs.gold || '4' }}
 
 jobs:
   loop:
