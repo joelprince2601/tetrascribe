@@ -81,10 +81,14 @@ def test_shared_memory_layout_matches_the_c_structs():
     for off, name in ((kl.H_READY, "ready"), (kl.H_COLLECT, "collect"), (kl.H_COLLECTED, "collected"), (kl.H_QUIT, "quit"), (kl.H_FATAL, "fatal")):
         assert names[off // 4] == name
     assert 4 * len(names) + int(re.search(r"char note\[(\d+)\]", head).group(1)) == kl.HEAD_SIZE
-    raw = struct.pack("<5I2iIiIi", 1, 1, 1, 1, 0, -1, 1, 1, 9, 2, 0).ljust(64, b"\0") + b"/run/x".ljust(448, b"\0") + b"why".ljust(512, b"\0")
+    run = re.search(r"struct run \{(.*?)\};", kl.AGENT_C, re.S).group(1)
+    sizes = [int(n) for n in re.findall(r"char \w+\[(\d+)\]", run)]
+    assert re.findall(r"char (\w+)\[", run) == ["resolved", "exe", "note"] and 64 + sum(sizes) == kl.RUN_SIZE
+    raw = (struct.pack("<5I2iIiIi", 1, 1, 1, 1, 0, -1, 1, 1, 9, 2, 0).ljust(64, b"\0") + b"/run/x".ljust(448, b"\0")
+           + b"/usr/bin/cat".ljust(256, b"\0") + b"why".ljust(256, b"\0"))
     assert len(raw) == kl.RUN_SIZE
     r = kl.decode_run(raw)
-    assert (r["wstatus"], r["effect"], r["resolved"], r["note"]) == (9, True, "/run/x", "why")
+    assert (r["wstatus"], r["effect"], r["resolved"], r["exe"], r["note"]) == (9, True, "/run/x", "/usr/bin/cat", "why")
 
 
 def test_cause_uses_the_path_the_kernel_resolved():
@@ -94,6 +98,16 @@ def test_cause_uses_the_path_the_kernel_resolved():
     assert kl.sim_verdict(doc, ev) == "alert"
     assert kl.cause_of(doc, ev, real, "alert", "none", []).startswith("path resolution")
     assert kl.cause_of(doc, ev, ev["path"], "alert", "none", []) == "unexplained"
+
+
+def test_cause_uses_the_binary_the_kernel_resolved():
+    """Run 49714752182: started as /bin/cat on debian:12-slim, matchBinaries matched /usr/bin/cat and not /bin/cat."""
+    cases = {c["id"]: c for c in kl.realism_cases()}
+    for title, kernel in (("calling binary /bin/cat on the same image", "none"), ("calling binary /usr/bin/cat on the same image", "alert")):
+        doc, ev = yaml.safe_load(cases[title]["text"]), cases[title]["events"][0]
+        assert ev["process"] == "/bin/cat" and kl.sim_verdict(doc, ev) != kernel
+        assert kl.cause_of(doc, ev, "", kl.sim_verdict(doc, ev), kernel, [], "/usr/bin/cat").startswith("binary path resolution")
+        assert kl.cause_of(doc, ev, "", kl.sim_verdict(doc, ev), kernel, []) == "unexplained"
 
 
 def test_sample_covers_every_hook_in_audit_and_enforcement():

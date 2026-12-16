@@ -111,7 +111,8 @@ struct run {
   volatile int32_t prep_err;
   uint32_t pad[5];
   char resolved[448];         /* the path the kernel resolves for the target */
-  char note[512];
+  char exe[256];              /* the actor's own executable as the kernel resolves it (what matchBinaries sees) */
+  char note[256];
 };
 struct shm { struct head h; struct run r[MAX_RUNS]; };
 struct spec { char token[64], process[256], kind[32], a[512], b[64]; };
@@ -197,6 +198,8 @@ static int actor(const char *shm, int i, const char *token, const char *kind, co
   char dir[128], old[160];
   snprintf(dir, sizeof dir, "/mnt/ts-%s", token);
   snprintf(old, sizeof old, "%s/old", dir);
+  ssize_t xn = readlink("/proc/self/exe", r->exe, sizeof r->exe - 1);
+  if (xn > 0) r->exe[xn] = 0;
   r->up = 1;
   while (!r->prep) nap();
 
@@ -331,7 +334,7 @@ static int serve(void) {
   for (unsigned i = 0; i < n; i++) {
     ls[i] = -1;
     if (!is(&SP[i], "connect")) continue;
-    if (add_addr(SP[i].a, i)) snprintf(S->r[i].note, 512, "address: %s", strerror(errno));
+    if (add_addr(SP[i].a, i)) snprintf(S->r[i].note, sizeof S->r[i].note, "address: %s", strerror(errno));
     int s = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(atoi(SP[i].b))};
     inet_pton(AF_INET, SP[i].a, &a.sin_addr);
@@ -339,7 +342,7 @@ static int serve(void) {
     else ls[i] = s;
   }
   for (unsigned i = 0; i < n; i++)
-    if (install(SP[i].process)) snprintf(S->r[i].note, 512, "install %.200s: %s", SP[i].process, strerror(errno));
+    if (install(SP[i].process)) snprintf(S->r[i].note, sizeof S->r[i].note, "install %.200s: %s", SP[i].process, strerror(errno));
   for (unsigned i = 0; i < n; i++) {
     char num[16];
     snprintf(num, sizeof num, "%u", i);
@@ -436,7 +439,8 @@ def decode_run(raw: bytes) -> dict[str, Any]:
     up, prep, prepped, go, done, ret, err, reaped, wstatus, effect, prep_err = struct.unpack_from("<5I2iIiIi", raw, 0)
     text = lambda a, b: raw[a:b].split(b"\0", 1)[0].decode("utf-8", "replace")  # noqa: E731
     return {"up": up, "prepped": prepped, "go": go, "done": done, "ret": ret, "errno": err, "reaped": reaped, "wstatus": wstatus,
-            "effect": {0: None, 1: False, 2: True}[effect], "prep_err": prep_err, "resolved": text(64, 512), "note": text(512, 1024)}
+            "effect": {0: None, 1: False, 2: True}[effect], "prep_err": prep_err, "resolved": text(64, 512), "exe": text(512, 768),
+            "note": text(768, 1024)}
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -518,12 +522,18 @@ def sim_verdict(doc: dict[str, Any], ev: dict[str, Any]) -> str:
         return "unsupported"
 
 
-def cause_of(doc: dict[str, Any], ev: dict[str, Any], resolved: str, sim: str, kernel: str, actions: list[str]) -> str:
+def cause_of(doc: dict[str, Any], ev: dict[str, Any], resolved: str, sim: str, kernel: str, actions: list[str], exe: str = "") -> str:
     """Name the cause of a disagreement when it can be derived mechanically, else say so."""
     if ev["t"] == "file_mmap":
         return "mmap: the file was read through a memory mapping, which never reaches security_file_permission"
-    if resolved and resolved != ev.get("path") and sim_verdict(doc, as_kernel_sees(ev, resolved)) == kernel:
+    path_moved = bool(resolved) and resolved != ev.get("path")
+    binary_moved = bool(exe) and exe != ev["process"]
+    if path_moved and sim_verdict(doc, as_kernel_sees(ev, resolved)) == kernel:
         return f"path resolution: {ev['path']} is {resolved} to the kernel"
+    if binary_moved and sim_verdict(doc, dict(ev, process=exe)) == kernel:
+        return f"binary path resolution: matchBinaries sees {exe} for a process started as {ev['process']}"
+    if path_moved and binary_moved and sim_verdict(doc, as_kernel_sees(dict(ev, process=exe), resolved)) == kernel:
+        return f"path and binary resolution: {ev['path']} is {resolved} and {ev['process']} is {exe} to the kernel"
     if kernel == "block" and not actions:
         return "blocked, but Tetragon reported no event for this actor"
     if RANK[kernel] < RANK[sim] and actions:
@@ -994,12 +1004,14 @@ def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> 
             row["effect"] = m["effect"]
         if m["resolved"] and m["resolved"] != ev.get("path"):
             row["resolved_path"] = m["resolved"]
+        if m["exe"] and m["exe"] != ev["process"]:
+            row["resolved_process"] = m["exe"]
         if token not in stream.exits:
             row["no_exit_event"] = True
         if kernel is None:
             row["why"] = why_not(control, c, m, measured)
         elif kernel != sim and sim != "unsupported":
-            row["cause"] = cause_of(doc, ev, m["resolved"], sim, kernel, actions)
+            row["cause"] = cause_of(doc, ev, m["resolved"], sim, kernel, actions, m["exe"])
             row["tetragon_raw"] = evs[:3]
         rows.append(row)
     return dict(out, loaded=True, state=state, seconds=round(time.time() - t0, 1), all_exits_seen=seen_all, events=rows)
