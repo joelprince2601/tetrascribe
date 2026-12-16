@@ -921,8 +921,11 @@ def wait_settled(name: str, timeout: float = 120) -> str | None:
 
 
 def tetragon_probes() -> dict[str, str]:
-    """`tetra probe`: which BPF features this kernel gives Tetragon (override_return, fmodret, kprobe_multi, ...)."""
-    _, out = tetra("probe")
+    """`tetra probe`: which BPF features this kernel gives Tetragon (override_return, fmodret, kprobe_multi, ...).
+    It tests the kernel from where tetra runs, so it runs inside the agent's container: through nsenter it answered
+    false for every feature, override_return included, in a run that used Override 161 times (run 49725843050).
+    Only called while no policy is loaded."""
+    _, out = sh(Agent.KUBECTL + ["probe"], timeout=60)
     return {k.strip(): v.strip() for k, _, v in (line.partition(":") for line in out.splitlines()) if v.strip() in ("true", "false")}
 
 
@@ -1103,7 +1106,10 @@ def run_policy(idx: int, item: dict[str, Any], batch: Batch, stream: Events) -> 
     if not ok:
         return dict(out, loaded=False, load_error=f"Tetragon: {state}", events=[])
     if broken:  # a side effect of the policy only if the cluster works again once it is gone
-        out["control_plane"] = {"while_loaded": broken, "after_delete": control_plane()}
+        t1 = time.time()
+        again = wait_for(lambda: not control_plane(), 90, 2)
+        out["control_plane"] = {"while_loaded": broken, "after_delete": [] if again else control_plane(),
+                                "seconds_until_it_worked_again": round(time.time() - t1, 1) if again else None}
     batch.collect(idx)
 
     rows = []
