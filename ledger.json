@@ -668,7 +668,7 @@
       "kind": "run",
       "stage": "autoscientist_v3",
       "estimated_credits": null,
-      "actual_credits": null,
+      "actual_credits": 41.14,
       "balance_before": 863.7387,
       "balance_after_launch": 822.7387,
       "launch_charge": 41.0,
@@ -699,7 +699,11 @@
         "prompt": "prompt",
         "completion": "completion"
       },
-      "id": "b1c484a1-b69b-4f9d-b0ee-f2adf9b75c77"
+      "id": "b1c484a1-b69b-4f9d-b0ee-f2adf9b75c77",
+      "balance_after": 737.901619,
+      "actual_basis": "balance_diff minus 84.7 launched by 2 overlapping runs",
+      "settled_at": "2026-12-16T22:47:54",
+      "settled_t": 1797441474.4173658
     },
     {
       "kind": "run",
@@ -746,7 +750,7 @@
       "kind": "run",
       "stage": "autoscientist_v3_9b",
       "estimated_credits": null,
-      "actual_credits": null,
+      "actual_credits": 41.0,
       "balance_before": 781.7387,
       "balance_after_launch": 740.7387,
       "launch_charge": 41.0,
@@ -777,7 +781,11 @@
         "prompt": "prompt",
         "completion": "completion"
       },
-      "id": "e98835bf-0c47-4c60-a73c-afc2f398803f"
+      "id": "e98835bf-0c47-4c60-a73c-afc2f398803f",
+      "balance_after": 737.901619,
+      "actual_basis": "balance_diff minus 2.84 launched by 2 overlapping runs",
+      "settled_at": "2026-12-16T22:54:52",
+      "settled_t": 1797441892.9772758
     }
   ]
 }
