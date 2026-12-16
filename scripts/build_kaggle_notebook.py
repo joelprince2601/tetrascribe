@@ -248,6 +248,13 @@ if not bin_dir.exists():
 for f in bin_dir.rglob("*"):
     if f.is_file():
         f.chmod(0o755)
+# Kaggle's unpacking turns the archive's symlinks (libllama.so.1 -> libllama.so.1.1.1, ...) into empty stubs: relink them
+for stub in [f for f in bin_dir.rglob("lib*.so*") if not f.is_symlink() and f.stat().st_size < 1024]:
+    real = max((g for g in stub.parent.glob(stub.name + ".*") if not g.is_symlink() and g.stat().st_size >= 1024),
+               key=lambda g: len(g.name), default=None)
+    if real:
+        stub.unlink()
+        stub.symlink_to(real.name)
 server_bin = next(bin_dir.rglob("llama-server"))
 env = {**os.environ, "LD_LIBRARY_PATH": str(server_bin.parent)}
 server = subprocess.Popen([str(server_bin), "-m", str(base), "--lora", str(lora), "-c", "4096", "-np", "1", "-t", str(os.cpu_count()),
