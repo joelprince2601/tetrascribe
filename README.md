@@ -461,7 +461,7 @@ gh run download <run-id> -n eval-merged -D outputs && python -m tetrascribe.eval
 **Or on Kaggle, offline.** [notebooks/kaggle/tetrascribe_kaggle.ipynb](notebooks/kaggle/tetrascribe_kaggle.ipynb) runs on
 Kaggle's free CPU with no internet, from two Kaggle datasets: `joelprince1/tetrascribe-data` (test sets, every raw output,
 the code) and `joelprince1/tetrascribe-runtime` (the pinned base GGUF and llama.cpp build). It re-scores all 7,170 outputs
-in 15 seconds and matches the published report cell for cell, runs the verifier on a good and a dangerous policy, then
+in 16 seconds and matches the published report cell for cell, runs the verifier on a good and a dangerous policy, then
 serves iteration 2 and answers five test requests, two of them blind adversarial: all five answers are byte-identical to
 the evaluation outputs from the GitHub runners ([transcript of the run](release/kaggle_run.txt)). The notebook is
 private for now: Kaggle refuses to publish notebooks from an account without phone verification.

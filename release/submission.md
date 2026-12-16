@@ -106,7 +106,7 @@ Where it is not better, stated plainly:
   re-scores offline.
 - Reruns on other machines match the runners. On a laptop, 405 of 420 outputs are byte-identical and 414 get the same
   verdict (Intel laptop against AMD EPYC runners). On Kaggle's free CPU, offline, the notebook re-scores all 7,170 outputs
-  in 15 seconds with 0 differences from the published report, and 5 of 5 live answers from iteration 2 are byte-identical.
+  in 16 seconds with 0 differences from the published report, and 5 of 5 live answers from iteration 2 are byte-identical.
 - The model card's transformers snippet runs in CI as well, and its answer is checked by the verifier.
 - Every raw output of every arm is committed and browsable in the results explorer.
 
