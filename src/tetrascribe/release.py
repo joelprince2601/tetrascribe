@@ -117,13 +117,29 @@ def main() -> None:
     tag = args.model.split("/")[-1].lower()
     st = _load(STATE, {})
     run = next((st[k] for k in ("autoscientist", "autoscientist_pilot") if k in st and str(st[k].get("model", "")).split("/")[-1].lower() == tag), {})
+    ckpt = ROOT / "checkpoints" / "autoscientist"
+    ev = _load(REL / f"eval_{tag}.json", {})
+    v2_wins = bool(((ev.get("analyses") or {}).get("v2_decision") or {}).get("v2_replaces_v1"))
+    iteration_note = ""
+    if v2_wins and "autoscientist_v2" in st:
+        v1 = run
+        run, ckpt = st["autoscientist_v2"], ROOT / "checkpoints" / "autoscientist_v2"
+        iteration_note = (f"This is iteration 2 (AutoScientist run `{run.get('run_id')}`, 8,201 rows: iteration 1's 7,446 plus "
+                          "Invent rows for embedded instructions and for refusals). It replaced iteration 1 (run "
+                          f"`{v1.get('run_id')}`) only because it met all three conditions pre-registered in "
+                          "[release/v2_preregistration.md]({github_url}/blob/main/release/v2_preregistration.md); iteration 1 "
+                          "stays available at the `v1` tag of this repo.")
+    elif "autoscientist_v2" in st and ev.get("tuned_v2"):
+        iteration_note = ("Iteration 2 (AutoScientist run `" + str(st["autoscientist_v2"].get("run_id")) + "`) was trained and "
+                          "evaluated but did not meet the pre-registered rule in [release/v2_preregistration.md]({github_url}/blob/main/release/v2_preregistration.md), "
+                          "so this card's adapter is iteration 1; iteration 2 is on the `v2` branch of this repo.")
     gemma = "gemma" in tag
     fill = {
         "license_id": "gemma" if gemma else "apache-2.0", "base_model": args.model, "model_tag": tag,
         "base_model_note": "Gemma Terms of Use apply" if gemma else "Apache-2.0",
         "as_run_id": run.get("run_id", "not run yet"), "best_win_rate": run.get("best_win_rate", "n/a"),
         "hf_model": args.hf_model, "hf_dataset": args.hf_dataset, "github_url": args.github, "hf_space": args.hf_space,
-        "eval_tables": eval_tables(tag), "adapter_details": adapter_details(ROOT / "checkpoints" / "autoscientist"), "data_summary": data_summary(), "adaption_ids": adaption_table(),
+        "eval_tables": eval_tables(tag), "adapter_details": adapter_details(ckpt), "iteration_note": ("\n- " + iteration_note.replace("{github_url}", args.github)) if iteration_note else "", "data_summary": data_summary(), "adaption_ids": adaption_table(),
         "license_text": GEMMA_TERMS if gemma else QWEN_TERMS.format(base=args.model),
     }
     card = (REL / "templates" / "model_card.md").read_text(encoding="utf-8").format(**fill)

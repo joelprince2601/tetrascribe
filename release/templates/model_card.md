@@ -16,7 +16,7 @@ refuses dangerous, underspecified or unsupported requests, and ships with a veri
 applies it.
 
 - Base model: `{base_model}` ({base_model_note})
-- Adapter: LoRA, trained with Adaption AutoScientist (run `{as_run_id}`). {adapter_details}
+- Adapter: LoRA, trained with Adaption AutoScientist (run `{as_run_id}`). {adapter_details}{iteration_note}
 - All numbers on this card come from `{model_tag}`. Results for other base models are reported separately and never mixed.
 
 Try it: [free Colab GPU notebook](https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb). Check any policy in your browser: https://huggingface.co/spaces/{hf_space}. Every evaluation output: https://joelprince2601.github.io/tetrascribe/
