@@ -31,3 +31,6 @@ Policy Correctness@1 = valid (syntax, CRD schema, catalog) AND every replayed tr
 | arm | bn | es | hi | ta |
 |---|---|---|---|---|
 | gold | 100.0 [92.7, 100.0] | 100.0 [93.1, 100.0] | 100.0 [93.1, 100.0] | 100.0 [93.1, 100.0] |
+- iteration 3, tuned_v3 (Qwen/Qwen3.5-4B): run id `b1c484a1-b69b-4f9d-b0ee-f2adf9b75c77`, best_win_rate 0.683, 193.4 min, 41.14 credits
+- iteration 3, tuned_mini (Qwen/Qwen3.5-2B): run id `35d6a49f-6547-4d43-8a9a-fc3407778534`, best_win_rate 0.7324, 40.9 min, 43.7 credits
+- iteration 3, tuned_9b (Qwen/Qwen3.5-9B): run id `e98835bf-0c47-4c60-a73c-afc2f398803f`, best_win_rate 0.5833, 192.6 min, 41.0 credits

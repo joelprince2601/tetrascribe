@@ -960,5 +960,28 @@
         "fn": 0
       }
     }
+  },
+  "autoscientist_v3": {
+    "tuned_v3": {
+      "run_id": "b1c484a1-b69b-4f9d-b0ee-f2adf9b75c77",
+      "model": "Qwen/Qwen3.5-4B",
+      "best_win_rate": 0.683,
+      "wall_clock_minutes": 193.4,
+      "actual_credits": 41.14
+    },
+    "tuned_mini": {
+      "run_id": "35d6a49f-6547-4d43-8a9a-fc3407778534",
+      "model": "Qwen/Qwen3.5-2B",
+      "best_win_rate": 0.7324,
+      "wall_clock_minutes": 40.9,
+      "actual_credits": 43.7
+    },
+    "tuned_9b": {
+      "run_id": "e98835bf-0c47-4c60-a73c-afc2f398803f",
+      "model": "Qwen/Qwen3.5-9B",
+      "best_win_rate": 0.5833,
+      "wall_clock_minutes": 192.6,
+      "actual_credits": 41.0
+    }
   }
 }

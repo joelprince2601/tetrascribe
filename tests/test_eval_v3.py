@@ -151,7 +151,8 @@ def test_iteration_3_data_moves_no_published_number(scored, released, tmp_path, 
     _write_jsonl(eval_dir / "t9.jsonl", t9)
     out8 = _t8_outputs(t8)
 
-    res = {a: dict(v) for a, v in scored.items()}
+    # real outputs give T1 to T7 only: the T8 and T9 here are synthetic, so real T8/T9 outputs (the 9B's) stay out
+    res = {a: {s: v for s, v in sets_.items() if s in FROZEN} for a, sets_ in scored.items()}
     v2 = scored["tuned_v2"]
     res["tuned_v3"] = {"t1": [dict(x, arm="tuned_v3") for i, x in enumerate(v2["t1"]) if i % 20]}
     res["tuned_mini"] = {"t1": [dict(x, arm="tuned_mini") for x in v2["t1"][::2]]}
@@ -197,7 +198,10 @@ def test_iteration_3_data_moves_no_published_number(scored, released, tmp_path, 
     assert t1["n"] == 285 and t1["base_items"] == 300 and t1["broken"] == 0
     assert t1["after"]["k"] == 285 and t1["fixed"] == 285 - t1["before"]["k"] > 0
     assert rep["sets"]["t2"]["diff_pp"] == 0.0 and "headline" in rep
-    assert set(summary["analyses"]["answered_only_vs_frontier_fewshot"]) == {"tuned", "tuned_v2", "tuned_v3", "tuned_mini"}
+    # every iteration-3 arm with outputs on disk (the 9B and the Amendment 3 runs join as they are scored)
+    want_ao = {"tuned", "tuned_v2"} | {a for a in analyses_v3.NEW_TUNED_ARMS if a in res}
+    assert {"tuned_v3", "tuned_mini"} <= want_ao
+    assert set(summary["analyses"]["answered_only_vs_frontier_fewshot"]) == want_ao
     text = "\n".join(lines)
     for heading in ("## T8: blind requests for iteration 3", "## T9 by language", "## One repair round",
                     "**Release arm: tuned_v2.**"):

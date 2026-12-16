@@ -135,6 +135,8 @@ def repair_rounds(res: dict[str, dict[str, list[dict]]], repairs: dict[str, dict
             if not ids:
                 continue
             entry["sets"][s] = dict(_paired(before, after, ids), base_items=len(before))
+            if s == "t8":  # refusals, injections and parts after the repair round, on the same items
+                entry["t8_parts"] = t8_parts([after[i] for i in ids])
             if s in HEADLINE_SETS:  # item ids carry their set (t1-0000), so pooling cannot collide
                 head_b.update({i: before[i] for i in ids})
                 head_a.update({i: after[i] for i in ids})

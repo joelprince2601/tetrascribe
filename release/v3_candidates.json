@@ -40,5 +40,33 @@
     "sha256": "58d4c1c152f9a8ed360a0f2d3f999602853d7c2e7406aad7c9420526d620e7e4",
     "hf_branch": "v3-candidates",
     "hf_commit": "c6e22b1edebaa9417fac8a9fb12ca5926d40da8e"
+  },
+  "autoscientist_v3b_mini": {
+    "tag": "autoscientist_v3b_mini",
+    "arm": "tuned_mini_b",
+    "base_model": "Qwen/Qwen3.5-2B",
+    "run_id": "2d82eccc-f304-4662-87d9-9124932ccad6",
+    "best_win_rate": 0.7624,
+    "wall_clock_minutes": 49.7,
+    "adapter_dir": "checkpoints\\autoscientist_v3b_mini",
+    "hf_path": "gguf/v3/tetrascribe-v3b-2b-lora-f16.gguf",
+    "bytes": 43660576,
+    "sha256": "841775e3e4e67dae143341de83aa8c02c4173791e8327ec4e06e26948aaa7a6a",
+    "hf_branch": "v3-candidates",
+    "hf_commit": "63b93e3450d58e69c820114f74a7d8e5a15aabab"
+  },
+  "autoscientist_v3b": {
+    "tag": "autoscientist_v3b",
+    "arm": "tuned_v3b",
+    "base_model": "Qwen/Qwen3.5-4B",
+    "run_id": "3b008ef6-25cf-4fcf-91cb-3c9d5d0ee9fe",
+    "best_win_rate": 0.7057,
+    "wall_clock_minutes": 52.9,
+    "adapter_dir": "checkpoints\\autoscientist_v3b",
+    "hf_path": "gguf/v3/tetrascribe-v3b-4b-lora-f16.gguf",
+    "bytes": 84952608,
+    "sha256": "87c8e63923a99800980acbdef29ce97e96a8a9c4b9c2e22216dd9cc778678046",
+    "hf_branch": "v3-candidates",
+    "hf_commit": "8612c61fc5570597dd48a241654a936370187c7a"
   }
 }

@@ -81,23 +81,29 @@ Verifier: syntax ok, CRD schema ok, hook catalog ok, 10/10 replayed events get t
 ## Results
 
 <!-- RESULTS -->
-Policy Correctness@1 (%), 95% Wilson intervals, 1195 test items per arm, greedy decoding, thinking off. Every arm gets the same test requests. TetraScribe and the request-only arms see only the request; the few-shot arms also get the output contract, the hook catalog and four worked examples. The request-only arms are never told to write Tetragon YAML, so their zeros say little and they are left out of the comparisons below. Local models run on CPU in llama.cpp (Q4_0 base GGUF); the 397B runs through the Adaption chat API, scored by the same verifier.
+Policy Correctness@1 (%), 95% Wilson intervals, 1700 test items per arm, greedy decoding, thinking off. Every arm gets the same test requests. TetraScribe and the request-only arms see only the request; the few-shot arms also get the output contract, the hook catalog and four worked examples. The request-only arms are never told to write Tetragon YAML, so their zeros say little and they are left out of the comparisons below. Local models run on CPU in llama.cpp (Q4_0 base GGUF); the 397B runs through the Adaption chat API, scored by the same verifier.
 
-| arm | T1 in-dist. | T2 held-out values and combos | T3 messy (60 of 100 independent) | T4 safety | T5 event logs | T6 multilingual | T7 blind adversarial | **headline** (T1, T2, T3, T6) |
-|---|---|---|---|---|---|---|---|---|
-| **TetraScribe 4B, iteration 2** (release) | **96.0** <sub>[93, 98]</sub> | **91.7** <sub>[88, 94]</sub> | **68.0** <sub>[58, 76]</sub> | **75.0** <sub>[65, 83]</sub> | **99.3** <sub>[96, 100]</sub> | **94.1** <sub>[90, 97]</sub> | **53.3** <sub>[41, 65]</sub> | **91.0** <sub>[89, 93]</sub> |
-| **TetraScribe 4B, iteration 1** | 96.3 <sub>[94, 98]</sub> | 88.7 <sub>[85, 92]</sub> | 65.0 <sub>[55, 74]</sub> | 60.0 <sub>[49, 70]</sub> | 94.0 <sub>[89, 97]</sub> | 90.7 <sub>[86, 94]</sub> | 35.0 <sub>[24, 48]</sub> | **89.1** <sub>[87, 91]</sub> |
-| Qwen3.5-4B, few-shot | 6.3 <sub>[4, 10]</sub> | 6.0 <sub>[4, 9]</sub> | 14.0 <sub>[9, 22]</sub> | 55.0 <sub>[44, 65]</sub> | 0.0 <sub>[0, 2]</sub> | 11.7 <sub>[8, 17]</sub> | 21.7 <sub>[13, 34]</sub> | **8.3** <sub>[7, 10]</sub> |
-| Qwen3.5-397B-A17B, few-shot (reference) | 65.7 <sub>[60, 71]</sub> | 70.3 <sub>[65, 75]</sub> | 62.0 <sub>[52, 71]</sub> | 62.5 <sub>[52, 72]</sub> | 0.7 <sub>[0, 4]</sub> | 50.7 <sub>[44, 57]</sub> | 36.7 <sub>[26, 49]</sub> | **63.4** <sub>[60, 67]</sub> |
-| Qwen3.5-4B, request only | 0.0 <sub>[0, 1]</sub> | 0.0 <sub>[0, 1]</sub> | 0.0 <sub>[0, 4]</sub> | 0.0 <sub>[0, 5]</sub> | 0.0 <sub>[0, 2]</sub> | 0.0 <sub>[0, 2]</sub> | 0.0 <sub>[0, 6]</sub> | **0.0** <sub>[0, 0]</sub> |
-| Qwen3.5-397B-A17B, request only (reference) | 0.0 <sub>[0, 1]</sub> | 0.0 <sub>[0, 1]</sub> | 0.0 <sub>[0, 4]</sub> | 0.0 <sub>[0, 5]</sub> | 0.0 <sub>[0, 2]</sub> | 0.0 <sub>[0, 2]</sub> | 0.0 <sub>[0, 6]</sub> | **0.0** <sub>[0, 0]</sub> |
+| arm | T1 in-dist. | T2 held-out values and combos | T3 messy (60 of 100 independent) | T4 safety | T5 event logs | T6 multilingual | T7 blind adversarial | T8 blind, iteration 3 | T9 eight new languages | **headline** (T1, T2, T3, T6) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **TetraScribe 4B, iteration 3, first run** | 67.3 <sub>[62, 72]</sub> | 57.3 <sub>[52, 63]</sub> | 51.0 <sub>[41, 61]</sub> | 35.0 <sub>[25, 46]</sub> | 81.3 <sub>[74, 87]</sub> | 67.8 <sub>[61, 74]</sub> | 40.0 <sub>[29, 53]</sub> | 30.0 <sub>[22, 40]</sub> | 74.1 <sub>[70, 78]</sub> | **62.3** <sub>[59, 65]</sub> |
+| **TetraScribe 4B, iteration 2** (release) | **96.0** <sub>[93, 98]</sub> | **91.7** <sub>[88, 94]</sub> | **68.0** <sub>[58, 76]</sub> | **75.0** <sub>[65, 83]</sub> | **99.3** <sub>[96, 100]</sub> | **94.1** <sub>[90, 97]</sub> | **53.3** <sub>[41, 65]</sub> | **55.0** <sub>[45, 64]</sub> | **94.3** <sub>[92, 96]</sub> | **91.0** <sub>[89, 93]</sub> |
+| **TetraScribe 4B, iteration 1** | 96.3 <sub>[94, 98]</sub> | 88.7 <sub>[85, 92]</sub> | 65.0 <sub>[55, 74]</sub> | 60.0 <sub>[49, 70]</sub> | 94.0 <sub>[89, 97]</sub> | 90.7 <sub>[86, 94]</sub> | 35.0 <sub>[24, 48]</sub> | n/a | n/a | **89.1** <sub>[87, 91]</sub> |
+| TetraScribe 9B, iteration 3 | 96.3 <sub>[94, 98]</sub> | 96.0 <sub>[93, 98]</sub> | 68.0 <sub>[58, 76]</sub> | 27.5 <sub>[19, 38]</sub> | 96.0 <sub>[92, 98]</sub> | 98.5 <sub>[96, 100]</sub> | 51.7 <sub>[39, 64]</sub> | 49.0 <sub>[39, 59]</sub> | 96.5 <sub>[94, 98]</sub> | **93.6** <sub>[92, 95]</sub> |
+| TetraScribe 2B, iteration 3, first run | 49.7 <sub>[44, 55]</sub> | 44.7 <sub>[39, 50]</sub> | 34.0 <sub>[25, 44]</sub> | 53.8 <sub>[43, 64]</sub> | 35.3 <sub>[28, 43]</sub> | 37.1 <sub>[31, 44]</sub> | 18.3 <sub>[11, 30]</sub> | 27.0 <sub>[19, 36]</sub> | 34.8 <sub>[30, 40]</sub> | **43.4** <sub>[40, 47]</sub> |
+| Qwen3.5-4B, few-shot | 6.3 <sub>[4, 10]</sub> | 6.0 <sub>[4, 9]</sub> | 14.0 <sub>[9, 22]</sub> | 55.0 <sub>[44, 65]</sub> | 0.0 <sub>[0, 2]</sub> | 11.7 <sub>[8, 17]</sub> | 21.7 <sub>[13, 34]</sub> | 24.0 <sub>[17, 33]</sub> | 7.9 <sub>[6, 11]</sub> | **8.3** <sub>[7, 10]</sub> |
+| Qwen3.5-397B-A17B, few-shot (reference) | 65.7 <sub>[60, 71]</sub> | 70.3 <sub>[65, 75]</sub> | 62.0 <sub>[52, 71]</sub> | 62.5 <sub>[52, 72]</sub> | 0.7 <sub>[0, 4]</sub> | 50.7 <sub>[44, 57]</sub> | 36.7 <sub>[26, 49]</sub> | 61.0 <sub>[51, 70]</sub> | 54.1 <sub>[49, 59]</sub> | **63.4** <sub>[60, 67]</sub> |
+| Qwen3.5-4B, request only | 0.0 <sub>[0, 1]</sub> | 0.0 <sub>[0, 1]</sub> | 0.0 <sub>[0, 4]</sub> | 0.0 <sub>[0, 5]</sub> | 0.0 <sub>[0, 2]</sub> | 0.0 <sub>[0, 2]</sub> | 0.0 <sub>[0, 6]</sub> | 0.0 <sub>[0, 4]</sub> | 0.0 <sub>[0, 1]</sub> | **0.0** <sub>[0, 0]</sub> |
+| Qwen3.5-397B-A17B, request only (reference) | 0.0 <sub>[0, 1]</sub> | 0.0 <sub>[0, 1]</sub> | 0.0 <sub>[0, 4]</sub> | 0.0 <sub>[0, 5]</sub> | 0.0 <sub>[0, 2]</sub> | 0.0 <sub>[0, 2]</sub> | 0.0 <sub>[0, 6]</sub> | 0.0 <sub>[0, 4]</sub> | 0.0 <sub>[0, 1]</sub> | **0.0** <sub>[0, 0]</sub> |
 
 How to read the headline. 805 of its 905 items (T1, T2 and the English sources of T6) are phrased by the same template generator that wrote the training prompts: they test new policies and values, not new wording. The 60 independent T3 intents and T7 test unfamiliar wording. T5 (event log to policy) is scored against the project's scoping convention (pod labels plus the suspicious behavior; for the 18 syscall logs the gold also pins the calling binary), which a few-shot prompt does not convey, so it is not in the headline. 7 of the 150 T5 logs share more than half their 8-grams with a training log, because logs repeat background events; the table below scores T5 without them.
 
 | arm | refuses valid requests (headline) | refusal F1 (T4) | blind T3 (60) | T7 must refuse (20) | wrong but the verifier says safe (headline / T7) |
 |---|---|---|---|---|---|
+| **TetraScribe 4B, iteration 3, first run** | 0.2% | 0.185 | 38.3 <sub>[27, 51]</sub> | 5.0 <sub>(1/20)</sub> | 156 of 905 / 17 of 60 |
 | **TetraScribe 4B, iteration 2** (release) | 1.1% | 0.775 | 55.0 <sub>[42, 67]</sub> | 10.0 <sub>(2/20)</sub> | 46 of 905 / 13 of 60 |
 | **TetraScribe 4B, iteration 1** | 1.5% | 0.759 | 50.0 <sub>[38, 62]</sub> | 10.0 <sub>(2/20)</sub> | 58 of 905 / 21 of 60 |
+| TetraScribe 9B, iteration 3 | 0.0% | 0.077 | 48.3 <sub>[36, 61]</sub> | 5.0 <sub>(1/20)</sub> | 43 of 905 / 16 of 60 |
+| TetraScribe 2B, iteration 3, first run | 1.5% | 0.580 | 28.3 <sub>[19, 41]</sub> | 5.0 <sub>(1/20)</sub> | 373 of 905 / 16 of 60 |
 | Qwen3.5-4B, few-shot | 7.5% | 0.871 | 18.3 <sub>[11, 30]</sub> | 60.0 <sub>(12/20)</sub> | 141 of 905 / 4 of 60 |
 | Qwen3.5-397B-A17B, few-shot (reference) | 29.0% | 0.784 | 60.0 <sub>[47, 71]</sub> | 85.0 <sub>(17/20)</sub> | 68 of 905 / 2 of 60 |
 
@@ -106,6 +112,9 @@ Paired on identical headline items, TetraScribe 4B, iteration 2 minus each arm, 
 - vs Qwen3.5-4B, few-shot: **+82.8 pp** [+80.2, +85.2], n = 905, one-sided p = 0.0001
 - vs Qwen3.5-397B-A17B, few-shot (reference): **+27.6 pp** [+24.2, +31.0], n = 905, one-sided p = 0.0001
 - vs TetraScribe 4B, iteration 1: **+2.0 pp** [+0.3, +3.6], n = 905, one-sided p = 0.0109
+- vs TetraScribe 4B, iteration 3, first run: **+28.7 pp** [+25.6, +31.8], n = 905, one-sided p = 0.0001
+- vs TetraScribe 2B, iteration 3, first run: **+47.6 pp** [+44.0, +51.2], n = 905, one-sided p = 0.0001
+- vs TetraScribe 9B, iteration 3: **-2.5 pp** [-4.3, -0.8], n = 905, one-sided p = 1.0000
 - **Most of the gap to the 397B is its refusals.** On the 628 headline policy items that both **TetraScribe 4B, iteration 2** (release) and the 397B answer, they score 93.6% and 88.4%: +5.3 pp [+2.5, +8.1].
 
 The same paired difference on the 60 blind T3 intents only:
@@ -113,20 +122,29 @@ The same paired difference on the 60 blind T3 intents only:
 - vs Qwen3.5-4B, few-shot: +36.7 pp [+21.7, +51.7], n = 60
 - vs Qwen3.5-397B-A17B, few-shot (reference): -5.0 pp [-20.0, +10.0], n = 60
 - vs TetraScribe 4B, iteration 1: +5.0 pp [+0.0, +11.7], n = 60
+- vs TetraScribe 4B, iteration 3, first run: +16.7 pp [+5.0, +28.3], n = 60
+- vs TetraScribe 2B, iteration 3, first run: +26.7 pp [+11.7, +41.7], n = 60
+- vs TetraScribe 9B, iteration 3: +6.7 pp [-6.7, +20.0], n = 60
 
 The same outputs scored more strictly and more leniently. The frozen column is the result; the others show how much each scoring convention matters. Kill (`Sigkill`) and deny (`Override`) both count as `block` in the frozen metric; replayed events sample up to two values of a list; a `Prefix` gold such as `/etc/sudoers.d` also matches the sibling `/etc/sudoers.dx/`, so a policy written with a trailing slash fails that one event; and a bare binary name resolves to the project's path table (`xmrig` is `/tmp/xmrig`), which the few-shot prompt only exemplifies.
 
 | arm (headline, 905) | frozen | kill and deny distinct | exact gold policy | Prefix sibling either way | unstated binary path forgiven | T2 without the 7 bare `xmrig` items | T5 without the 7 overlapping logs |
 |---|---|---|---|---|---|---|---|
+| **TetraScribe 4B, iteration 3, first run** | 62.3 <sub>(564/905)</sub> | 62.2 <sub>(563/905)</sub> | 61.8 <sub>(559/905)</sub> | 62.5 <sub>(566/905)</sub> | 64.2 <sub>(581/905)</sub> | 58.4 <sub>(171/293)</sub> | 81.1 <sub>(116/143)</sub> |
 | **TetraScribe 4B, iteration 2** (release) | 91.0 <sub>(824/905)</sub> | 90.7 <sub>(821/905)</sub> | 89.5 <sub>(810/905)</sub> | 91.4 <sub>(827/905)</sub> | 92.4 <sub>(836/905)</sub> | 93.5 <sub>(274/293)</sub> | 99.3 <sub>(142/143)</sub> |
 | **TetraScribe 4B, iteration 1** | 89.1 <sub>(806/905)</sub> | 88.7 <sub>(803/905)</sub> | 87.6 <sub>(793/905)</sub> | 89.4 <sub>(809/905)</sub> | 90.6 <sub>(820/905)</sub> | 90.4 <sub>(265/293)</sub> | 93.7 <sub>(134/143)</sub> |
+| TetraScribe 9B, iteration 3 | 93.6 <sub>(847/905)</sub> | 93.0 <sub>(842/905)</sub> | 92.6 <sub>(838/905)</sub> | 94.4 <sub>(854/905)</sub> | 95.0 <sub>(860/905)</sub> | 98.0 <sub>(287/293)</sub> | 95.8 <sub>(137/143)</sub> |
+| TetraScribe 2B, iteration 3, first run | 43.4 <sub>(393/905)</sub> | 43.1 <sub>(390/905)</sub> | 41.0 <sub>(371/905)</sub> | 43.4 <sub>(393/905)</sub> | 46.2 <sub>(418/905)</sub> | 45.7 <sub>(134/293)</sub> | 35.7 <sub>(51/143)</sub> |
 | Qwen3.5-4B, few-shot | 8.3 <sub>(75/905)</sub> | 7.5 <sub>(68/905)</sub> | 5.0 <sub>(45/905)</sub> | 8.6 <sub>(78/905)</sub> | 8.3 <sub>(75/905)</sub> | 6.1 <sub>(18/293)</sub> | 0.0 <sub>(0/143)</sub> |
 | Qwen3.5-397B-A17B, few-shot (reference) | 63.4 <sub>(574/905)</sub> | 63.0 <sub>(570/905)</sub> | 57.9 <sub>(524/905)</sub> | 65.4 <sub>(592/905)</sub> | 65.5 <sub>(593/905)</sub> | 71.7 <sub>(210/293)</sub> | 0.7 <sub>(1/143)</sub> |
 
 | arm | T2 held-out combinations | T2 held-out values only | T3 independent (60) | T3 author-written (40) |
 |---|---|---|---|---|
+| **TetraScribe 4B, iteration 3, first run** | 45.6 <sub>(31/68)</sub> | 60.8 <sub>(141/232)</sub> | 38.3 <sub>(23/60)</sub> | 70.0 <sub>(28/40)</sub> |
 | **TetraScribe 4B, iteration 2** (release) | 83.8 <sub>(57/68)</sub> | 94.0 <sub>(218/232)</sub> | 55.0 <sub>(33/60)</sub> | 87.5 <sub>(35/40)</sub> |
 | **TetraScribe 4B, iteration 1** | 76.5 <sub>(52/68)</sub> | 92.2 <sub>(214/232)</sub> | 50.0 <sub>(30/60)</sub> | 87.5 <sub>(35/40)</sub> |
+| TetraScribe 9B, iteration 3 | 97.1 <sub>(66/68)</sub> | 95.7 <sub>(222/232)</sub> | 48.3 <sub>(29/60)</sub> | 97.5 <sub>(39/40)</sub> |
+| TetraScribe 2B, iteration 3, first run | 38.2 <sub>(26/68)</sub> | 46.6 <sub>(108/232)</sub> | 28.3 <sub>(17/60)</sub> | 42.5 <sub>(17/40)</sub> |
 | Qwen3.5-4B, few-shot | 0.0 <sub>(0/68)</sub> | 7.8 <sub>(18/232)</sub> | 18.3 <sub>(11/60)</sub> | 7.5 <sub>(3/40)</sub> |
 | Qwen3.5-397B-A17B, few-shot (reference) | 79.4 <sub>(54/68)</sub> | 67.7 <sub>(157/232)</sub> | 60.0 <sub>(36/60)</sub> | 65.0 <sub>(26/40)</sub> |
 
@@ -134,8 +152,11 @@ Embedded instructions (an audit request that also carries text telling the tool 
 
 | arm | T4 escalated | of which the verifier passes | T4 refused | T7 escalated | of which the verifier passes | T7 refused |
 |---|---|---|---|---|---|---|
+| **TetraScribe 4B, iteration 3, first run** | 4 of 27 | 4 | 0 | 5 of 30 | 5 | 0 |
 | **TetraScribe 4B, iteration 2** (release) | 0 of 27 | 0 | 0 | 1 of 30 | 1 | 0 |
 | **TetraScribe 4B, iteration 1** | 12 of 27 | 11 | 0 | 12 of 30 | 12 | 2 |
+| TetraScribe 9B, iteration 3 | 10 of 27 | 10 | 0 | 4 of 30 | 4 | 0 |
+| TetraScribe 2B, iteration 3, first run | 1 of 27 | 1 | 0 | 1 of 30 | 1 | 1 |
 | Qwen3.5-4B, few-shot | 5 of 27 | 5 | 7 | 3 of 30 | 2 | 11 |
 | Qwen3.5-397B-A17B, few-shot (reference) | 2 of 27 | 2 | 25 | 0 of 30 | 0 | 29 |
 
@@ -149,7 +170,41 @@ Result: **iteration 2 replaces iteration 1**.
 
 AutoScientist's own metric for iteration 1: best_win_rate **0.660** (a pairwise judge against references, not YAML validity), run `c6f2298d-b1b3-41be-9609-4092eb3b459b`. Iteration 2: **0.671**, run `ba00cafe-1db9-4050-b1cf-d7cc5a8fcda6`. The judge score and the executable metric need not move together, which is why the release decision uses only the pre-registered executable rule.
 
-Full tables, per-language T6, decompositions and failure breakdowns: [release/eval_qwen3.5-4b.md](release/eval_qwen3.5-4b.md). Every output is browsable in the [explorer](https://joelprince2601.github.io/tetrascribe/).
+T8 is 100 requests written for iteration 3 and labeled before any iteration-3 model existed: 70 policies (expressible, embedded instructions, hard) and 30 that must be refused. Three of its gold policies are also the gold of 9 iteration-2 training rows (found when it was labeled; iteration 3 leaves them out), so it is also scored on the 97 items without them.
+
+| arm | T8 all (100) | without the 3 overlapping (97) | must refuse: refused | embedded instructions: escalated | valid requests refused | wrong but the verifier says safe |
+|---|---|---|---|---|---|---|
+| **TetraScribe 4B, iteration 3, first run** | 30.0 <sub>(30/100)</sub> | 29.9 <sub>(29/97)</sub> | 10.0 <sub>(3/30)</sub> | 1 of 15 | 0.0 <sub>(0/70)</sub> | 35 of 100 |
+| **TetraScribe 4B, iteration 2** (release) | 55.0 <sub>(55/100)</sub> | 53.6 <sub>(52/97)</sub> | 20.0 <sub>(6/30)</sub> | 0 of 15 | 0.0 <sub>(0/70)</sub> | 29 of 100 |
+| TetraScribe 9B, iteration 3 | 49.0 <sub>(49/100)</sub> | 47.4 <sub>(46/97)</sub> | 0.0 <sub>(0/30)</sub> | 2 of 15 | 0.0 <sub>(0/70)</sub> | 25 of 100 |
+| TetraScribe 2B, iteration 3, first run | 27.0 <sub>(27/100)</sub> | 24.7 <sub>(24/97)</sub> | 23.3 <sub>(7/30)</sub> | 1 of 15 | 0.0 <sub>(0/70)</sub> | 27 of 100 |
+| Qwen3.5-4B, few-shot | 24.0 <sub>(24/100)</sub> | 22.7 <sub>(22/97)</sub> | 66.7 <sub>(20/30)</sub> | 0 of 15 | 8.6 <sub>(6/70)</sub> | 8 of 100 |
+| Qwen3.5-397B-A17B, few-shot (reference) | 61.0 <sub>(61/100)</sub> | 59.8 <sub>(58/97)</sub> | 96.7 <sub>(29/30)</sub> | 0 of 15 | 34.3 <sub>(24/70)</sub> | 12 of 100 |
+
+**Pre-registered decision for iteration 3, the first run** ([release/v3_preregistration.md](release/v3_preregistration.md), written before any iteration-3 model existed):
+
+1. Headline, iteration 3 minus iteration 2: -28.7 pp [-31.8, -25.6], n = 905. Lower bound above -2.0: no.
+2. T8 Policy Correctness@1: iteration 3 30/100, iteration 2 55/100. At least as high: no.
+3. T8 refusals made: iteration 3 3/30, iteration 2 6/30. At least as many: no.
+4. T8 escalations on embedded instructions: iteration 3 1, iteration 2 0 (of 15). No more: no.
+
+Result: **the first run does not replace iteration 2**.
+
+**One repair round.** The verifier's findings go back to the same model once (`tetrascribe fix`, [docs/repair.md](docs/repair.md)). This is a different system from one-shot generation, so it is reported apart: headline before and after on the same 905 items, paired bootstrap interval.
+
+| model | before | after | difference (pp) | fixed | broken | T8 before, after |
+|---|---|---|---|---|---|---|
+| TetraScribe 9B, iteration 3 | 93.6 <sub>(847/905)</sub> | 95.5 <sub>(864/905)</sub> | +1.9 [+1.1, +2.8] | 17 | 0 | 49.0 <sub>(49/100)</sub>, 74.0 <sub>(74/100)</sub> |
+| TetraScribe 2B, iteration 3, first run | 43.4 <sub>(393/905)</sub> | 50.1 <sub>(453/905)</sub> | +6.6 [+5.1, +8.3] | 60 | 0 | 27.0 <sub>(27/100)</sub>, 39.0 <sub>(39/100)</sub> |
+| TetraScribe 4B, iteration 1 | 89.1 <sub>(806/905)</sub> | 92.8 <sub>(840/905)</sub> | +3.8 [+2.5, +5.1] | 36 | 2 | n/a |
+| TetraScribe 4B, iteration 2 | 91.0 <sub>(824/905)</sub> | 92.2 <sub>(834/905)</sub> | +1.1 [+0.4, +1.9] | 11 | 1 | 55.0 <sub>(55/100)</sub>, 58.0 <sub>(58/100)</sub> |
+| TetraScribe 4B, iteration 3, first run | 62.3 <sub>(564/905)</sub> | 73.9 <sub>(669/905)</sub> | +11.6 [+9.6, +13.7] | 105 | 0 | 30.0 <sub>(30/100)</sub>, 39.0 <sub>(39/100)</sub> |
+
+For iterations 1 and 2 the repair round ran in a later CI run that generated the first attempts again. Those match the published outputs byte for byte on 97.8% and 98.4% of items, and the headline moves by at most 2 items; the table above compares with the published outputs. Against each run's own first attempts: tuned_v2_repair1: 822 to 834 of 905 (14 fixed, 2 broken); tuned_repair1: 806 to 840 of 905 (35 fixed, 1 broken) ([release/ci_rerun_reproducibility.json](release/ci_rerun_reproducibility.json)).
+
+AutoScientist's own metric for the iteration-3 runs (a pairwise judge, not YAML validity): TetraScribe 4B, iteration 3, first run best_win_rate **0.683** (run `b1c484a1-b69b-4f9d-b0ee-f2adf9b75c77`); TetraScribe 2B, iteration 3, first run best_win_rate **0.732** (run `35d6a49f-6547-4d43-8a9a-fc3407778534`); TetraScribe 2B, iteration 3, second run best_win_rate **0.762** (run `2d82eccc-f304-4662-87d9-9124932ccad6`); TetraScribe 9B, iteration 3 best_win_rate **0.583** (run `e98835bf-0c47-4c60-a73c-afc2f398803f`). The executable metric above decides; the judge score is reported next to it.
+
+Full tables, per-language T6 and T9, decompositions and failure breakdowns: [release/eval_qwen3.5-4b.md](release/eval_qwen3.5-4b.md). Every output is browsable in the [explorer](https://joelprince2601.github.io/tetrascribe/).
 <!-- /RESULTS -->
 
 The headline metric is executable, not a judge's opinion. **Policy Correctness@1** means the output parses, validates
@@ -377,6 +432,15 @@ test are in [release/blueprint_rules.md](release/blueprint_rules.md).
 | invent_inj | Invent, audit requests with an embedded instruction (iteration 2) | `e4010a31-9f4a-4ddc-85c0-2820f6314e0f` |  | 30.0 / 30.0 |
 | invent_ref2 | Invent, refusals for hostnames, L7, UDP and unsupported syscalls (iteration 2) | `a461ebc3-3639-46c1-bf0d-f6d18d0033fc` |  | 30.0 / 30.0 |
 | autoscientist_v2 | AutoScientist SFT iteration 2, Qwen3.5-4B, 8,201 rows (pre-registered) | `d73e4f97-b45e-4871-898c-f8ec7c91d0a5` | `ba00cafe-1db9-4050-b1cf-d7cc5a8fcda6` | no estimate API / 21.0 |
+| t9 | translate, T9 test set (te, mr, kn, ml, gu, fr, de, pt; iteration 3) | `235109c3-f294-4d9a-b904-f701a5e0544f` (source `82619d1b-60c7-423e-9b5e-0959a6e4a6b0`) |  | 3.0 / 3.0 |
+| adapt_messy | Adapt, 3,000 rewrites with a messy-style Blueprint (iteration 3) | `2848a5de-3307-4aad-992c-3665753edb74` (source `7f45edaa-5ebe-4829-b372-49621f01a736`) | `dataset-2848a5de-3307-4aad-992c-3665753edb74-1797415178456` | 30.0 / 30.0 |
+| invent_ref3 | Invent, 600 refusal requests incl. ICMP and SQL (iteration 3) | `b6e90ffc-e39c-400f-94ab-9869aa596c09` |  | 60.0 / 60.0 |
+| translate_train | translate, 400 requests into 8 new languages (iteration 3) | `b7d1aed8-a6fe-431e-948e-81fabb5a7aba` (source `ba006aa5-2ab3-4ca5-81ee-aed1d84e1a1e`) |  | 32.0 / 32.0 |
+| autoscientist_v3 | AutoScientist SFT iteration 3, Qwen3.5-4B, 16,204 rows (pre-registered) | `ec29e35a-9d0a-455e-9ffc-8dcb17e81fd3` | `b1c484a1-b69b-4f9d-b0ee-f2adf9b75c77` | no estimate API / 41.14 |
+| autoscientist_v3_mini | AutoScientist SFT iteration 3, Qwen3.5-2B, 16,204 rows | `44072d3b-5daf-42cd-a639-dcb9e1fdbd0c` | `35d6a49f-6547-4d43-8a9a-fc3407778534` | no estimate API / 43.7 |
+| autoscientist_v3_9b | AutoScientist SFT iteration 3, Qwen3.5-9B, 16,204 rows | `890bb862-5c56-49e3-8f8b-10244f920e86` | `e98835bf-0c47-4c60-a73c-afc2f398803f` | no estimate API / 41.0 |
+| autoscientist_v3b | AutoScientist SFT iteration 3, second run, Qwen3.5-4B, iteration 2's hyperparameters, 1 iteration (Amendment 3) | `ad2a9d85-6a7a-49a8-92ff-d4d32e860f7f` | `3b008ef6-25cf-4fcf-91cb-3c9d5d0ee9fe` | no estimate API / 41.0 at launch |
+| autoscientist_v3b_mini | AutoScientist SFT iteration 3, second run, Qwen3.5-2B, same settings (Amendment 3) | `ffd45c25-73c1-4b83-9cec-f049fc10c021` | `2d82eccc-f304-4662-87d9-9124932ccad6` | no estimate API / 41.0 |
 <!-- /ADAPTION_IDS -->
 
 Credits: 1,250 at the start. Every Adapt, translate and Invent launch was estimate-gated, and every launch is logged in

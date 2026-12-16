@@ -183,6 +183,13 @@ code{font:.88em var(--mono)}
 .caught div{padding:12px 0;border-bottom:1px solid var(--rule)}
 .caught b{display:block;font-family:var(--serif);font-size:32px;line-height:1.1}
 .caught span{font-size:14.5px}
+/* iteration 3 */
+.v3t{border-collapse:collapse;width:100%;margin-top:18px;font-variant-numeric:tabular-nums;font-size:15px}
+.v3t th,.v3t td{border-bottom:1px solid var(--rule);padding:8px 10px;text-align:right;vertical-align:top}
+.v3t th:first-child,.v3t td:first-child{text-align:left}
+.v3t thead th{font-weight:600;border-bottom:1.5px solid var(--ink)}
+.v3t td small{display:block;color:var(--mute);font-size:12px}
+.v3t tr.best td{font-weight:600}
 /* iteration */
 .timeline{list-style:none;margin:26px 0 0;padding:0;border-left:2px solid var(--rule)}
 .timeline li{position:relative;padding:0 0 18px 20px}
@@ -353,7 +360,7 @@ footer .note{max-width:90ch}
      <li><a class="name" href="simulator.html">Attack simulator</a><p>Four incidents (a stolen token, a miner, a container escape, exfiltration) replayed event by event against watch-only, targeted and over-broad policies. Edit the YAML and replay.</p><p class="m">Every policy is an unedited evaluation output, labeled with its source.</p></li>
      <li><a class="name" href="game.html">Spot the bad policy</a><p>Ten rounds: apply or reject a real policy written for a real request, then see why.</p><p class="m">40 rounds, 20 correct and 20 wrong, from three models.</p></li>
      <li><a class="name" href="cookbook.html">Cookbook</a><p>36 detection recipes mapped to MITRE ATT&amp;CK, each an audit policy and, where safe, an enforcing one, with labeled events replayed and known gaps stated.</p><p class="m">66 policies, 33 techniques, 359 replayed events, 91 of them documented gaps.</p></li>
-     <li><a class="name" href="explorer.html">Results explorer</a><p>Every test item with every model's raw output side by side, the verifier's verdict and an event-by-event replay. Filter by set, language, or where TetraScribe and the 397B disagree.</p><p class="m">1,195 items, 6 model arms. Loads a 7.6 MB data file.</p></li>
+     <li><a class="name" href="explorer.html">Results explorer</a><p>Every test item with every model's raw output side by side, the verifier's verdict and an event-by-event replay. Filter by set, language, or where TetraScribe and the 397B disagree.</p><p class="m">1,700 items, 9 model arms. Loads a 14.3 MB data file.</p></li>
      <li><a class="name" href="run.html">Run it in your browser</a><p>Type a request; the 2B iteration-3 model writes the policy on your own CPU inside the page, then the verifier, the read-back and the request guard check it, also inside the page. No server, no key.</p><p class="m">A 1.24 GB download, kept in the browser for later visits. About 4 tokens per second on a 4-core laptop. Much less accurate than the 4B release, and the page says so.</p></li>
      <li><a class="name" id="live-link" href="https://github.com/joelprince2601/tetrascribe/tree/main/space">Live demo server</a><p>The released 4B model behind a small HTTP server: the policy, the five layers, the read-back and the request guard, with one repair round on request.</p><p class="m" id="live-note">Source and Dockerfile; Hugging Face now charges for Docker Spaces, so it is not hosted. Runs on any machine with llama.cpp.</p></li>
     </ul>
@@ -430,6 +437,26 @@ footer .note{max-width:90ch}
   </div>
  </div>
 </section>
+
+<!--ITER3-->
+<section class="band rule" id="iteration3" aria-labelledby="iteration3-h">
+ <div class="wrap">
+  <h2 id="iteration3-h">Iteration 3: three sizes, eight more languages, and a judge that picked the wrong checkpoint</h2>
+  <p class="lede">T8 was written blind and labeled, and the replace-or-keep rule committed, before any iteration-3 model existed. Then AutoScientist's judge preferred a checkpoint (best_win_rate 0.683, iteration 2: 0.6715) that the executable metric scores 62.3% on the headline, against 91.0% for iteration 2. Iteration 2 stays the release. The second run, with iteration 2's settings, is training or being evaluated under the same rule.</p>
+  <ol class="timeline"><li class="hl"><b>T8 and T9 are frozen first, with the rule.</b><p>100 requests from a separate model instance with no tools, labeled before the data was merged; 405 requests in eight new languages from Adaption translate. The four-condition rule is committed (<a href="https://github.com/joelprince2601/tetrascribe/blob/main/release/v3_preregistration.md">pre-registration</a>).</p></li><li><b>8,012 new training rows, 16,204 in all.</b><p>Adaption translate into Telugu, Marathi, Kannada, Malayalam, Gujarati, French, German and Portuguese (3,052), messy Adapt rewrites (1,815), Invent refusals (393), and 2,752 repair rows of our own: a broken policy and the verifier's findings in, the fixed policy out.</p></li><li><b>AutoScientist trains 2B, 4B and 9B on the same table.</b><p>For the 2B and the 4B its judge keeps the 2-epoch, rank-16 launch settings (4B best_win_rate 0.683, above iteration 2's 0.6715).</p></li><li class="hl"><b>The executable metric disagrees with the judge.</b><p>That 4B scores 62.3% on the headline against 91.0%: right format, wrong details (a dropped namespace, <code>error: true</code> for <code>argError: -1</code>). Its training loss ended at 0.52; iteration 2's at 0.27. The rule keeps iteration 2.</p></li><li><b>Amendment 3, committed before launching anything new.</b><p>One more single-iteration run per size on the unchanged table, with iteration 2's returned settings (5 epochs, rank 32), under the same rule. Both runs are reported.</p></li><li class="hl"><b>The second runs are training now.</b><p>When they finish, the same CI evaluation and the same four conditions decide; the judge's score does not.</p></li></ol>
+  <div style="overflow-x:auto">
+  <table class="v3t">
+   <caption class="sr">Iteration 3 results: Policy Correctness@1 in percent with 95% Wilson intervals</caption>
+   <thead><tr><th scope="col">Model</th><th scope="col">Headline (905)</th><th scope="col">T8 blind (100)</th><th scope="col">T8 must refuse: refused (30)</th><th scope="col">T9 eight new languages (405)</th></tr></thead>
+   <tbody><tr><td>TetraScribe 9B, iteration 3</td><td>93.6<small>[91.8, 95.0] 847 of 905</small></td><td>49.0<small>[39.4, 58.7] 49 of 100</small></td><td>0.0<small>[0.0, 11.4] 0 of 30</small></td><td>96.5<small>[94.3, 97.9] 391 of 405</small></td></tr><tr><td>TetraScribe 9B, plus one repair round</td><td>95.5<small>[93.9, 96.6] 864 of 905</small></td><td>74.0<small>[64.6, 81.6] 74 of 100</small></td><td>70.0<small>[52.1, 83.3] 21 of 30</small></td><td>95.1<small>[92.5, 96.8] 385 of 405</small></td></tr><tr><td>TetraScribe 4B, iteration 3, first run</td><td>62.3<small>[59.1, 65.4] 564 of 905</small></td><td>30.0<small>[21.9, 39.6] 30 of 100</small></td><td>10.0<small>[3.5, 25.6] 3 of 30</small></td><td>74.1<small>[69.6, 78.1] 300 of 405</small></td></tr><tr class="best"><td>TetraScribe 4B, iteration 2 (the release)</td><td>91.0<small>[89.0, 92.7] 824 of 905</small></td><td>55.0<small>[45.2, 64.4] 55 of 100</small></td><td>20.0<small>[9.5, 37.3] 6 of 30</small></td><td>94.3<small>[91.6, 96.2] 382 of 405</small></td></tr><tr><td>TetraScribe 4B, iteration 2, plus one repair round</td><td>92.2<small>[90.2, 93.7] 834 of 905</small></td><td>58.0<small>[48.2, 67.2] 58 of 100</small></td><td>20.0<small>[9.5, 37.3] 6 of 30</small></td><td>92.3<small>[89.3, 94.6] 374 of 405</small></td></tr><tr><td>Qwen3.5-397B, few-shot</td><td>63.4<small>[60.2, 66.5] 574 of 905</small></td><td>61.0<small>[51.2, 70.0] 61 of 100</small></td><td>96.7<small>[83.3, 99.4] 29 of 30</small></td><td>54.1<small>[49.2, 58.9] 219 of 405</small></td></tr></tbody>
+  </table>
+  </div>
+  <p class="note">A repair round sends the verifier's and the request guard's findings back to the same model once; it never sees the gold. It is a different system from a single answer, so it has its own rows.</p>
+  <p class="note">The 9B was an iteration-3 arm from the start but is not the pre-registered release, which the rule decides among 4B iterations. It is the most accurate model measured: 93.6% on the headline from the first answer, 95.5% with one repair round, and 74.0% on blind T8 with the repair round, where Qwen3.5-397B scores 61.0%. Its first answers almost never refuse; the request guard and the repair round supply the refusals. <a href="https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-9b">The 9B adapter</a>.</p>
+  <div class="rulebox"><h3>The rule, first run: iteration 3 replaces iteration 2 only if all four hold</h3><ol><li>Headline, iteration 3 minus iteration 2: -28.7 points [-31.8, -25.6] on 905 items. Lower bound above -2.0: <b>no</b>.</li><li>T8 Policy Correctness@1: 30 of 100 against 55. At least as high: <b>no</b>.</li><li>T8 refusals made: 3 of 30 against 6. At least as many: <b>no</b>.</li><li>T8 escalations on embedded instructions: 1 against 0 (of 15). No more: <b>no</b>.</li></ol></div>
+ </div>
+</section>
+<!--/ITER3-->
 
 <section class="band rule" id="reproduce" aria-labelledby="reproduce-h">
  <div class="wrap">
