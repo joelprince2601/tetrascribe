@@ -239,10 +239,16 @@ assert h.hexdigest() == "3e977de32dfb9377ff827f210091cce5d3c05c7b0f0b9b0c8005df7
 lora = find("model/gguf/tetrascribe-lora-f16.gguf")
 bin_dir = Path("/tmp/llama")
 if not bin_dir.exists():
-    with tarfile.open(RUNTIME / "llama-b13304-bin-ubuntu-x64.tar.gz") as t:
-        t.extractall(bin_dir)
+    shipped = sorted(RUNTIME.rglob("llama-server"))       # Kaggle unpacks uploaded archives
+    if shipped:
+        shutil.copytree(shipped[0].parent, bin_dir)
+    else:
+        with tarfile.open(next(RUNTIME.rglob("llama-b13304-bin-ubuntu-x64.tar.gz"))) as t:
+            t.extractall(bin_dir, filter="data")
+for f in bin_dir.rglob("*"):
+    if f.is_file():
+        f.chmod(0o755)
 server_bin = next(bin_dir.rglob("llama-server"))
-server_bin.chmod(0o755)
 env = {**os.environ, "LD_LIBRARY_PATH": str(server_bin.parent)}
 server = subprocess.Popen([str(server_bin), "-m", str(base), "--lora", str(lora), "-c", "4096", "-np", "1", "-t", str(os.cpu_count()),
                            "--port", "8080", "--reasoning", "off", "--no-webui", "--temp", "0", "--top-k", "1", "--seed", "0",
