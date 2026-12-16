@@ -66,3 +66,25 @@ Otherwise iteration 2 stays the release, and iteration 3 is reported as an itera
 
 Secondary outcomes, reported either way: T9 per language, T7 (not blind), T4 refusal recall, the false-refusal rate,
 blind T3, Policy Correctness@1 after one repair round for every arm, and the 2B and 9B variants.
+
+## Amendment 1 (16 December 2026, 15:50 IST)
+
+Written before any iteration-3 data was merged, before any iteration-3 model existed, and before T8 had gold labels.
+
+The plan above says T8 is gold-labeled and frozen before the iteration-3 merge. The labeling was queued behind other
+work, and waiting for it would have pushed training past the time left before the deadline. So the merge runs with
+`--t8-intents-only`:
+
+- **What the merge checks against T8:** the 100 request lines in `eval_sets/t8_blind_intents.txt`, which have been
+  hashed into `eval_sets/MANIFEST.json` since 14:51 IST. That covers the prompt checks: the 0.5 word-Jaccard
+  overlap and the shared 4-word run. The merge refuses if those lines changed after they were frozen. The flag is a
+  no-op once `eval_sets/t8.jsonl` exists, so the labeled set is always used when it is there.
+- **What it cannot check yet:** whether a training row has exactly the same gold policy as a T8 item, because that
+  needs the T8 labels. The labels are written afterwards from the request lines alone, without model outputs, and
+  frozen before any model is run on T8.
+- **What is reported instead:** once T8 is labeled, the number of T8 items whose gold policy also appears in
+  `train_v3` and in `train_v2`. T8 results are also given on the items whose gold policy appears in neither,
+  next to the full-set numbers. The decision rule above is unchanged and still uses all 100 items.
+- **Why this does not bias the comparison:** the T8 requests were written by a separate model instance that saw no
+  repository, data or templates. None of the iteration-3 data stages read `eval_sets/` (their tests run with that
+  folder missing), and the merge reads only the frozen request lines.
