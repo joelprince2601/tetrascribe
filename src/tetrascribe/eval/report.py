@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from ..build import EVAL, ROOT, read_jsonl
+from .analyses import analyses
 from .metrics import aggregate, paired_bootstrap, paired_diff_ci, score_item
 
 OUT = ROOT / "outputs"
@@ -196,6 +197,11 @@ def report_model(model_dir: Path) -> None:
                       "| tuned vs | n | difference (pp) | 95% CI (pp) |", "|---|---|---|---|"]
             lines += [f"| {t['tuned_vs']} | {t['n']} | {t['diff_pp']:+.1f} | [{t['diff_ci95_pp'][0]:+.1f}, {t['diff_ci95_pp'][1]:+.1f}] |"
                       for t in btests]
+
+    if tag != "_reference":
+        extra, extra_lines = analyses(res, arms)
+        summary["analyses"] = extra
+        lines += extra_lines
 
     asi = autoscientist_info(tag)
     if asi:
