@@ -23,8 +23,9 @@ How one policy is tested:
    argError, EPERM by default, is "block"), and Tetragon's own process_kprobe events for this policy and this actor
    ("alert" when the actor survived). "none" also needs Tetragon's exit event for the actor: silence about a process
    Tetragon never reported proves nothing.
-6. While the policy is loaded, the loop checks that the API server is ready and that `kubectl exec` works. The loop itself
-   reaches Tetragon through the agent's network namespace, so a policy that breaks the control plane is measured anyway.
+6. While the policy is loaded, the loop checks that the API server is ready and that `kubectl exec` works. The loop asks
+   Tetragon for policy state inside the agent's own namespaces, and reads events from a stream opened before any policy,
+   so a policy that breaks the control plane is still measured.
 
 Tetragon runs with its default flags first. A policy that Tetragon refuses to load is a finding and stays in the report.
 Tetragon v1.8.0 refuses Override on security_ hooks while kprobe_multi is in use (it implements that Override with
@@ -816,11 +817,11 @@ class Events(threading.Thread):
     def run(self) -> None:
         while not self.stopping:
             self.starts += 1
-            try:
-                cmd = AGENT.cmd("getevents", "-o", "json")
-            except SystemExit:  # Tetragon is restarting
-                time.sleep(1)
-                continue
+            # kubectl exec here, opened before any policy is loaded: an open exec stream kept working through a policy
+            # that stopped new ones (run 49716191189), and `tetra getevents` through nsenter exited after about 4 s with
+            # only warnings (run 49720335586). If the stream drops while a policy is loaded, the rule that "none" needs
+            # an exit event turns that policy's rows into "not compared".
+            cmd = Agent.KUBECTL + ["getevents", "-o", "json"]
             self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=self.err, text=True, encoding="utf-8", errors="replace")
             for line in self.proc.stdout:
                 self.total += 1
@@ -1152,7 +1153,7 @@ def environment(flags: dict[str, str] | None = None) -> dict[str, Any]:
     os_name = next((x.split("=", 1)[1].strip('"') for x in Path("/etc/os-release").read_text().splitlines() if x.startswith("PRETTY_NAME=")), "")
     return {"kernel": release, "os": os_name, "machine": platform.machine(), "kernel_config": cfg, "tetragon": tv.splitlines()[:2],
             "tetragon_flags": [f"--{k}={v}" for k, v in (flags or {}).items()] or "default", "tetragon_probes": tetragon_probes(),
-            "loop_reaches_tetragon_by": AGENT.how if AGENT else None,
+            "loop_reaches_tetragon_by": {"requests": AGENT.how if AGENT else None, "event_stream": "kubectl exec"},
             "kubernetes": kv}
 
 
