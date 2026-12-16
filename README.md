@@ -32,6 +32,8 @@ replayed events), every raw output is public, and every local arm reruns on free
 | Try the model (free Colab GPU) | [notebooks/tetrascribe_colab.ipynb](https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb) |
 | Check any policy in your browser | https://huggingface.co/spaces/JoelPrince26/tetrascribe (the verifier runs in Python inside the page; nothing is uploaded) |
 | Results explorer, every output | https://joelprince2601.github.io/tetrascribe/ |
+| Attack simulator, spot the bad policy, cookbook | [simulator](https://joelprince2601.github.io/tetrascribe/simulator.html), [game](https://joelprince2601.github.io/tetrascribe/game.html), [36 ATT&CK recipes](https://joelprince2601.github.io/tetrascribe/cookbook.html) |
+| Check policies in pull requests, or from an AI agent | [GitHub Action](docs/github-action.md), [MCP server for AI agents](docs/mcp.md) |
 | Model (LoRA + GGUF adapter) | https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b |
 | Dataset + 7 frozen test sets | https://huggingface.co/datasets/JoelPrince26/tetrascribe-data |
 | Kaggle (dataset, test sets and the adapter under `model/`) | https://www.kaggle.com/datasets/joelprince1/tetrascribe-data |
