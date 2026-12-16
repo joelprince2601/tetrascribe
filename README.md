@@ -17,6 +17,11 @@ Every number is executable (the policy parses, validates against the real CRD sc
 replayed events), every raw output is public, and every local arm reruns on free CPU. See
 [What the numbers say](#what-the-numbers-say).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/summary_dark.png">
+  <img src="docs/assets/summary_light.png" alt="Policy Correctness@1 with 95% intervals for TetraScribe 4B, Qwen3.5-397B few-shot and Qwen3.5-4B few-shot. On template-generated sets TetraScribe leads widely, except on T2's 68 held-out combinations, where it is level with the 397B, and on items both answer, where it leads by about 4 points. On 60 requests written blind to our data the 397B is ahead, 60 to 50, and on the blind adversarial T7 set they are level, 35 to 37.">
+</picture>
+
 | | |
 |---|---|
 | Try the model (free Colab GPU) | [notebooks/tetrascribe_colab.ipynb](https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb) |

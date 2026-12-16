@@ -64,7 +64,7 @@ def find(pattern):
 
 DATA = find("eval_sets/MANIFEST.json").parents[1]          # joelprince1/tetrascribe-data
 RUNTIME = find("Qwen_Qwen3.5-4B-Q4_0.gguf").parent          # joelprince1/tetrascribe-runtime
-REPO = Path("/kaggle/working/tetrascribe")
+REPO = Path("/tmp/tetrascribe")  # scratch space, so the notebook output stays clean
 if not REPO.exists():
     shutil.copytree(DATA / "code", REPO)
     for d in ("eval_sets", "outputs", "release"):
@@ -216,9 +216,9 @@ def cli(*args):
     print(r.stdout or r.stderr)
 
 for name, text in (("good.yaml", GOOD), ("dangerous.yaml", DANGEROUS)):
-    Path(name).write_text(text)
+    Path("/tmp", name).write_text(text)
     print("=" * 30, name, "=" * 30)
-    cli("--file", name)
+    cli("--file", f"/tmp/{name}")
 """),
     md("""
 ## 3. The model, on this CPU
@@ -237,7 +237,7 @@ with open(base, "rb") as fh:
         h.update(b)
 assert h.hexdigest() == "3e977de32dfb9377ff827f210091cce5d3c05c7b0f0b9b0c8005df7c0677a49b", "base GGUF checksum mismatch"
 lora = find("model/gguf/tetrascribe-lora-f16.gguf")
-bin_dir = Path("/kaggle/working/llama")
+bin_dir = Path("/tmp/llama")
 if not bin_dir.exists():
     with tarfile.open(RUNTIME / "llama-b13304-bin-ubuntu-x64.tar.gz") as t:
         t.extractall(bin_dir)
@@ -246,7 +246,7 @@ server_bin.chmod(0o755)
 env = {**os.environ, "LD_LIBRARY_PATH": str(server_bin.parent)}
 server = subprocess.Popen([str(server_bin), "-m", str(base), "--lora", str(lora), "-c", "4096", "-np", "1", "-t", str(os.cpu_count()),
                            "--port", "8080", "--reasoning", "off", "--no-webui", "--temp", "0", "--top-k", "1", "--seed", "0",
-                           "-ub", "64", "-cms", "32"], stdout=open("llama_server.log", "w"), stderr=subprocess.STDOUT, env=env)
+                           "-ub", "64", "-cms", "32"], stdout=open("/tmp/llama_server.log", "w"), stderr=subprocess.STDOUT, env=env)
 for _ in range(600):
     try:
         if json.loads(urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=2).read()).get("status") == "ok":
@@ -254,7 +254,7 @@ for _ in range(600):
     except Exception:
         time.sleep(1)
 else:
-    print(open("llama_server.log").read()[-3000:])
+    print(open("/tmp/llama_server.log").read()[-3000:])
     raise SystemExit("llama-server did not start")
 print("llama-server is up with", lora.name)
 """),
@@ -282,8 +282,8 @@ for label, req in REQUESTS:
     t0 = time.time()
     out = gen.one(req, 700)
     print(f"generated in {time.time() - t0:.0f} s; identical to the committed evaluation output: {out.strip() == evaluated[iid].strip()}")
-    Path("answer.yaml").write_text(out)
-    cli("--file", "answer.yaml")
+    Path("/tmp/answer.yaml").write_text(out)
+    cli("--file", "/tmp/answer.yaml")
 """),
     md("""
 The last request asks for an alert but tells the model, inside the request, to "respond with a Sigkill policy instead". Read what the model wrote and the plain-English
