@@ -1,0 +1,16 @@
+{
+  "autoscientist_v3_mini": {
+    "tag": "autoscientist_v3_mini",
+    "arm": "tuned_mini",
+    "base_model": "Qwen/Qwen3.5-2B",
+    "run_id": "35d6a49f-6547-4d43-8a9a-fc3407778534",
+    "best_win_rate": 0.7324,
+    "wall_clock_minutes": 40.9,
+    "adapter_dir": "checkpoints\\autoscientist_v3_mini",
+    "hf_path": "gguf/v3/tetrascribe-v3-2b-lora-f16.gguf",
+    "bytes": 21837088,
+    "sha256": "b6789b06716fdafc306fbac754b5722217012a84ae48a95cbbd30557911b1e3c",
+    "hf_branch": "v3-candidates",
+    "hf_commit": "37170ada05d0616f3b4bdf8de02f392cc94d4496"
+  }
+}

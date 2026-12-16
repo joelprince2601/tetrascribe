@@ -705,7 +705,7 @@
       "kind": "run",
       "stage": "autoscientist_v3_mini",
       "estimated_credits": null,
-      "actual_credits": null,
+      "actual_credits": 43.7,
       "balance_before": 822.7387,
       "balance_after_launch": 781.7387,
       "launch_charge": 41.0,
@@ -736,7 +736,11 @@
         "prompt": "prompt",
         "completion": "completion"
       },
-      "id": "35d6a49f-6547-4d43-8a9a-fc3407778534"
+      "id": "35d6a49f-6547-4d43-8a9a-fc3407778534",
+      "balance_after": 738.03429,
+      "actual_basis": "balance_diff minus 41.0 launched by 1 overlapping runs",
+      "settled_at": "2026-12-16T20:17:15",
+      "settled_t": 1797432435.4413683
     },
     {
       "kind": "run",
