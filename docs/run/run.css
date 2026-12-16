@@ -1,0 +1,45 @@
+/* run.html: what studio/studio.css (loaded first) does not already cover. Same palette, type and theme switch. */
+.py[data-state="idle"] .dot { background: var(--rule); }
+
+.notice { margin: 14px max(3vw, 14px) 0; border: 1px solid var(--rule); border-left: 4px solid var(--red); padding: 4px 14px 12px; max-width: 1100px; }
+.notice > summary { font-family: var(--serif); font-size: 19px; font-weight: 600; line-height: 1.3; padding: 8px 0; }
+.facts-list { margin: 4px 0 8px; padding-left: 20px; }
+.facts-list li { margin: 6px 0; max-width: 92ch; }
+.custom, .warn-line { border-left: 3px solid var(--warn); padding: 4px 10px; color: var(--ink); background: var(--panel); }
+.custom code { word-break: break-all; }
+
+.ask { padding: 14px max(3vw, 14px); max-width: 1100px; }
+.ask .req-label { font-family: var(--sans); font-size: 16px; font-weight: 600; margin: 0 0 6px; }
+.ask textarea { font-size: 16px; min-height: 84px; }
+.examples-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 8px; }
+.examples { display: flex; flex-wrap: wrap; gap: 6px; }
+.progress { margin-top: 12px; max-width: 760px; }
+.progress progress { width: 100%; height: 14px; accent-color: var(--slate); }
+.progress .note { margin: 4px 0 0; }
+
+.result { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; border-top: 1px solid var(--rule); }
+.result[hidden] { display: none; }
+.out-col, .check-col { padding: 14px max(2vw, 14px) 22px; }
+.out-col { border-right: 1px solid var(--rule); }
+@media (max-width: 900px) {
+  .result { grid-template-columns: minmax(0, 1fr); }
+  .out-col { border-right: 0; border-bottom: 1px solid var(--rule); }
+}
+.check-col h2 { margin-bottom: 6px; }
+.check-col .guard-h { margin-top: 26px; padding-top: 14px; border-top: 2px solid var(--ink); }
+.stats { margin: 0; font-variant-numeric: tabular-nums; }
+.answer { font: 13px/1.5 var(--mono); background: var(--code); border: 1px solid var(--rule); padding: 10px 12px; margin: 10px 0 6px;
+  white-space: pre-wrap; overflow-wrap: anywhere; min-height: 120px; max-height: 70vh; overflow: auto; tab-size: 2; }
+.answer:empty::before { content: "The answer appears here as the model writes it."; color: var(--mute); font-family: var(--sans); }
+@media (prefers-reduced-motion: no-preference) {
+  .answer.live::after { content: ""; display: inline-block; width: .55em; height: 1.1em; vertical-align: -.2em; background: var(--red); animation: pulse 1s steps(1) infinite; }
+}
+.btn-link { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 12px; border: 1px solid var(--ink); background: var(--ink); color: var(--bg); font-weight: 600; text-decoration: none; }
+.btn-link:hover { text-decoration: underline; }
+.btn-link[hidden] { display: none; }
+
+@media (max-width: 600px) {
+  .notice { margin: 10px 10px 0; padding: 2px 10px 10px; }
+  .notice > summary { font-size: 17px; }
+  .top-row .py { flex-basis: 100%; }
+}

@@ -237,6 +237,7 @@ footer .note{max-width:90ch}
   <p class="claim">91.0% Policy Correctness@1 on 905 frozen test items, against 63.4% for Qwen3.5-397B given worked examples, mostly because the 397B refuses valid requests. On 60 requests written blind to our data, the 397B leads, 60.0% to 55.0%. <a href="#numbers">The numbers and their caveats</a>.</p>
   <div class="cta">
    <a class="btn primary" href="studio.html">Open the Studio</a>
+   <a class="btn second" href="run.html">Run the model in your browser</a>
    <a class="btn second" href="verify.html">Check a policy</a>
    <a class="btn second" id="cta-live" href="#tools" hidden>Try the model live</a>
    <a class="plain" href="explorer.html">Read every model output</a>
@@ -353,7 +354,8 @@ footer .note{max-width:90ch}
      <li><a class="name" href="game.html">Spot the bad policy</a><p>Ten rounds: apply or reject a real policy written for a real request, then see why.</p><p class="m">40 rounds, 20 correct and 20 wrong, from three models.</p></li>
      <li><a class="name" href="cookbook.html">Cookbook</a><p>36 detection recipes mapped to MITRE ATT&amp;CK, each an audit policy and, where safe, an enforcing one, with labeled events replayed and known gaps stated.</p><p class="m">66 policies, 33 techniques, 359 replayed events, 91 of them documented gaps.</p></li>
      <li><a class="name" href="explorer.html">Results explorer</a><p>Every test item with every model's raw output side by side, the verifier's verdict and an event-by-event replay. Filter by set, language, or where TetraScribe and the 397B disagree.</p><p class="m">1,195 items, 6 model arms. Loads a 7.6 MB data file.</p></li>
-     <li><a class="name" id="live-link" href="https://github.com/joelprince2601/tetrascribe/tree/main/space">Live demo</a><p>Type a request and watch the released model write the policy on a CPU, then the five layers, the read-back and the request guard, with one repair round on request.</p><p class="m" id="live-note">llama.cpp on CPU with the iteration-2 adapter, one request at a time. The link opens the Space's source until the hosted demo is up.</p></li>
+     <li><a class="name" href="run.html">Run it in your browser</a><p>Type a request; the 2B iteration-3 model writes the policy on your own CPU inside the page, then the verifier, the read-back and the request guard check it, also inside the page. No server, no key.</p><p class="m">A 1.24 GB download, kept in the browser for later visits. About 4 tokens per second on a 4-core laptop. Much less accurate than the 4B release, and the page says so.</p></li>
+     <li><a class="name" id="live-link" href="https://github.com/joelprince2601/tetrascribe/tree/main/space">Live demo server</a><p>The released 4B model behind a small HTTP server: the policy, the five layers, the read-back and the request guard, with one repair round on request.</p><p class="m" id="live-note">Source and Dockerfile; Hugging Face now charges for Docker Spaces, so it is not hosted. Runs on any machine with llama.cpp.</p></li>
     </ul>
    </div>
    <div>

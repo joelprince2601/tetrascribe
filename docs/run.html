@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="run/coi.js"></script>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run TetraScribe in your browser: plain-language request to Tetragon policy, checked</title>
+<meta name="description" content="TetraScribe runs inside this page: type a runtime-security request, the model writes a Tetragon TracingPolicy on your CPU, and the project's verifier checks it, all in your browser. No server, no API key.">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#10191e">
+<link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" crossorigin="anonymous">
+<link rel="stylesheet" href="studio/studio.css">
+<link rel="stylesheet" href="run/run.css">
+<script>
+// Theme before first paint, shared with the Studio: the saved choice, else the system's (prefers-color-scheme).
+try { const t = localStorage.getItem("tetrascribe.studio.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<script type="module" src="run/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#request">Skip to the request</a>
+<header class="top">
+ <div class="top-row">
+  <p class="brand"><span class="tab">TetraScribe</span> <span class="brand-name">Run it here</span></p>
+  <p class="py" id="model-status" data-state="idle" role="status"><span class="dot" aria-hidden="true"></span><span id="model-text">Model not loaded</span></p>
+  <p class="py" id="py-status" data-state="idle"><span class="dot" aria-hidden="true"></span><span id="py-text">Verifier not loaded</span></p>
+  <div class="top-tools">
+   <button type="button" class="ghost small" id="theme-btn" aria-describedby="theme-now">Theme</button>
+   <span class="sr" id="theme-now">follows your system setting</span>
+  </div>
+ </div>
+ <h1>Run TetraScribe in your browser</h1>
+ <p class="lede">Type what you want to watch or stop. The model writes a Tetragon <code>TracingPolicy</code> on your own CPU, inside this page, and the project's verifier checks the answer in Python, also inside this page. No server, no API key.</p>
+ <nav class="nav" aria-label="TetraScribe pages"><a href="index.html">Home</a><a href="studio.html">Studio</a><a href="verify.html">Policy checker</a><a href="explorer.html">Results explorer</a><a href="https://github.com/joelprince2601/tetrascribe/blob/main/docs/run.md">How this page works</a><a href="https://github.com/joelprince2601/tetrascribe">Code and data</a></nav>
+</header>
+
+<main id="main">
+ <details class="notice" id="notice" open>
+  <summary>Before you start: a <span id="size">1.24 GB</span> download, then it runs on your CPU</summary>
+  <ul class="facts-list">
+   <li><b>Download.</b> The model is one file of <span id="size-2">1,236,741,312 bytes (1.24 GB)</span>, plus about 11 MB for the runtime and the page and about 7 MB for Python and the verifier (measured). It is stored in this browser (its private file storage), so later visits load it from there and download nothing. <button type="button" class="link" id="remove-btn" hidden>Delete it from this browser</button></li>
+   <li><b>Speed.</b> It runs on your CPU, in WebAssembly, several times slower than native llama.cpp. Measured in Chrome on a 4-core laptop CPU (Intel Core i7-10610U): about <b>4 tokens per second</b> with 4 threads and <b>1.2 tokens per second</b> on one thread. A policy is 130 to 260 tokens, so an answer takes about 35 to 70 seconds with 4 threads. Loading the stored model took about 5 seconds. Here: <span id="plan">checking</span>.</li>
+   <li><b>Private.</b> Nothing you type leaves this page: the request, the answer and the checks stay in your browser. The only downloads are the model file, the runtime, Python and the page's web fonts.</li>
+   <li><b>Which model.</b> <span id="model-label">TetraScribe mini</span>. It is half the size of the 4B release and much less accurate: with the evaluation's setup (Q4_0 base plus the LoRA) the same LoRA scores 43.4% Policy Correctness@1 on the headline sets, against 91.0% for the 4B release. This file has the LoRA merged into the Q8_0 base and then quantized, so its answers can differ from the measured ones. Read every answer with the checks below it.</li>
+  </ul>
+  <p class="custom" id="custom" hidden>The page address sets a different model file: <code id="custom-url"></code>. It is not the published TetraScribe file, so its sha256 is only shown, not compared.</p>
+  <p class="warn-line" id="env-warn" hidden></p>
+  <div class="row"><button type="button" id="start-btn">Download the model and start</button><span class="note" id="dl-state" aria-live="polite"></span></div>
+ </details>
+
+ <section class="ask" aria-labelledby="request-h">
+  <h2 id="request-h" class="req-label">Request</h2>
+  <label for="request" class="sr">Request: what the policy should do</label>
+  <textarea id="request" rows="3" maxlength="6000" spellcheck="true" aria-describedby="request-help req-error" placeholder="For example: alert when anything in pods labeled app=web reads /etc/shadow"></textarea>
+  <p class="hint" id="request-help">In English or any of the 12 other languages in the training data (Hindi, Tamil, Bengali, Spanish, Telugu, Marathi, Kannada, Malayalam, Gujarati, French, German, Portuguese); English works best. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> generates, <kbd>Esc</kbd> stops.</p>
+  <p class="form-error" id="req-error" role="alert"></p>
+  <div class="examples-row"><span class="note" id="ex-help">Examples (fills the box):</span> <div id="examples" class="examples" role="group" aria-labelledby="ex-help"></div></div>
+  <div class="row">
+   <button type="button" id="gen-btn">Generate</button>
+   <button type="button" class="ghost" id="stop-btn" disabled>Stop</button>
+  </div>
+  <div class="progress" id="progress" hidden>
+   <progress id="bar" aria-labelledby="bar-text"></progress>
+   <p class="note" id="bar-text"></p>
+  </div>
+ </section>
+
+ <section class="result" id="result" aria-labelledby="out-h" hidden>
+  <div class="out-col">
+   <div class="pane-head"><h2 id="out-h">Model answer</h2><p class="note stats" id="stats"></p></div>
+   <pre class="answer" id="output" tabindex="0" aria-label="The model's answer"></pre>
+   <p class="note" id="out-note"></p>
+   <div class="row">
+    <a class="btn-link" id="studio-link" href="studio.html" hidden>Open in Studio</a>
+    <button type="button" class="ghost small" id="copy-btn" hidden>Copy the answer</button>
+   </div>
+  </div>
+  <div class="check-col">
+   <h2>Verifier</h2>
+   <div id="check-out"></div>
+   <h2 class="guard-h">Request check</h2>
+   <div id="guard-out"></div>
+  </div>
+ </section>
+ <p class="sr" id="announce" aria-live="polite"></p>
+</main>
+
+<footer class="foot">
+ <p>Model: <span id="cache-note">not loaded.</span> Mode: <span id="mode">not loaded</span>.</p>
+ <p>The model runs in <a href="https://github.com/ngxson/wllama">wllama</a> 4.1.0 (llama.cpp b13358 compiled to WebAssembly, MIT), served from this site. The verifier is the project's own Python (<code>tetrascribe.verify</code>, the read-back and <code>tetrascribe.guard</code>) running in <a href="https://pyodide.org">Pyodide</a>, the same code as the <a href="studio.html">Studio</a>. Generation uses the evaluation's settings: the request alone, greedy decoding, thinking off, at most 700 new tokens. <a href="https://github.com/joelprince2601/tetrascribe/blob/main/docs/run.md">How this page works, and its limits.</a></p>
+</footer>
+</body>
+</html>
