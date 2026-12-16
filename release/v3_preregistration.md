@@ -88,3 +88,6 @@ work, and waiting for it would have pushed training past the time left before th
 - **Why this does not bias the comparison:** the T8 requests were written by a separate model instance that saw no
   repository, data or templates. None of the iteration-3 data stages read `eval_sets/` (their tests run with that
   folder missing), and the merge reads only the frozen request lines.
+- **Disclosure:** at about 15:55 IST, while checking agent progress, the orchestrating session saw the first three
+  T8 request lines in a log excerpt. It writes no training rows by hand: every iteration-3 row comes from Adaption
+  runs launched before that moment, from the repair-row builder (mutations of training golds), or from v2's frozen data.
