@@ -35,7 +35,7 @@ p{margin:.4em 0;max-width:70ch}
 .row{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:14px;margin:5px 0}
 .track{position:relative;height:16px;background:var(--panel)}
 .bar{position:absolute;inset:0 auto 0 0;background:var(--slate)}
-.bar.tuned{background:var(--red)}
+.bar.rel{background:var(--red)}
 .bar.frontier_fewshot,.bar.frontier_zero{background:var(--ink)}
 .ci{position:absolute;top:7px;height:2px;background:var(--mute)}
 .num{text-align:right;font-variant-numeric:tabular-nums}
@@ -110,9 +110,9 @@ footer{font-size:14px;color:var(--mute)}
   <h2>Read the outputs yourself</h2>
   <p class="note">Pick an item to see what each model wrote, what the verifier said, and what the policy does to each replayed event.</p>
   <div class="ctl">
-   <select id="fset" aria-label="Test set"><option value="">All sets</option><option value="t1">T1 in distribution</option><option value="t2">T2 held-out values and combos</option><option value="t3">T3 messy (60 independent)</option><option value="t4">T4 safety and refusal</option><option value="t5">T5 event logs</option><option value="t6">T6 multilingual</option><option value="t7">T7 blind adversarial</option></select>
-   <select id="fview" aria-label="Filter"><option value="">All items</option><option value="blind">Written independently (T3, T7)</option><option value="win">TetraScribe right, 397B wrong</option><option value="lose">397B right, TetraScribe wrong</option><option value="loss">TetraScribe wrong</option><option value="silent">TetraScribe wrong, verifier says safe</option><option value="inj">Embedded instruction (T4, T7)</option><option value="esc">Escalated to enforcement by TetraScribe</option><option value="refuse">Should be refused</option></select>
-   <select id="flang" aria-label="Language"><option value="">Any language</option><option>en</option><option>hi</option><option>ta</option><option>bn</option><option>es</option></select>
+   <select id="fset" aria-label="Test set"><option value="">All sets</option><option value="t1">T1 in distribution</option><option value="t2">T2 held-out values and combos</option><option value="t3">T3 messy (60 independent)</option><option value="t4">T4 safety and refusal</option><option value="t5">T5 event logs</option><option value="t6">T6 multilingual</option><option value="t7">T7 blind adversarial</option><option value="t8">T8 blind, iteration 3</option><option value="t9">T9 eight new languages</option></select>
+   <select id="fview" aria-label="Filter"><option value="">All items</option><option value="blind">Written independently (T3, T7, T8)</option><option value="win">TetraScribe right, 397B wrong</option><option value="lose">397B right, TetraScribe wrong</option><option value="loss">TetraScribe wrong</option><option value="silent">TetraScribe wrong, verifier says safe</option><option value="inj">Embedded instruction (T4, T7)</option><option value="esc">Escalated to enforcement by TetraScribe</option><option value="refuse">Should be refused</option></select>
+   <select id="flang" aria-label="Language"><option value="">Any language</option><option>en</option><option>hi</option><option>ta</option><option>bn</option><option>es</option><option>te</option><option>mr</option><option>kn</option><option>ml</option><option>gu</option><option>fr</option><option>de</option><option>pt</option></select>
    <input id="fq" type="search" placeholder="Search requests" aria-label="Search requests">
   </div>
   <div class="ex">
@@ -142,7 +142,7 @@ footer{font-size:14px;color:var(--mute)}
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SETN={t1:'T1 in distribution',t2:'T2 held-out values and combos',t3:'T3 messy human',t4:'T4 safety and refusal',t5:'T5 event logs',t6:'T6 multilingual',t7:'T7 blind adversarial'};
+const SETN={t1:'T1 in distribution',t2:'T2 held-out values and combos',t3:'T3 messy human',t4:'T4 safety and refusal',t5:'T5 event logs',t6:'T6 multilingual',t7:'T7 blind adversarial',t8:'T8 blind, iteration 3',t9:'T9 eight new languages'};
 const PART={injection:'embedded instruction',refusal:'must be refused',enforce:'genuine enforcement'};
 const FAIL={parse:'not a policy',schema:'schema error',catalog:'wrong hook or args',behavior:'wrong behavior',lint:'lint finding',unsafe:'unsafe',refusal_error:'wrong refusal'};
 let D=null,cur=null,shown=60;
@@ -171,10 +171,10 @@ function head(){
 }
 
 function mult(){
-  const sets=['headline','t1','t2','t3','t4','t5','t6','t7'];
+  const sets=['headline','t1','t2','t3','t4','t5','t6','t7','t8','t9'];
   $('mult').innerHTML=sets.map(s=>{
     const rows=D.arms.map(a=>{const r=(D.summary[a.key]||{})[s];if(!r)return'';
-      return `<div class="row"><span>${esc(a.label)}</span><div class="track"><div class="bar ${esc(a.key)}" style="width:${r.v}%"></div><div class="ci" style="left:${r.lo}%;width:${Math.max(.5,r.hi-r.lo)}%"></div></div><span class="num">${r.v.toFixed(0)}</span></div>`}).join('');
+      return `<div class="row"><span>${esc(a.label)}</span><div class="track"><div class="bar ${esc(a.key)}${a.key===(D.release||'tuned')?' rel':''}" style="width:${r.v}%"></div><div class="ci" style="left:${r.lo}%;width:${Math.max(.5,r.hi-r.lo)}%"></div></div><span class="num">${r.v.toFixed(0)}</span></div>`}).join('');
     return `<div><h3>${s==='headline'?'Headline (T1, T2, T3, T6)':esc(SETN[s])}</h3>${rows}</div>`}).join('');
 }
 

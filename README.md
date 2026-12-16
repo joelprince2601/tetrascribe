@@ -448,6 +448,11 @@ python -m tetrascribe.adaption_pipeline.v2 --stage invent_ref2 --max-credits 40
 python -m tetrascribe.adaption_pipeline.v2 --stage merge                         # data/train_v2.*, v1 files untouched
 python -m tetrascribe.adaption_pipeline.run --stage train --model Qwen/Qwen3.5-4B --train-name train_v2 --epochs 2 --lr 1e-4 --confirm
 python scripts/cpu_eval.py --gguf Qwen_Qwen3.5-4B-Q4_0.gguf --lora tetrascribe-v2-lora-f16.gguf --arms tuned_v2
+python -m tetrascribe.adaption_pipeline.v3 --stage plan                          # iteration 3: what each paid stage will cost
+python -m tetrascribe.adaption_pipeline.v3 --stage t9                            # then translate_train, adapt_messy, invent_ref3
+python -m tetrascribe.adaption_pipeline.v3 --stage merge --drop-base-test-ir     # data/train_v3.*, decontaminated against T1 to T9
+python -m tetrascribe.adaption_pipeline.run --stage train --model Qwen/Qwen3.5-4B --train-name train_v3 --tag autoscientist_v3 --epochs 2 --lr 1e-4 --confirm
+python scripts/prepare_candidates.py autoscientist_v3 autoscientist_v3_mini autoscientist_v3_9b --upload   # GGUF LoRAs, v3-candidates branch
 python -m tetrascribe.eval.report
 ```
 
@@ -461,8 +466,18 @@ credits (`make eval-frontier`), so they are not in the workflow.
 
 ```bash
 gh workflow run eval.yml -f arms=tuned_v2,tuned,base_fewshot,base_zero -f shards=10   # fork the repo first; about two hours
+gh workflow run eval.yml -f arms=tuned_v3 -f sets=t1,t2,t3,t4,t5,t6,t7,t8,t9 -f shards=10 \
+    -f v3_lora=gguf/v3/tetrascribe-v3-4b-lora-f16.gguf@c6e22b1edebaa9417fac8a9fb12ca5926d40da8e -f repair_arms=tuned_v3
+gh workflow run eval.yml -f arms=tuned_9b -f sets=t1,t2,t3,t4,t5,t6,t7,t8,t9 -f shards=20 \
+    -f big_lora=gguf/v3/tetrascribe-v3-9b-lora-f16.gguf@c6e22b1edebaa9417fac8a9fb12ca5926d40da8e -f repair_arms=tuned_9b
+gh workflow run eval.yml -f arms=tuned_mini -f sets=t1,t2,t3,t4,t5,t6,t7,t8,t9 -f shards=10 \
+    -f mini_lora=gguf/v3/tetrascribe-v3-2b-lora-f16.gguf@37170ada05d0616f3b4bdf8de02f392cc94d4496 -f repair_arms=tuned_mini
 gh run download <run-id> -n eval-merged -D outputs && python -m tetrascribe.eval.report
 ```
+
+`repair_arms` adds one repair round (`<arm>_repair1`): the verifier's findings go back to the same model once. The
+iteration-3 LoRAs are pinned to commits of the model repository's `v3-candidates` branch, with their sha256 in
+[release/v3_candidates.json](release/v3_candidates.json).
 
 **Or on Kaggle, offline.** [notebooks/kaggle/tetrascribe_kaggle.ipynb](notebooks/kaggle/tetrascribe_kaggle.ipynb) runs on
 Kaggle's free CPU with no internet, from two Kaggle datasets: `joelprince1/tetrascribe-data` (test sets, every raw output,

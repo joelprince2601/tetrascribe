@@ -61,6 +61,23 @@ def load_scores(model_dir: Path, eval_dir: Path | None = None) -> dict[str, dict
     return res
 
 
+V3_RUNS = {"tuned_v3": "autoscientist_v3", "tuned_mini": "autoscientist_v3_mini", "tuned_9b": "autoscientist_v3_9b"}
+
+
+def autoscientist_v3_info() -> dict | None:
+    """The three iteration-3 AutoScientist runs (4B, 2B, 9B), keyed by the arm each one became. None before they exist."""
+    st_path = ROOT / "data" / "adaption_state.json"
+    if not st_path.exists():
+        return None
+    st = json.loads(st_path.read_text())
+    out = {}
+    for arm, key in V3_RUNS.items():
+        r = st.get(key)
+        if r and r.get("best_win_rate") is not None:
+            out[arm] = {k: r.get(k) for k in ("run_id", "model", "best_win_rate", "wall_clock_minutes", "actual_credits")}
+    return out or None
+
+
 def fmt(m: dict | None) -> str:
     if not m or m.get("value") is None:
         return "n/a"
@@ -268,6 +285,12 @@ def build_report(tag: str, res: dict[str, dict[str, list[dict]]], model_dir: Pat
     if asi2 and asi2.get("best_win_rate") is not None:
         summary["autoscientist_v2"] = asi2
         lines += [f"- iteration 2 run id: `{asi2['run_id']}`, best_win_rate: {asi2['best_win_rate']}"]
+    asi3 = autoscientist_v3_info()
+    if asi3:
+        summary["autoscientist_v3"] = asi3
+        for arm, r in asi3.items():
+            lines += [f"- iteration 3, {arm} ({r['model']}): run id `{r['run_id']}`, best_win_rate {r['best_win_rate']}, "
+                      f"{r['wall_clock_minutes']} min, {r['actual_credits']} credits"]
 
     if extra is not None:
         lines += v3_lines(extra, res, arms, rel)

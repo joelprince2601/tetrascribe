@@ -106,13 +106,15 @@ def released():
 
 
 def test_every_t1_to_t7_count_matches_the_published_report(scored, released):
+    # repair folders and the iteration-3 arms may sit next to the published arms; they must not move their numbers
     arms, repairs = report.split_repairs(scored)
-    assert not repairs
+    assert all(analyses_v3.repair_base(a)[0] in arms for a in repairs)
     res = report.restrict_to_common(arms)
     published = {a for a, v in released.items() if isinstance(v, dict) and "t1" in v}
-    assert published == PUBLISHED_ARMS == set(res)
+    assert PUBLISHED_ARMS <= published and published - PUBLISHED_ARMS <= set(analyses_v3.NEW_TUNED_ARMS)
+    assert published == set(res)
     checked = 0
-    for arm in sorted(published):
+    for arm in sorted(PUBLISHED_ARMS):
         for s in FROZEN:
             got, want = aggregate(res[arm][s]), released[arm][s]
             pc_got, pc_want = got["policy_correctness_at_1"], want["policy_correctness_at_1"]
@@ -169,6 +171,8 @@ def test_iteration_3_data_moves_no_published_number(scored, released, tmp_path, 
         for key in FROZEN + ("headline", "t3_blind"):
             assert _jsonable(summary[arm][key]) == released[arm][key], (arm, key)
         for key, want in released["analyses"]["per_arm"][arm].items():
+            if key in ("t8", "t9_by_language"):
+                continue  # iteration-3 entries: released on the real T8 and T9, here on the synthetic ones
             assert _jsonable(summary["analyses"]["per_arm"][arm][key]) == want, (arm, key)
     dec, want = summary["analyses"]["v2_decision"], released["analyses"]["v2_decision"]
     assert dec["v2_replaces_v1"] is want["v2_replaces_v1"] is True
@@ -177,7 +181,8 @@ def test_iteration_3_data_moves_no_published_number(scored, released, tmp_path, 
     assert summary["paired_release_arm"] == "tuned_v2"
     got = {t["tuned_vs"]: (t["n"], t["diff_pp"]) for t in summary["paired_tests"]}
     for t in released["paired_tests"]:
-        assert got[t["tuned_vs"]] == (t["n"], t["diff_pp"])
+        if t["tuned_vs"] in PUBLISHED_ARMS:  # the iteration-3 arms are synthetic here
+            assert got[t["tuned_vs"]] == (t["n"], t["diff_pp"])
     # the new arms are scored on what they have, and say so
     assert summary["tuned_v3"]["t1"]["n"] == 285 and summary["tuned_mini"]["t1"]["n"] == 150
     assert summary["tuned_v3"]["t1"]["policy_correctness_at_1"]["k"] == sum(x["correct"] for x in res["tuned_v3"]["t1"])

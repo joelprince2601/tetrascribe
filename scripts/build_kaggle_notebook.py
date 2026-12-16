@@ -89,18 +89,19 @@ examples. The request-only arms are never told to write Tetragon YAML, so their 
     code("""
 import pandas as pd
 from tetrascribe.eval.metrics import aggregate
-from tetrascribe.eval.report import HEADLINE_SETS, common_ids, load_scores
+from tetrascribe.eval.report import HEADLINE_SETS, common_ids, load_scores, split_repairs
 
 t0 = time.time()
-res = load_scores(REPO / "outputs" / "qwen3.5-4b")
+res, repairs = split_repairs(load_scores(REPO / "outputs" / "qwen3.5-4b"))  # <arm>_repair1 folders are a different system
 keep = common_ids(res)
 res = {a: {s: [x for x in v if x["id"] in keep.get(s, set())] for s, v in sets.items()} for a, sets in res.items()}
 print(f"scored {sum(len(v) for sets in res.values() for v in sets.values())} outputs in {time.time() - t0:.0f} s")
 
-NAMES = {"tuned_v2": "TetraScribe 4B, iteration 2", "tuned": "TetraScribe 4B, iteration 1", "base_fewshot": "Qwen3.5-4B, few-shot",
+NAMES = {"tuned_v3": "TetraScribe 4B, iteration 3", "tuned_v2": "TetraScribe 4B, iteration 2",
+         "tuned_9b": "TetraScribe 9B, iteration 3", "tuned_mini": "TetraScribe 2B, iteration 3", "tuned": "TetraScribe 4B, iteration 1", "base_fewshot": "Qwen3.5-4B, few-shot",
          "frontier_fewshot": "Qwen3.5-397B, few-shot", "base_zero": "Qwen3.5-4B, request only",
          "frontier_zero": "Qwen3.5-397B, request only"}
-SETS = ["t1", "t2", "t3", "t4", "t5", "t6", "t7"]
+SETS = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9"]
 published = json.loads((REPO / "release" / "eval_qwen3.5-4b.json").read_text())
 
 def pc(rows):
@@ -131,7 +132,8 @@ and on the 60 requests written blind to our data the 397B is ahead. The splits b
     code("""
 from tetrascribe.eval import analyses as A
 
-rel = "tuned_v2" if (published.get("analyses", {}).get("v2_decision") or {}).get("v2_replaces_v1") else "tuned"
+from tetrascribe.eval.analyses_v3 import release_arm
+rel = release_arm(published.keys(), published.get("analyses"))
 head = lambda arm: {x["id"]: x for h in HEADLINE_SETS for x in res[arm].get(h, [])}
 ao = A.answered_only(head(rel), head("frontier_fewshot"))
 print(f"Both answer ({ao['n']} items): TetraScribe {100 * ao['a']['value']:.1f}%, 397B {100 * ao['b']['value']:.1f}%, "

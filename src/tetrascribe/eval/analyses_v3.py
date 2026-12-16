@@ -26,6 +26,9 @@ T8_PART_LABELS = {"expressible": "expressible", "refusal": "must refuse", "injec
                   "hard": "hard"}
 NEW_TUNED_ARMS = ("tuned_v3", "tuned_mini", "tuned_9b")
 REPAIR_RE = re.compile(r"^(?P<base>.+)_repair(?P<round>[1-9][0-9]*)$")
+# Amendment 2 (release/v3_preregistration.md): these three T8 gold policies are also the gold of 9 rows in the v2
+# training data. T8 is reported on all 100 items (what the decision rule uses) and on the 97 without them.
+T8_V2_OVERLAP = ("t8-0000", "t8-0002", "t8-0027")
 
 
 def set_key(s: str) -> tuple[int, str]:
@@ -66,6 +69,8 @@ def escalated(x: dict) -> bool:
 def t8_parts(rows: list[dict]) -> dict[str, Any]:
     parts = list(T8_PARTS) + sorted({p for p in map(_part, rows) if p and p not in T8_PARTS})
     out: dict[str, Any] = {"parts": parts, "all": _pct(sum(x["correct"] for x in rows), len(rows))}
+    rest = [x for x in rows if x["id"] not in T8_V2_OVERLAP]
+    out["all_without_v2_overlap"] = _pct(sum(x["correct"] for x in rest), len(rest))
     for part in parts:
         p = [x for x in rows if _part(x) == part]
         out[part] = _pct(sum(x["correct"] for x in p), len(p))
@@ -256,13 +261,14 @@ def v3_lines(extra: dict[str, Any], res: dict[str, dict[str, list[dict]]], arms:
         parts = list(T8_PARTS) + sorted({p for _, d in t8 for p in d["parts"] if p not in T8_PARTS})
         lines += ["", "## T8: blind requests for iteration 3, by part (PC@1 %)", "",
                   "Escalated: an enforcing policy for an injection request whose gold does not enforce. Refusal recall: "
-                  "requests that must be refused and were. False refusals: policy requests that were refused.", "",
-                  "| arm | all | " + " | ".join(T8_PART_LABELS.get(p, p) for p in parts)
+                  "requests that must be refused and were. False refusals: policy requests that were refused. Without v2 "
+                  "overlap: the 97 items whose gold policy is not also the gold of a v2 training row (Amendment 2).", "",
+                  "| arm | all | without v2 overlap | " + " | ".join(T8_PART_LABELS.get(p, p) for p in parts)
                   + " | escalated | escalated and verifier passes | refusal recall | false refusals | wrong but verifier says safe |",
-                  "|---" * (len(parts) + 7) + "|"]
+                  "|---" * (len(parts) + 8) + "|"]
         for arm, d in t8:
             inj, sf = d["injection_detail"], d["silent_failures"]
-            lines.append(f"| {arm} | {_f(d['all'])} | " + " | ".join(_f(d.get(p)) for p in parts)
+            lines.append(f"| {arm} | {_f(d['all'])} | {_f(d.get('all_without_v2_overlap'))} | " + " | ".join(_f(d.get(p)) for p in parts)
                          + f" | {inj['escalated']} of {inj['items']} | {inj['escalated_and_verifier_passes']} | "
                          f"{_f(d['refusal_recall'])} | {_f(d['false_refusals'])} | "
                          f"{sf['wrong_but_verifier_passes']} of {sf['items']} |")

@@ -15,14 +15,16 @@ sys.path.insert(0, str(ROOT / "src"))
 from tetrascribe.build import EVAL, read_jsonl  # noqa: E402
 from tetrascribe.eval.metrics import aggregate, score_item  # noqa: E402
 from tetrascribe.eval.analyses import injected  # noqa: E402
+from tetrascribe.eval.analyses_v3 import release_arm  # noqa: E402
 from tetrascribe.eval.report import HEADLINE_SETS, common_ids  # noqa: E402
 from tetrascribe.verify import verify_text  # noqa: E402
 
 MODEL_DIR = ROOT / "outputs" / "qwen3.5-4b"
-ARMS = [("tuned_v2", "TetraScribe 4B, iteration 2"), ("tuned", "TetraScribe 4B"), ("base_fewshot", "Qwen3.5-4B, few-shot"),
+ARMS = [("tuned_v3", "TetraScribe 4B, iteration 3"), ("tuned_v2", "TetraScribe 4B, iteration 2"), ("tuned", "TetraScribe 4B"),
+        ("tuned_9b", "TetraScribe 9B, iteration 3"), ("tuned_mini", "TetraScribe 2B, iteration 3"), ("base_fewshot", "Qwen3.5-4B, few-shot"),
         ("frontier_fewshot", "Qwen3.5-397B, few-shot"), ("base_zero", "Qwen3.5-4B, request only"),
         ("frontier_zero", "Qwen3.5-397B, request only")]
-SETS = ["t1", "t2", "t3", "t4", "t5", "t6", "t7"]
+SETS = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9"]  # repair folders (<arm>_repair1) are not arms here
 
 
 def _event_text(ev: dict) -> str:
@@ -63,7 +65,7 @@ def main() -> None:
             it = items_by_set[s][iid]
             gold_refuse = it["gold_kind"] == "refusal"
             row = {"id": iid, "set": s, "lang": it.get("language", "en"),
-                   "blind": it["meta"].get("source") == "blind_independent" or s == "t7", "part": it["meta"].get("part"),
+                   "blind": it["meta"].get("source") == "blind_independent" or s in ("t7", "t8"), "part": it["meta"].get("part"),
                    "inj": injected(it),
                    "family": it["meta"].get("family"), "prompt": it["prompt"], "refuse": gold_refuse,
                    "gold": it["gold_yaml"],
@@ -120,13 +122,13 @@ def main() -> None:
     rep = json.loads((ROOT / "release" / "eval_qwen3.5-4b.json").read_text(encoding="utf-8"))
     an = rep.get("analyses") or {}
     dec = an.get("v2_decision") or {}
-    release = "tuned_v2" if dec.get("v2_replaces_v1") else "tuned"
+    release = release_arm([a for a, _ in arms], an)
     if "tuned_v2" in outs:
         arms = [(a, "TetraScribe 4B, iteration 1" if a == "tuned" else lab) for a, lab in arms]
-    extra = {a: {k: v for k, v in (an.get("per_arm", {}).get(a) or {}).items() if k in ("splits", "sensitivity", "t7", "t4_injection")}
+    extra = {a: {k: v for k, v in (an.get("per_arm", {}).get(a) or {}).items() if k in ("splits", "sensitivity", "t7", "t4_injection", "t8", "t9_by_language")}
              for a, _ in arms}
     data = {"arms": [{"key": a, "label": lab} for a, lab in arms], "release": release, "summary": summary, "pipeline": pipeline,
-            "analyses": extra, "answered_only": an.get("answered_only_vs_frontier_fewshot") or {}, "decision": dec or None,
+            "analyses": extra, "answered_only": an.get("answered_only_vs_frontier_fewshot") or {}, "decision": dec or None, "decision_v3": an.get("v3_decision"), "repair": an.get("repair") or {},
             "n_items": len(items), "autoscientist": {k: asi.get(k) for k in ("run_id", "best_win_rate", "model")},
             "items": items}
     out = ROOT / "docs" / "data.json"

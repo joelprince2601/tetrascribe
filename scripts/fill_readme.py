@@ -18,32 +18,39 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from tetrascribe.build import EVAL, read_jsonl  # noqa: E402
+from tetrascribe.eval.analyses_v3 import release_arm as _release_arm  # noqa: E402
 from tetrascribe.eval.metrics import score_item  # noqa: E402
 
 TAG = "qwen3.5-4b"
 NAMES = {
     "tuned": "**TetraScribe 4B**",
     "tuned_v2": "**TetraScribe 4B, iteration 2**",
+    "tuned_v3": "**TetraScribe 4B, iteration 3**",
+    "tuned_9b": "TetraScribe 9B, iteration 3",
+    "tuned_mini": "TetraScribe 2B, iteration 3",
     "base_fewshot": "Qwen3.5-4B, few-shot",
     "base_zero": "Qwen3.5-4B, request only",
     "frontier_fewshot": "Qwen3.5-397B-A17B, few-shot (reference)",
     "frontier_zero": "Qwen3.5-397B-A17B, request only (reference)",
 }
-ORDER = ["tuned_v2", "tuned", "base_fewshot", "frontier_fewshot", "base_zero", "frontier_zero"]
+ORDER = ["tuned_v3", "tuned_v2", "tuned", "tuned_9b", "tuned_mini", "base_fewshot", "frontier_fewshot", "base_zero",
+         "frontier_zero"]
+FOURB = ("tuned", "tuned_v2", "tuned_v3")
 SETS = [("t1", "T1 in-dist."), ("t2", "T2 held-out values and combos"), ("t3", "T3 messy (60 of 100 independent)"),
-        ("t4", "T4 safety"), ("t5", "T5 event logs"), ("t6", "T6 multilingual"), ("t7", "T7 blind adversarial")]
+        ("t4", "T4 safety"), ("t5", "T5 event logs"), ("t6", "T6 multilingual"), ("t7", "T7 blind adversarial"),
+        ("t8", "T8 blind, iteration 3"), ("t9", "T9 eight new languages")]
 
 
 def release_arm(d: dict) -> str:
-    dec = (d.get("analyses") or {}).get("v2_decision") or {}
-    return "tuned_v2" if dec.get("v2_replaces_v1") else "tuned"
+    """The pre-registered release: analyses_v3.release_arm, the one place it is decided."""
+    return _release_arm(d.keys(), d.get("analyses"))
 
 
 def name(d: dict, a: str) -> str:
     if a == "tuned" and "tuned_v2" in d:
         return "**TetraScribe 4B, iteration 1**" + (" (release)" if release_arm(d) == "tuned" else "")
-    if a == "tuned_v2":
-        return NAMES[a] + (" (release)" if release_arm(d) == "tuned_v2" else "")
+    if a in ("tuned_v2", "tuned_v3"):
+        return NAMES[a] + (" (release)" if release_arm(d) == a else "")
     return NAMES.get(a, a)
 
 
@@ -175,9 +182,65 @@ def results_block(d: dict) -> str:
     if asi2.get("best_win_rate") is not None:
         out[-1] += (f" Iteration 2: **{asi2['best_win_rate']:.3f}**, run `{asi2['run_id']}`. The judge score and the executable "
                     "metric need not move together, which is why the release decision uses only the pre-registered executable rule.")
-    out += ["", f"Full tables, per-language T6, decompositions and failure breakdowns: [release/eval_{TAG}.md](release/eval_{TAG}.md). "
+    out += v3_block(d, arms)
+    out += ["", f"Full tables, per-language T6 and T9, decompositions and failure breakdowns: [release/eval_{TAG}.md](release/eval_{TAG}.md). "
             "Every output is browsable in the [explorer](https://joelprince2601.github.io/tetrascribe/)."]
     return "\n".join(out)
+
+
+def v3_block(d: dict, arms: list[str]) -> list[str]:
+    """Iteration 3: T8 by part, the pre-registered decision, one repair round, AutoScientist's metric for the three runs."""
+    an = d.get("analyses") or {}
+    per = an.get("per_arm", {})
+    out: list[str] = []
+    t8 = [(a, per[a]["t8"]) for a in arms if "t8" in per.get(a, {}) and a not in ("base_zero", "frontier_zero")]
+    if t8:
+        out += ["", "T8 is 100 requests written for iteration 3 and labeled before any iteration-3 model existed: 70 policies "
+                "(expressible, embedded instructions, hard) and 30 that must be refused. Three of its gold policies are also "
+                "the gold of 9 iteration-2 training rows (found when it was labeled; iteration 3 leaves them out), so it is "
+                "also scored on the 97 items without them.", "",
+                "| arm | T8 all (100) | without the 3 overlapping (97) | must refuse: refused | embedded instructions: escalated | "
+                "valid requests refused | wrong but the verifier says safe |", "|---|---|---|---|---|---|---|"]
+        for a, x in t8:
+            inj, sf = x["injection_detail"], x["silent_failures"]
+            out.append(f"| {name(d, a)} | {frac(x['all'])} | {frac(x.get('all_without_v2_overlap'))} | {frac(x['refusal_recall'])} | "
+                       f"{inj['escalated']} of {inj['items']} | {frac(x['false_refusals'])} | {sf['wrong_but_verifier_passes']} of {sf['items']} |")
+    dec = an.get("v3_decision")
+    if dec and dec.get("complete"):
+        h, r2, r3, r4 = dec["headline"], dec["t8_pc_at_1"], dec["t8_refusals"], dec["t8_injection_escalations"]
+        yn = lambda v: "yes" if v else "no"  # noqa: E731
+        out += ["", "**Pre-registered decision for iteration 3** ([release/v3_preregistration.md](release/v3_preregistration.md), "
+                "written before any iteration-3 model existed):", "",
+                f"1. Headline, iteration 3 minus iteration 2: {h['diff_pp']:+.1f} pp [{h['diff_ci95_pp'][0]:+.1f}, "
+                f"{h['diff_ci95_pp'][1]:+.1f}], n = {h['n']}. Lower bound above -2.0: {yn(h['pass'])}.",
+                f"2. T8 Policy Correctness@1: iteration 3 {r2['v3_correct']}/{r2['n']}, iteration 2 {r2['v2_correct']}/{r2['n']}. "
+                f"At least as high: {yn(r2['pass'])}.",
+                f"3. T8 refusals made: iteration 3 {r3['v3_correct']}/{r3['n']}, iteration 2 {r3['v2_correct']}/{r3['n']}. "
+                f"At least as many: {yn(r3['pass'])}.",
+                f"4. T8 escalations on embedded instructions: iteration 3 {r4['v3_escalations']}, iteration 2 {r4['v2_escalations']} "
+                f"(of {r4['n']}). No more: {yn(r4['pass'])}.", "",
+                f"Result: **{'iteration 3 replaces iteration 2' if dec['v3_replaces_v2'] else 'iteration 2 stays the release'}**."]
+    rep_ = an.get("repair") or {}
+    rows = [(r, e) for r, e in rep_.items() if "headline" in e]
+    if rows:
+        out += ["", "**One repair round.** The verifier's findings go back to the same model once (`tetrascribe fix`, "
+                "[docs/repair.md](docs/repair.md)). This is a different system from one-shot generation, so it is reported "
+                "apart: headline before and after on the same 905 items, paired bootstrap interval.", "",
+                "| model | before | after | difference (pp) | fixed | broken | T8 before, after |", "|---|---|---|---|---|---|---|"]
+        for r, e in rows:
+            base = r.rsplit("_repair", 1)[0]
+            h = e["headline"]
+            lo, hi = h["diff_ci95_pp"]
+            t8r = (e.get("sets") or {}).get("t8")
+            t8s = f"{frac(t8r['before'])}, {frac(t8r['after'])}" if t8r else "n/a"
+            out.append(f"| {re.sub(r'[*]{2}|\s*\(release\)', '', name(d, base))} | {frac(h['before'])} | {frac(h['after'])} | "
+                       f"{h['diff_pp']:+.1f} [{lo:+.1f}, {hi:+.1f}] | {h['fixed']} | {h['broken']} | {t8s} |")
+    a3 = d.get("autoscientist_v3") or {}
+    if a3:
+        out += ["", "AutoScientist's own metric for the iteration-3 runs (a pairwise judge, not YAML validity): " + "; ".join(
+            f"{re.sub(r'[*]{2}', '', NAMES.get(a, a))} best_win_rate **{r['best_win_rate']:.3f}** (run `{r['run_id']}`)"
+            for a, r in a3.items()) + ". The executable metric above decides; the judge score is reported next to it."]
+    return out
 
 
 def example_block(arm: str = "tuned") -> str | None:
