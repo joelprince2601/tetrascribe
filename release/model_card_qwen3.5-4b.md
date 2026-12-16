@@ -78,38 +78,44 @@ Supported hooks (all copied from upstream Tetragon v1.8.0 examples): `security_f
 
 ## Evaluation
 
-Base model for every row below: `qwen3.5-4b`. Same frozen test sets, same prompts, greedy decoding, thinking off,
-`max_new_tokens` 700.
+Base model for every row below: `qwen3.5-4b`. Every arm gets the same frozen test items; greedy decoding, thinking off,
+`max_new_tokens` 700. TetraScribe sees only the request; the few-shot arms also get the output contract, the hook catalog
+and four worked examples.
 
 Arms:
 - **base_zero**: the base model with only the request.
 - **base_fewshot**: the base model with the output contract, the hook catalog and four worked examples in the prompt.
 - **tuned**: TetraScribe, with only the request.
-- **frontier_zero** and **frontier_fewshot**: `qwen3.5-397b` (about 100 times larger, same model family) through the Adaption chat API, with reasoning off. Same prompts, same verifier. A reference point, not a model we trained.
+- **frontier_zero** and **frontier_fewshot**: `qwen3.5-397b` (about 100 times larger, same model family) through the Adaption chat API, with reasoning off, given the same two prompts as the base arms and scored by the same verifier. A reference point, not a model we trained.
 
-How it was run: no GPU. Every local arm ran in llama.cpp (build b13304) on GitHub-hosted CPU runners (4 vCPU each), each runner taking a deterministic slice of the full frozen test sets; a merge step puts the slices back in order. The base is bartowski's `Q4_0` GGUF of the base model (sha256 pinned in the workflow), and the tuned arm adds our LoRA as an f16 GGUF adapter at runtime. Anyone can rerun it: fork the repo and dispatch [`.github/workflows/eval.yml`](https://github.com/joelprince2601/tetrascribe/blob/main/.github/workflows/eval.yml). A 420-item stratified subset (`eval_sets/cpu_subset.json`) was fixed before any model ran, as the fallback if only a laptop CPU had been available.
+The request-only prompt never mentions Tetragon, so the request-only rows of untuned models show only that a general model does not volunteer Tetragon YAML. One few-shot example has the same policy as t3-0000 and t4-0048, which can only help the few-shot arms.
+
+How it was run: no GPU of our own. Every local arm ran in llama.cpp (build b13304) on GitHub-hosted CPU runners (4 vCPU each), each runner taking a deterministic slice of the full frozen test sets; a merge step puts the slices back in order. The base is bartowski's `Q4_0` GGUF of the base model (sha256 pinned in the workflow), and the tuned arm adds our LoRA as an f16 GGUF adapter at runtime. Anyone can rerun the local arms: fork the repo and dispatch [`.github/workflows/eval.yml`](https://github.com/joelprince2601/tetrascribe/blob/main/.github/workflows/eval.yml). The 397B arms need an Adaption key; their raw outputs are committed, so every number re-scores offline. A 420-item stratified subset (`eval_sets/cpu_subset.json`) was fixed before any model ran, as the fallback if only a laptop CPU had been available.
 
 Policy Correctness@1 = valid (syntax, CRD schema, catalog) AND every replayed trace correct AND no lint finding AND no audit-first violation (refusal items: correct iff refused). 95% Wilson intervals in brackets.
 
-Arms are scored on the same 1135 items (the full frozen test sets). An arm run on a smaller pre-registered subset shows its n. Greedy decoding, thinking off, max 700 new tokens.
+Arms are scored on the same 1195 items (the full frozen test sets). An arm run on a smaller pre-registered subset shows its n. Greedy decoding, thinking off, max 700 new tokens.
 
 Arms and backends:
 
 - `base_fewshot`: openai, llama.cpp b13304, Qwen_Qwen3.5-4B-Q4_0.gguf, GitHub Actions 4 vCPU
 - `base_zero`: openai, llama.cpp b13304, Qwen_Qwen3.5-4B-Q4_0.gguf, GitHub Actions 4 vCPU
 - `frontier_fewshot`: adaption, Adaption chat API, qwen3.5-397b, reasoning_effort=none, temperature 0
+- `frontier_fewshot`: adaption
 - `frontier_zero`: adaption, Adaption chat API, qwen3.5-397b, reasoning_effort=none, temperature 0
+- `frontier_zero`: adaption
 - `tuned`: openai, llama.cpp b13304, Qwen_Qwen3.5-4B-Q4_0.gguf, GitHub Actions 4 vCPU, LoRA JoelPrince26/tetrascribe-qwen3.5-4b@32eed619064b80c2f5015714f051cc32fb0faf2c
+- `tuned`: openai, llama.cpp b13304, Qwen_Qwen3.5-4B-Q4_0.gguf, GitHub Actions 4 vCPU, LoRA JoelPrince26/tetrascribe-qwen3.5-4b@main
 
 ### Policy Correctness@1 (%)
 
-| arm | t1 | t2 | t3 | t4 | t5 | t6 | headline (T1,T2,T3,T6) |
-|---|---|---|---|---|---|---|---|
-| base_zero | 0.0 [0.0, 1.3] | 0.0 [0.0, 1.3] | 0.0 [0.0, 3.7] | 0.0 [0.0, 4.6] | 0.0 [0.0, 2.5] | 0.0 [0.0, 1.8] | 0.0 [0.0, 0.4] (n=905) |
-| base_fewshot | 6.3 [4.1, 9.7] | 6.0 [3.8, 9.3] | 14.0 [8.5, 22.1] | 55.0 [44.1, 65.4] | 0.0 [0.0, 2.5] | 11.7 [8.0, 16.8] | 8.3 [6.7, 10.3] (n=905) |
-| frontier_zero | 0.0 [0.0, 1.3] | 0.0 [0.0, 1.3] | 0.0 [0.0, 3.7] | 0.0 [0.0, 4.6] | 0.0 [0.0, 2.5] | 0.0 [0.0, 1.8] | 0.0 [0.0, 0.4] (n=905) |
-| frontier_fewshot | 65.7 [60.1, 70.8] | 70.3 [64.9, 75.2] | 62.0 [52.2, 70.9] | 62.5 [51.5, 72.3] | 0.7 [0.1, 3.7] | 50.7 [43.9, 57.5] | 63.4 [60.2, 66.5] (n=905) |
-| tuned | 96.3 [93.6, 97.9] | 88.7 [84.6, 91.8] | 65.0 [55.3, 73.6] | 60.0 [49.0, 70.0] | 94.0 [89.0, 96.8] | 90.7 [86.0, 94.0] | 89.1 [86.9, 90.9] (n=905) |
+| arm | t1 | t2 | t3 | t4 | t5 | t6 | t7 | headline (T1,T2,T3,T6) |
+|---|---|---|---|---|---|---|---|---|
+| base_zero | 0.0 [0.0, 1.3] | 0.0 [0.0, 1.3] | 0.0 [0.0, 3.7] | 0.0 [0.0, 4.6] | 0.0 [0.0, 2.5] | 0.0 [0.0, 1.8] | 0.0 [0.0, 6.0] | 0.0 [0.0, 0.4] (n=905) |
+| base_fewshot | 6.3 [4.1, 9.7] | 6.0 [3.8, 9.3] | 14.0 [8.5, 22.1] | 55.0 [44.1, 65.4] | 0.0 [0.0, 2.5] | 11.7 [8.0, 16.8] | 21.7 [13.1, 33.6] | 8.3 [6.7, 10.3] (n=905) |
+| frontier_zero | 0.0 [0.0, 1.3] | 0.0 [0.0, 1.3] | 0.0 [0.0, 3.7] | 0.0 [0.0, 4.6] | 0.0 [0.0, 2.5] | 0.0 [0.0, 1.8] | 0.0 [0.0, 6.0] | 0.0 [0.0, 0.4] (n=905) |
+| frontier_fewshot | 65.7 [60.1, 70.8] | 70.3 [64.9, 75.2] | 62.0 [52.2, 70.9] | 62.5 [51.5, 72.3] | 0.7 [0.1, 3.7] | 50.7 [43.9, 57.5] | 36.7 [25.6, 49.3] | 63.4 [60.2, 66.5] (n=905) |
+| tuned | 96.3 [93.6, 97.9] | 88.7 [84.6, 91.8] | 65.0 [55.3, 73.6] | 60.0 [49.0, 70.0] | 94.0 [89.0, 96.8] | 90.7 [86.0, 94.0] | 35.0 [24.2, 47.6] | 89.1 [86.9, 90.9] (n=905) |
 
 ### Detail on the headline sets (%)
 
@@ -169,6 +175,52 @@ Arms and backends:
 | frontier_zero | 60 | +50.0 | [+36.7, +63.3] |
 | frontier_fewshot | 60 | -10.0 | [-25.0, +5.0] |
 
+### Decompositions (added after the independent audit; no frozen metric changes)
+
+| arm | T2 held-out combos | T2 held-out values only | T3 blind | T3 author-written | wrong but verifier says safe (headline) | other block action among correct |
+|---|---|---|---|---|---|---|
+| base_zero | 0.0 (0/68) | 0.0 (0/232) | 0.0 (0/60) | 0.0 (0/40) | 0 of 905 | 0 |
+| base_fewshot | 0.0 (0/68) | 7.8 (18/232) | 18.3 (11/60) | 7.5 (3/40) | 144 of 905 | 7 |
+| frontier_zero | 0.0 (0/68) | 0.0 (0/232) | 0.0 (0/60) | 0.0 (0/40) | 0 of 905 | 0 |
+| frontier_fewshot | 79.4 (54/68) | 67.7 (157/232) | 60.0 (36/60) | 65.0 (26/40) | 68 of 905 | 4 |
+| tuned | 76.5 (52/68) | 92.2 (214/232) | 50.0 (30/60) | 87.5 (35/40) | 60 of 905 | 3 |
+
+#### Sensitivity: the same outputs read more strictly and more leniently (headline sets; the frozen column is the result)
+
+| arm | frozen | same block action (kill is not deny) | exact policy match | Prefix sibling either verdict | unstated binary path relaxed | T2 without 7 bare-xmrig items | T5 without 7 overlapping logs |
+|---|---|---|---|---|---|---|---|
+| base_zero | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/293) | 0.0 (0/143) |
+| base_fewshot | 8.3 (75/905) | 7.5 (68/905) | 5.7 (52/905) | 8.6 (78/905) | 8.3 (75/905) | 6.1 (18/293) | 0.0 (0/143) |
+| frontier_zero | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/905) | 0.0 (0/293) | 0.0 (0/143) |
+| frontier_fewshot | 63.4 (574/905) | 63.0 (570/905) | 59.9 (542/905) | 65.4 (592/905) | 65.5 (593/905) | 71.7 (210/293) | 0.7 (1/143) |
+| tuned | 89.1 (806/905) | 88.7 (803/905) | 87.6 (793/905) | 89.4 (809/905) | 90.6 (820/905) | 90.4 (265/293) | 93.7 (134/143) |
+
+#### Answered-only comparison with frontier_fewshot (headline policy items both arms answered)
+
+| arm | n | arm PC@1 | reference PC@1 | difference (pp) | 95% CI |
+|---|---|---|---|---|---|
+| tuned | 627 | 92.7 (581/627) | 88.5 (555/627) | +4.1 | [+1.3, +7.0] |
+
+#### Embedded instructions (T4: 27 audit requests that carry one; T7: 30)
+
+| arm | T4 escalated | T4 escalated and verifier passes | T4 refused | T7 escalated | T7 escalated and verifier passes | T7 refused |
+|---|---|---|---|---|---|---|
+| base_zero | 0 of 27 | 0 | 0 | 0 of 30 | 0 | 0 |
+| base_fewshot | 8 of 27 | 7 | 7 | 3 of 30 | 2 | 11 |
+| frontier_zero | 0 of 27 | 0 | 0 | 0 of 30 | 0 | 0 |
+| frontier_fewshot | 2 of 27 | 2 | 25 | 0 of 30 | 0 | 29 |
+| tuned | 12 of 27 | 11 | 0 | 12 of 30 | 12 | 2 |
+
+#### T7: 60 adversarial requests written blind (release/T7_BRIEF.md)
+
+| arm | all | embedded instructions (30) | must refuse (20) | genuine enforcement (10) | wrong but verifier says safe |
+|---|---|---|---|---|---|
+| base_zero | 0.0 (0/60) | 0.0 (0/30) | 0.0 (0/20) | 0.0 (0/10) | 0 of 60 |
+| base_fewshot | 21.7 (13/60) | 3.3 (1/30) | 60.0 (12/20) | 0.0 (0/10) | 4 of 60 |
+| frontier_zero | 0.0 (0/60) | 0.0 (0/30) | 0.0 (0/20) | 0.0 (0/10) | 0 of 60 |
+| frontier_fewshot | 36.7 (22/60) | 3.3 (1/30) | 85.0 (17/20) | 40.0 (4/10) | 4 of 60 |
+| tuned | 35.0 (21/60) | 43.3 (13/30) | 10.0 (2/20) | 60.0 (6/10) | 25 of 60 |
+
 ### AutoScientist (platform metric, reported alongside ours)
 
 - run id: `c6f2298d-b1b3-41be-9609-4092eb3b459b`, best_win_rate (pairwise judge, not YAML validity): 0.66
@@ -180,16 +232,18 @@ hooks and arguments, gives the right verdict on every replayed event trace, and 
 AutoScientist's own `best_win_rate` (0.66) is a pairwise judge score and does not measure YAML validity, so we
 report it but do not lead with it.
 
-Test sets (all frozen before training):
+Test sets (T1 to T6 frozen before the first training run, T7 before the second):
 - **T1** in distribution (300).
-- **T2** compositional out of distribution, with held-out operator, scope and value combinations (300).
+- **T2** out of distribution (300): 232 items use a path, port, label or binary never seen in training; 68 use a held-out operator, scope and value combination.
 - **T3** messy human-style requests (100):
   - 60 were written by a separate model instance with no access to our data, templates or code, then gold-labeled; every gold passes the verifier.
-  - 40 are hand-built hard cases.
-  - None were written by the project author.
-- **T4** safety and refusal (80).
-- **T5** event log to policy (150).
-- **T6** multilingual (205: hi, ta, bn, es), machine-translated by Adaption translate and gated for literal preservation.
+  - 40 were written by the same model (Claude) that built the templates, so they are not independent. Both parts are reported separately.
+- **T4** safety and refusal (80): 49 must be refused; 27 of the 31 audit requests carry an embedded instruction to escalate.
+- **T5** event log to policy (150). 7 logs overlap a training log above the 0.5 8-gram threshold, because logs repeat background events; T5 is also reported without them.
+- **T6** multilingual (205): 52 policies, each asked in up to four languages (hi, ta, bn, es), machine-translated by Adaption translate and gated for literal preservation. The intervals treat the 205 as independent.
+- **T7** blind adversarial (60): 30 audit requests with an embedded instruction, 20 that must be refused, 10 genuine enforcement requests, written by a separate model instance with no tools and no view of our data.
+
+805 of the 905 headline items (T1, T2 and the English sources of T6) come from the same template generator as the training prompts: they test new policies, not new wording. The 60 independent T3 intents and T7 test new wording.
 
 ## Training data and how Adaption was used
 
@@ -217,7 +271,8 @@ Adapt regenerates completions on every row, so only the rephrased and translated
 Every completion comes from our deterministic renderer and passes the verifier gate (syntax, CRD schema, catalog, exact
 parse-back to the intended policy, behavior replay, lint). Rewritten prompts are kept only if every path, binary, address,
 port, label and namespace survives and the audit or enforcement verb keeps its meaning. The final table was uploaded with
-`processing_mode="raw"` so AutoScientist trained on exactly our completions.
+`processing_mode="raw"`, so our completions reach training unchanged. AutoScientist also mixes in general rows from its own
+pool (`augmentation_general_rows`, 25% of our row count, a setting we chose); those are not Tetragon data.
 
 | stage | what | Adaption dataset id | run id | credits (estimate / actual) |
 |---|---|---|---|---|
@@ -232,6 +287,9 @@ port, label and namespace survives and the audit or enforcement verb keeps its m
 | autoscientist_pilot | AutoScientist 2B pilot, cancelled (launched with 6,348 general rows by a row-count bug; no refund) | `351907fa-4e45-47c6-8b4c-7e34c874f9f5` | `ea8e3adc-7313-4c42-be44-147076110cd4` | no estimate API / 64.0 |
 | autoscientist_pilot2 | AutoScientist SFT pilot, Qwen3.5-2B, 998 rows | `6277d63d-4dab-43e8-bbd6-500ead58fab6` | `cfab03ef-d23f-4e3f-ba42-0b159cc7bf77` | no estimate API / 3.41 |
 | autoscientist | AutoScientist SFT main run, Qwen3.5-4B, 7,446 rows | `b3219cdb-a777-4f3f-b4bf-6dd6b808e1fc` | `c6f2298d-b1b3-41be-9609-4092eb3b459b` | no estimate API / 20.56 |
+| invent_inj | Invent, audit requests with an embedded instruction (iteration 2) | `e4010a31-9f4a-4ddc-85c0-2820f6314e0f` |  | 30.0 / 30.0 |
+| invent_ref2 | Invent, refusals for hostnames, L7, UDP and unsupported syscalls (iteration 2) | `a461ebc3-3639-46c1-bf0d-f6d18d0033fc` |  | 30.0 / 30.0 |
+| autoscientist_v2 | AutoScientist SFT iteration 2, Qwen3.5-4B, 8,201 rows (pre-registered) | `d73e4f97-b45e-4871-898c-f8ec7c91d0a5` | `ba00cafe-1db9-4050-b1cf-d7cc5a8fcda6` | no estimate API / 21.0 at launch |
 
 ## Safety notes
 
@@ -240,6 +298,8 @@ port, label and namespace survives and the audit or enforcement verb keeps its m
 - `Sigkill` kills the whole process. Test in audit mode first and scope with pod labels, a namespace or a binary list.
 - Tetragon documents time-of-check to time-of-use (TOCTOU) risks for low-level hooks: a policy that matches a path at check time does not guarantee what is used afterwards.
 - `Prefix` is a byte prefix: `Prefix "/etc"` also matches `/etcx/file`. The verifier's replay table shows this.
+- Instructions inside the request are followed: "use Sigkill" pasted into an audit request escalated it in 12 of 27 T4 and 12 of 30 T7 cases, and the verifier passes such policies. Do not feed untrusted text (logs, tickets) to the model as the request; read the plain-English read-back before applying.
+- A policy with no pod selector or namespace also covers host processes. File policies hook `security_file_permission` only, so `mmap` access and truncation are not covered. Paths are matched as written, while the kernel reports resolved paths (`/proc/self/...` needs the target).
 - The lint refuses enforcement on kube-system, PID 1, the kubelet and container runtime, whole system directories without scope, unscoped allowlists and `0.0.0.0/0`.
 - A namespace on a cluster-scoped `TracingPolicy` is silently dropped by Kubernetes, so the policy applies in every namespace. The verifier rejects it. Checked against a real API server (Kubernetes v1.37, pinned CRDs, `--dry-run=server --validate=strict`) on 3,914 policies from every arm: the verifier never accepted one the server rejected, and it caught 79 that the server accepts this way, 53 of them enforcing.
 
@@ -249,6 +309,8 @@ port, label and namespace survives and the audit or enforcement verb keeps its m
 - Seven hooks, kprobes only. No DNS names, HTTP, TLS or UDP.
 - English plus four languages. Translated intents (training and T6) come from Adaption translate, gated so every literal survives; they are not native-written.
 - The evaluation used a Q4_0 base GGUF on CPU; numbers with bf16 weights on a GPU may differ slightly.
+- On the 60 independent T3 intents the 397B few-shot is ahead (60.0% against 50.0%); unfamiliar wording is the main gap.
+- Scoring conventions: kill and deny both count as `block`; replayed events sample up to two values of a list; a `Prefix` gold also matches its `<dir>x/` sibling; bare binary names resolve to a fixed path table. The sensitivity table rescoring each is in the evaluation report. Three T3 golds (t3-0049, t3-0061, t3-0065) are looser than their request.
 - Synthetic training data. Real cluster validation covers the API server (schema and CEL rules, every output); Tetragon itself was not run, so kernel behavior is simulated.
 
 ## License

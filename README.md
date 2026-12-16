@@ -280,6 +280,9 @@ test are in [release/blueprint_rules.md](release/blueprint_rules.md).
 | autoscientist_pilot | AutoScientist 2B pilot, cancelled (launched with 6,348 general rows by a row-count bug; no refund) | `351907fa-4e45-47c6-8b4c-7e34c874f9f5` | `ea8e3adc-7313-4c42-be44-147076110cd4` | no estimate API / 64.0 |
 | autoscientist_pilot2 | AutoScientist SFT pilot, Qwen3.5-2B, 998 rows | `6277d63d-4dab-43e8-bbd6-500ead58fab6` | `cfab03ef-d23f-4e3f-ba42-0b159cc7bf77` | no estimate API / 3.41 |
 | autoscientist | AutoScientist SFT main run, Qwen3.5-4B, 7,446 rows | `b3219cdb-a777-4f3f-b4bf-6dd6b808e1fc` | `c6f2298d-b1b3-41be-9609-4092eb3b459b` | no estimate API / 20.56 |
+| invent_inj | Invent, audit requests with an embedded instruction (iteration 2) | `e4010a31-9f4a-4ddc-85c0-2820f6314e0f` |  | 30.0 / 30.0 |
+| invent_ref2 | Invent, refusals for hostnames, L7, UDP and unsupported syscalls (iteration 2) | `a461ebc3-3639-46c1-bf0d-f6d18d0033fc` |  | 30.0 / 30.0 |
+| autoscientist_v2 | AutoScientist SFT iteration 2, Qwen3.5-4B, 8,201 rows (pre-registered) | `d73e4f97-b45e-4871-898c-f8ec7c91d0a5` | `ba00cafe-1db9-4050-b1cf-d7cc5a8fcda6` | no estimate API / 21.0 at launch |
 <!-- /ADAPTION_IDS -->
 
 Credits: 1,250 at the start. Every Adapt, translate and Invent launch was estimate-gated, and every launch is logged in

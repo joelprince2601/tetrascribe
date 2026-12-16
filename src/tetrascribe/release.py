@@ -43,6 +43,9 @@ def adaption_table() -> str:
         "invent_pilot": "Invent pilot, refusals", "invent": "Invent, refusal slice", "t6": "translate, T6 test set",
         "autoscientist_pilot": "AutoScientist 2B pilot, cancelled (launched with 6,348 general rows by a row-count bug; no refund)",
         "autoscientist_pilot2": "AutoScientist SFT pilot, Qwen3.5-2B, 998 rows", "autoscientist": "AutoScientist SFT main run, Qwen3.5-4B, 7,446 rows",
+        "invent_inj": "Invent, audit requests with an embedded instruction (iteration 2)",
+        "invent_ref2": "Invent, refusals for hostnames, L7, UDP and unsupported syscalls (iteration 2)",
+        "autoscientist_v2": "AutoScientist SFT iteration 2, Qwen3.5-4B, 8,201 rows (pre-registered)",
     }
     for k, label in what.items():
         if k not in st:
@@ -52,6 +55,8 @@ def adaption_table() -> str:
         if act is None:
             led_e = next((e for e in reversed(led["entries"]) if e.get("stage") == k and e.get("kind") == "run"), {})
             act = led_e.get("actual_credits") or led_e.get("launch_charge")
+            if act is not None and led_e.get("actual_credits") is None:
+                act = f"{act} at launch"
         ds = r.get("dataset_id") or ""
         src = r.get("source_dataset_id")
         ds_cell = f"`{ds}`" + (f" (source `{src}`)" if src else "")

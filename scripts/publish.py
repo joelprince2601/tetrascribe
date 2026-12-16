@@ -12,6 +12,8 @@ Every upload goes through a staging folder that is checked for secrets first.
 from __future__ import annotations
 
 import argparse
+import io
+import tarfile
 import json
 import os
 import re
@@ -136,9 +138,27 @@ def kaggle_dataset(model: dict[str, Path] | None = None) -> None:
     if model:  # Kaggle Models needs a verified account: ship the adapter inside the dataset instead
         files.update({f"model/{k}": v for k, v in model.items() if k != "README.md"})
         files["model/MODEL_CARD.md"] = model["README.md"]
+    # Kaggle notebooks run without internet unless the account is phone-verified: ship what the public notebook needs
+    # (code, every raw output, the published report) so it can re-score every number offline.
+    # The code is the committed HEAD (git archive), never a working tree with edits in progress.
+    head = Path(tempfile.mkdtemp(prefix="ts-head-"))
+    tar = subprocess.run(["git", "archive", "--format=tar", "HEAD", "src/tetrascribe", "pyproject.toml"], cwd=ROOT,
+                         capture_output=True, check=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(tar)) as t:
+        t.extractall(head, filter="data")
+    for f in sorted((head / "src" / "tetrascribe").rglob("*")):
+        if f.is_file() and f.suffix in (".py", ".yaml", ".json"):
+            files[f"code/{f.relative_to(head).as_posix()}"] = f
+    files["code/pyproject.toml"] = head / "pyproject.toml"
+    for f in sorted((ROOT / "outputs" / "qwen3.5-4b").rglob("t*.jsonl")):
+        if not f.name.endswith(".partial.jsonl"):
+            files[f"outputs/{f.relative_to(ROOT / 'outputs').as_posix()}"] = f
+    for f in ("eval_qwen3.5-4b.json", "t5_event_overlap.json"):
+        if (ROOT / "release" / f).exists():
+            files[f"release/{f}"] = ROOT / "release" / f
     d = stage(files)
     meta = {"title": "TetraScribe: intent to Tetragon policy", "id": f"{user}/{KAGGLE_SLUG}-data", "licenses": [{"name": "CC-BY-4.0"}],
-            "subtitle": "Verified Tetragon TracingPolicy pairs in 5 languages, plus 6 frozen test sets",
+            "subtitle": "Verified Tetragon TracingPolicy pairs in 5 languages, 7 frozen test sets, every raw output",
             "description": (ROOT / "release" / "dataset_card.md").read_text(encoding="utf-8").split("---", 2)[-1].strip(),
             "keywords": ["nlp", "multilingual", "computer science", "text generation"]}
     (d / "dataset-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")

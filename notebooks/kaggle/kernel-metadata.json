@@ -1,0 +1,17 @@
+{
+ "id": "joelprince1/tetrascribe-reproduce-and-run-on-cpu",
+ "title": "TetraScribe: reproduce and run on CPU",
+ "code_file": "tetrascribe_kaggle.ipynb",
+ "language": "python",
+ "kernel_type": "notebook",
+ "is_private": false,
+ "enable_gpu": false,
+ "enable_internet": false,
+ "dataset_sources": [
+  "joelprince1/tetrascribe-data",
+  "joelprince1/tetrascribe-runtime"
+ ],
+ "competition_sources": [],
+ "kernel_sources": [],
+ "model_sources": []
+}
