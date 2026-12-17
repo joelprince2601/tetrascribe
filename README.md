@@ -60,7 +60,9 @@ replayed events), every raw output is public, and every local arm reruns on free
 | Model (LoRA + GGUF adapter) | https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b |
 | Model, 9B (iteration 3, the most accurate) | https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-9b |
 | Dataset + 7 frozen test sets | https://huggingface.co/datasets/JoelPrince26/tetrascribe-data |
+| Kaggle model (the release adapter, PEFT and GGUF) | https://www.kaggle.com/models/joelprince1/tetrascribe |
 | Kaggle (dataset, test sets and the adapter under `model/`) | https://www.kaggle.com/datasets/joelprince1/tetrascribe-data |
+| Kaggle notebook: re-score every output and run the release on a free CPU | https://www.kaggle.com/code/joelprince1/tetrascribe-reproduce-and-run-on-cpu |
 
 <!-- EXAMPLE -->
 One real output, unedited. The intent is from the blind T3 set (written without seeing our data); the base Qwen3.5-4B with the same few-shot examples gets this one wrong.
@@ -678,7 +680,7 @@ re-scores all 18,195 outputs of every arm on T1 to T9 in about a minute and matc
 runs the verifier on a good and a dangerous policy, then serves iteration 3, the release, and answers five test
 requests, two of them adversarial: all five answers are byte-identical to the evaluation outputs from the GitHub runners
 ([transcript of the run](release/kaggle_run.txt)). The notebook is
-private for now: Kaggle refuses to publish notebooks from an account without phone verification.
+public: [kaggle.com/code/joelprince1/tetrascribe-reproduce-and-run-on-cpu](https://www.kaggle.com/code/joelprince1/tetrascribe-reproduce-and-run-on-cpu).
 
 ## Safety notes
 

@@ -155,7 +155,9 @@ replayed event, and has no lint finding.
 - Model, 4B: https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b
 - Model, 9B: https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-9b
 - Dataset and frozen test sets: https://huggingface.co/datasets/JoelPrince26/tetrascribe-data
-- Kaggle (dataset, test sets and the adapter): https://www.kaggle.com/datasets/joelprince1/tetrascribe-data
+- Kaggle model (the release adapter, PEFT and GGUF): https://www.kaggle.com/models/joelprince1/tetrascribe
+- Kaggle dataset (training data, frozen test sets, every raw output): https://www.kaggle.com/datasets/joelprince1/tetrascribe-data
+- Kaggle notebook (re-scores every output and runs the release on a free CPU): https://www.kaggle.com/code/joelprince1/tetrascribe-reproduce-and-run-on-cpu
 - Code: https://github.com/joelprince2601/tetrascribe
 
 ## Next

@@ -1,6 +1,6 @@
 Kaggle run of notebooks/kaggle/tetrascribe_kaggle.ipynb (kernel joelprince1/tetrascribe-reproduce-and-run-on-cpu,
 version 7, 2026-12-17, CPU only, no internet). It serves iteration 3, the release (tuned_v3b), with the LoRA from the
-Kaggle dataset joelprince1/tetrascribe-data (model/gguf). Version 6 gave the same output apart from timings.
+Kaggle dataset joelprince1/tetrascribe-data (model/gguf). Versions 6 and 8 (version 8 is the public one) gave the same output apart from timings.
 stdout only; seconds since start on the left.
 
     19  test sets and outputs: /kaggle/input/datasets/joelprince1/tetrascribe-data

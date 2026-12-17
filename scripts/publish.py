@@ -126,8 +126,10 @@ def kaggle(*args: str, cwd: Path | None = None) -> int:
     exe = [sys.executable, "-m", "kaggle"]
     r = subprocess.run(exe + list(args), env={**kaggle_env(), "PYTHONIOENCODING": "utf-8"}, cwd=cwd, capture_output=True,
                        text=True, encoding="utf-8", errors="replace")
-    out = ((r.stdout or "") + (r.stderr or "")).strip()
-    print(out[-2000:])
+    # the CLI draws progress bars on stderr: drop them, so the result message (on stdout) is what gets printed
+    err = "\n".join(ln for ln in (r.stderr or "").replace("\r", "\n").splitlines() if "%|" not in ln and ln.strip())
+    out = ((r.stdout or "") + "\n" + err).strip()
+    print(out[-2000:].encode(sys.stdout.encoding or "utf-8", "replace").decode(sys.stdout.encoding or "utf-8"))
     if r.returncode == 0 and re.search(r"(?i)\berror\b|denied|forbidden", out):
         return 1  # the CLI prints some failures and still exits 0
     return r.returncode
@@ -136,7 +138,7 @@ def kaggle(*args: str, cwd: Path | None = None) -> int:
 def kaggle_dataset(model: dict[str, Path] | None = None) -> None:
     user = os.environ["KAGGLE_USERNAME"]
     files = dataset_files()
-    if model:  # Kaggle Models needs a verified account: ship the adapter inside the dataset instead
+    if model:  # the adapter also ships inside the dataset, so the offline Kaggle notebook can load it
         files.update({f"model/{k}": v for k, v in model.items() if k != "README.md"})
         files["model/MODEL_CARD.md"] = model["README.md"]
     # Kaggle notebooks run without internet unless the account is phone-verified: ship what the public notebook needs
@@ -182,13 +184,19 @@ def kaggle_model(checkpoint: Path, gguf: Path | None) -> None:
     d = stage(model_files(checkpoint, gguf))
     (d / "model-instance-metadata.json").write_text(json.dumps({
         "ownerSlug": user, "modelSlug": KAGGLE_SLUG, "instanceSlug": "qwen3.5-4b-lora", "framework": "transformers",
-        "licenseName": "Apache 2.0", "overview": "LoRA adapter (PEFT) for Qwen/Qwen3.5-4B, plus the same adapter as a llama.cpp GGUF.",
-        "usage": "See README.md", "fineTunable": False, "trainingData": [f"https://huggingface.co/datasets/{HF_DATASET}"],
-        "modelInstanceType": "Adapter", "baseModelInstance": "", "externalBaseModelUrl": "https://huggingface.co/Qwen/Qwen3.5-4B"}, indent=2))
-    rc = kaggle("models", "instances", "create", "-p", str(d), "-r", "skip")
+        "licenseName": "Apache 2.0",
+        "overview": "LoRA adapter (PEFT) for Qwen/Qwen3.5-4B, plus the same adapter as a llama.cpp GGUF (gguf/tetrascribe-lora-f16.gguf).",
+        "usage": "See README.md. Greedy decoding, thinking off. Load the adapter with peft on Qwen/Qwen3.5-4B, or pass the GGUF "
+                 "to llama.cpp with --lora on a Qwen3.5-4B GGUF.",
+        "fineTunable": False, "trainingData": [f"https://huggingface.co/datasets/{HF_DATASET}"],
+        # this CLI (2.2.5) knows Unspecified, BaseModel, KaggleVariant and ExternalVariant, not Adapter
+        "modelInstanceType": "ExternalVariant", "externalBaseModelUrl": "https://huggingface.co/Qwen/Qwen3.5-4B"}, indent=2))
+    # "-r zip" keeps gguf/ and eval/ (Kaggle unpacks them; "skip" drops folders), and a relative -p path, because the
+    # CLI's resume-state file name breaks on absolute Windows paths
+    rc = kaggle("models", "instances", "create", "-p", d.name, "-r", "zip", cwd=d.parent)
     if rc != 0:
-        rc = kaggle("models", "instances", "versions", "create", f"{user}/{KAGGLE_SLUG}/transformers/qwen3.5-4b-lora", "-p", str(d),
-                    "-n", "update", "-r", "skip")
+        rc = kaggle("models", "instances", "versions", "create", f"{user}/{KAGGLE_SLUG}/transformers/qwen3.5-4b-lora", "-p", d.name,
+                    "-n", "update", "-r", "zip", cwd=d.parent)
     shutil.rmtree(d, ignore_errors=True)
     print(f"https://www.kaggle.com/models/{user}/{KAGGLE_SLUG}" if rc == 0 else "kaggle model upload failed")
 
