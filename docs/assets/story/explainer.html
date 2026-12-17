@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TetraScribe explainer (video source)</title>
+<!-- Rendered frame by frame by scripts/build_explainer_video.py: window.renderAt(t) draws the frame at t seconds.
+     Every number on screen comes from release/eval_qwen3.5-4b.json, docs/data.json or release/kaggle_run.txt. -->
+<style>
+  :root { --ink:#191919; --ink2:#5f5f5f; --rule:#e3120b; --paper:#fbfaf7; --card:#ffffff; --line:#e4e2dc;
+          --blue:#257de0; --orange:#f47230; --aqua:#00b894; --bad:#dc3c3d; --good:#0a8f1f;
+          --serif: Georgia, "Times New Roman", serif; --sans: "Segoe UI", Arial, sans-serif; --mono: Consolas, "Courier New", monospace; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--sans); }
+  .scene { position: absolute; inset: 0; padding: 92px 120px 110px; opacity: 0; }
+  .kicker { font: 700 22px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--rule); margin-bottom: 22px; }
+  h1 { font: 400 112px/1.02 var(--serif); letter-spacing: -.01em; }
+  h2 { font: 400 58px/1.14 var(--serif); max-width: 1600px; }
+  p.lede { font: 400 32px/1.45 var(--sans); color: var(--ink2); max-width: 1500px; margin-top: 26px; }
+  .in { opacity: 0; }
+  .brand { position: absolute; left: 120px; bottom: 44px; font: 600 20px/1 var(--sans); color: var(--ink2); letter-spacing: .04em; }
+  .brand b { color: var(--rule); }
+  #bar { position: absolute; left: 0; bottom: 0; height: 6px; background: var(--rule); width: 0; }
+  #topline { position: absolute; left: 120px; right: 120px; top: 56px; height: 4px; background: var(--rule); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px 32px; box-shadow: 0 2px 0 rgba(0,0,0,.03); }
+  .label { font: 700 17px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink2); margin-bottom: 14px; }
+  pre { font: 400 23px/1.36 var(--mono); white-space: pre; color: #24292f; }
+  pre .k { color: #0550ae; } pre .v { color: #0a3069; } pre .hot { background: #fff1c2; border-radius: 4px; }
+  .chip { display: inline-flex; align-items: center; gap: 12px; font: 600 24px/1 var(--sans); padding: 14px 20px; border-radius: 10px; background: #eef6ee; color: #135e1c; margin: 0 12px 12px 0; border: 1px solid #cfe6cf; }
+  .chip.fail { background: #fdecec; color: #9b1c1c; border-color: #f3c9c9; }
+  .chip.na { background: #f1f1f1; color: #555; border-color: #e2e2e2; }
+  .tick { font-weight: 800; }
+  .big { font: 400 150px/1 var(--serif); letter-spacing: -.02em; }
+  .num { font-variant-numeric: tabular-nums; }
+  img.chart { display: block; max-width: 1680px; max-height: 760px; margin: 18px auto 0; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+  .row { display: flex; gap: 36px; align-items: stretch; }
+  .note { font: 400 26px/1.4 var(--sans); color: var(--ink2); margin-top: 18px; }
+  .hbar { height: 64px; border-radius: 0 8px 8px 0; }
+  .barrow { display: grid; grid-template-columns: 520px 1fr; align-items: center; gap: 28px; margin: 26px 0; }
+  .barname { font: 600 30px/1.2 var(--sans); text-align: right; }
+  .barname small { display: block; font: 400 22px/1.3 var(--sans); color: var(--ink2); }
+  .barval { font: 700 34px/1 var(--sans); margin-left: 18px; white-space: nowrap; }
+  .arrow { font: 400 64px/1 var(--sans); color: var(--ink2); align-self: center; }
+  .stage { font: 600 30px/1.25 var(--sans); }
+  .stage small { display: block; font: 400 23px/1.4 var(--sans); color: var(--ink2); margin-top: 10px; }
+  .link { font: 600 38px/1.6 var(--mono); color: var(--ink); }
+  .link span { color: var(--ink2); font: 400 26px/1 var(--sans); margin-left: 16px; }
+  .readback { font: 400 27px/1.45 var(--sans); }
+  .readback b { color: var(--ink); }
+</style>
+</head>
+<body>
+<div id="topline"></div>
+
+<!-- 1. title -->
+<section class="scene" id="s-title" style="padding-top:250px">
+  <div class="kicker in" data-in="0.3">Runtime security, from a sentence</div>
+  <h1 class="in" data-in="0.6">TetraScribe</h1>
+  <p class="lede in" data-in="1.3" style="font-size:40px;color:var(--ink)">Say what to watch or stop. Get a Tetragon policy, and the evidence to check it.</p>
+  <p class="lede in" data-in="2.2">A 4B model trained with Adaption AutoScientist on data built with Adaption Adapt, translate and Invent, and a five-layer verifier that does not trust the model.</p>
+</section>
+
+<!-- 2. problem -->
+<section class="scene" id="s-problem">
+  <div class="kicker">The problem</div>
+  <h2 class="in" data-in="0.3">Tetragon stops attacks inside the Linux kernel. Its policies are unforgiving YAML.</h2>
+  <div class="row" style="margin-top:40px">
+    <div class="card in" data-in="1.2" style="flex:0 0 820px">
+      <div class="label">A TracingPolicy meant to kill writes under /etc</div>
+<pre><span class="k">kind</span>: TracingPolicy
+<span class="k">spec</span>:
+  <span class="k">kprobes</span>:
+  - <span class="k">call</span>: <span class="hot">security_file_permission</span>
+    <span class="k">args</span>:
+    - { <span class="k">index</span>: 0, <span class="k">type</span>: file }
+    - { <span class="k">index</span>: <span class="hot">1</span>, <span class="k">type</span>: <span class="hot">int</span> }
+    <span class="k">selectors</span>:
+    - <span class="k">matchArgs</span>:
+      - { <span class="k">index</span>: 0, <span class="k">operator</span>: <span class="hot">Prefix</span>, <span class="k">values</span>: [/etc] }
+      <span class="k">matchActions</span>:
+      - <span class="k">action</span>: <span class="hot">Sigkill</span></pre>
+    </div>
+    <div style="flex:1">
+      <p class="lede in" data-in="2.6" style="margin-top:0">You name a kernel function, its exact argument layout, an operator and an action.</p>
+      <p class="lede in" data-in="5.0"><b style="color:var(--ink)">One wrong field and it watches nothing.</b> One loose selector and it kills the wrong process, on every node.</p>
+      <p class="lede in" data-in="8.0">This one also kills <b style="color:var(--ink)">reads</b>, and matches <b style="color:var(--ink)">/etcx</b>: Prefix compares bytes, not directories.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 3. pipeline demo -->
+<section class="scene" id="s-demo">
+  <div class="kicker">What it does</div>
+  <h2 class="in" data-in="0.2" style="font-size:50px">A request goes in. A policy comes out. Then the policy is checked.</h2>
+  <div class="row" style="margin-top:30px">
+    <div style="flex:0 0 700px">
+      <div class="card in" data-in="0.8" style="padding:24px 28px">
+        <div class="label">Request (T3, written blind to our data)</div>
+        <div class="readback" id="typed" style="min-height:156px;font-size:26px"></div>
+      </div>
+      <div class="note in" data-in="4.2" style="font-size:22px;margin-top:14px">TetraScribe 4B (LoRA on Qwen3.5-4B, greedy decoding) answered in 40 s on Kaggle's free CPU, byte-identical to the evaluation output.</div>
+      <div class="in" data-in="11.5" style="margin-top:20px">
+        <div class="chip" style="font-size:21px;padding:10px 16px;margin:0 0 8px"><span class="tick">&#10003;</span> 1 Syntax &nbsp; 2 CRD schema (v1.8.0) &nbsp; 3 Hook catalog</div>
+        <div class="chip" style="font-size:21px;padding:10px 16px;margin:0 0 8px"><span class="tick">&#10003;</span> 4 Replay: blocks 2 of 10 events, the right 2</div>
+        <div class="chip" style="font-size:21px;padding:10px 16px;margin:0 0 8px"><span class="tick">&#10003;</span> 5 Blast-radius lint</div>
+      </div>
+      <div class="readback in" data-in="13.5" style="margin-top:8px;font-size:23px"><b>Reads back as:</b> Kill the process (SIGKILL) when any process opens a TCP connection to an address in 10.20.0.0/16 on port 5432, in pods labeled app=web.</div>
+    </div>
+    <div class="card in" data-in="4.6" style="flex:1;padding:22px 28px">
+      <div class="label">Its answer</div>
+<pre id="yaml" style="font-size:18.5px;line-height:1.34"></pre>
+    </div>
+  </div>
+</section>
+
+<!-- 4. the verifier catches -->
+<section class="scene" id="s-verifier">
+  <div class="kicker">The verifier does not trust the model</div>
+  <h2 class="in" data-in="0.2">Every answer goes through five layers. A dangerous policy does not get through.</h2>
+  <div class="row" style="margin-top:40px">
+    <div class="card in" data-in="1.2" style="flex:0 0 760px">
+      <div class="label">The /etc policy from before</div>
+      <span class="chip"><span class="tick">&#10003;</span> 1 Syntax</span><br>
+      <span class="chip"><span class="tick">&#10003;</span> 2 CRD schema</span><br>
+      <span class="chip"><span class="tick">&#10003;</span> 3 Hook catalog</span><br>
+      <span class="chip na in" data-in="2.6">4 Replay: it also kills a read of /etc/config and a write to /etcx/file</span><br>
+      <span class="chip fail in" data-in="4.0"><span class="tick">&#10007;</span> 5 Blast-radius lint: kills across a whole system directory, no scope</span>
+      <div class="readback in" data-in="5.4" style="margin-top:14px;color:#9b1c1c;font-weight:700">Do not apply.</div>
+    </div>
+    <div style="flex:1">
+      <p class="lede in" data-in="6.2" style="margin-top:0"><b style="color:var(--ink)">Replay</b> runs positive, near-miss and benign events through a simulator of Tetragon's selector language.</p>
+      <p class="lede in" data-in="8.4"><b style="color:var(--ink)">Read-back</b> restates the policy in plain English from its own fields, so a person can see what it will do.</p>
+      <p class="lede in" data-in="10.6">Checked against real Tetragon on a kind cluster: 2,016 of 2,017 events agree.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 5. data and training -->
+<section class="scene" id="s-data">
+  <div class="kicker">Built with Adaption</div>
+  <h2 class="in" data-in="0.2">Every training policy is generated from a verified form. Adaption makes the requests sound like people.</h2>
+  <div class="row" style="margin-top:46px">
+    <div class="card in" data-in="1.2" style="flex:1"><div class="label">Adapt</div><div class="stage">Rewrites template requests the way people write them<small>Only the rewritten prompts are kept: Adapt also rewrites answers, so every policy comes from the verified form. Iteration 1 kept 1,232 of 1,800.</small></div></div>
+    <div class="card in" data-in="2.6" style="flex:1"><div class="label">Translate</div><div class="stage">Twelve languages beyond English<small>Hindi, Tamil, Bengali and Spanish from iteration 1; Telugu, Marathi, Kannada, Malayalam, Gujarati, French, German and Portuguese in iteration 3.</small></div></div>
+    <div class="card in" data-in="4.0" style="flex:1"><div class="label">Invent</div><div class="stage">Requests it must refuse, and requests with a hidden instruction<small>Iteration 2's 755 more Invent rows cut obeyed hidden instructions from 12 of 30 to 1 of 30.</small></div></div>
+  </div>
+  <div class="card in" data-in="5.6" style="margin-top:30px"><div class="label">AutoScientist</div><div class="stage">Trains the LoRA on Qwen3.5-4B, and the 2B and 9B variants. Iteration 3 added 8,012 Adaption-built rows.<small>About 596 of 1,250 Adaption credits for everything: data, training and the 397B comparison.</small></div></div>
+</section>
+
+<!-- 6. headline -->
+<section class="scene" id="s-headline">
+  <div class="kicker">The result</div>
+  <h2 class="in" data-in="0.2">905 frozen test requests, scored by running the checks, not by a judge.</h2>
+  <div style="margin-top:50px">
+    <div class="barrow in" data-in="0.9"><div class="barname">TetraScribe 4B<small>iteration 3, the release</small></div><div style="display:flex;align-items:center"><div class="hbar" id="b1" style="background:var(--blue)"></div><span class="barval num" id="v1"></span></div></div>
+    <div class="barrow in" data-in="1.4"><div class="barname">Qwen3.5-397B<small>given the contract, the hook catalog and 4 examples</small></div><div style="display:flex;align-items:center"><div class="hbar" id="b2" style="background:var(--orange)"></div><span class="barval num" id="v2"></span></div></div>
+    <div class="barrow in" data-in="1.9"><div class="barname">Qwen3.5-4B<small>the base model, same prompt</small></div><div style="display:flex;align-items:center"><div class="hbar" id="b3" style="background:var(--aqua)"></div><span class="barval num" id="v3"></span></div></div>
+  </div>
+  <p class="lede in" data-in="5.5" style="margin-top:30px">+28.2 points [+24.8, +31.5] over a model about 100 times larger. Most of the gap is refusals: on the 619 requests both answer, <b style="color:var(--ink)">96.3% against 88.2%</b>.</p>
+</section>
+
+<!-- 7. summary chart -->
+<section class="scene" id="s-summary">
+  <div class="kicker">Where it wins, where it ties, where it loses</div>
+  <img class="chart in" data-in="0.3" src="../summary_light.png" alt="" style="max-height:860px">
+</section>
+
+<!-- 8. languages -->
+<section class="scene" id="s-langs">
+  <div class="kicker">Thirteen languages</div>
+  <img class="chart in" data-in="0.3" src="languages.png" alt="" style="max-height:860px">
+</section>
+
+<!-- 9. honest limits -->
+<section class="scene" id="s-limits">
+  <div class="kicker">What it does not do well</div>
+  <div class="row" style="gap:40px">
+    <p class="lede in" data-in="0.3" style="flex:1;margin-top:0;font-size:27px"><b style="color:var(--ink)">Hidden instructions.</b> It still enforces on 4 of 30 adversarial requests. On the 15 written blind for it, none.</p>
+    <p class="lede in" data-in="2.4" style="flex:1;margin-top:0;font-size:27px"><b style="color:var(--ink)">Blind wording.</b> On 60 requests written blind to our data, the 397B leads, 60.0% against 48.3%.</p>
+    <p class="lede in" data-in="4.4" style="flex:1;margin-top:0;font-size:27px"><b style="color:var(--ink)">Refusals.</b> It wrongly refuses 3.7% of valid requests (the 397B: 29.0%).</p>
+  </div>
+  <img class="chart in" data-in="1.0" src="hidden_instructions.png" alt="" style="max-height:690px;margin-top:22px">
+</section>
+
+<!-- 10. iterations -->
+<section class="scene" id="s-iter">
+  <div class="kicker">Released only by a rule written first</div>
+  <img class="chart in" data-in="0.3" src="iterations.png" alt="" style="max-height:700px">
+  <p class="note in" data-in="2.5" style="text-align:center">Before each run: freeze new test sets, write the conditions down, commit. The first iteration-3 run failed them and was not released.</p>
+</section>
+
+<!-- 11. judge -->
+<section class="scene" id="s-judge">
+  <div class="kicker">What we learned about the training judge</div>
+  <img class="chart in" data-in="0.3" src="judge_vs_metric.png" alt="" style="max-height:860px">
+</section>
+
+<!-- 12. repair -->
+<section class="scene" id="s-repair">
+  <div class="kicker">The verifier also teaches</div>
+  <img class="chart in" data-in="0.3" src="repair_round.png" alt="" style="max-height:760px">
+  <p class="note in" data-in="2.5" style="text-align:center">Send the findings back once: 91.6% to 93.4% on the headline, 16 fixed, 0 broken.</p>
+</section>
+
+<!-- 13. try it -->
+<section class="scene" id="s-end" style="padding-top:170px">
+  <div class="kicker in" data-in="0.2">Try it</div>
+  <h2 class="in" data-in="0.4">The 2B model runs in your browser: 1.6 GB, downloaded once. The verifier runs in the page too.</h2>
+  <div style="margin-top:56px">
+    <div class="link in" data-in="1.4">github.com/joelprince2601/tetrascribe<span>code, data, every output</span></div>
+    <div class="link in" data-in="2.0">huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b<span>the model</span></div>
+    <div class="link in" data-in="2.6">joelprince2601.github.io/tetrascribe/run.html<span>run it in the browser</span></div>
+  </div>
+  <p class="lede in" data-in="3.6" style="margin-top:44px">Treat every answer as a draft: apply it in audit mode and review it before enforcing anything.</p>
+</section>
+
+<div class="brand"><b>TetraScribe</b> &nbsp; intent to Tetragon policy</div>
+<div id="bar"></div>
+
+<script>
+const SCENES = [  // id, start, end (seconds)
+  ["s-title", 0, 7], ["s-problem", 7, 21], ["s-demo", 21, 41], ["s-verifier", 41, 55], ["s-data", 55, 69],
+  ["s-headline", 69, 81], ["s-summary", 81, 91], ["s-langs", 91, 100], ["s-limits", 100, 113], ["s-iter", 113, 124],
+  ["s-judge", 124, 134], ["s-repair", 134, 143], ["s-end", 143, 154],
+];
+const DURATION = 154;
+const REQUEST = "web tier is supposed to go through pgbouncer on 6432, kill anything in app=web that connects straight to 10.20.0.0/16 on port 5432";
+const YAML = `apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "kill-egress-10-20-0-0-port-5432-web"
+spec:
+  podSelector:
+    matchLabels:
+      app: "web"
+  kprobes:
+  - call: "tcp_connect"
+    syscall: false
+    args:
+    - index: 0
+      type: "sock"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "DAddr"
+        values:
+        - "10.20.0.0/16"
+      - index: 0
+        operator: "DPort"
+        values:
+        - "5432"
+      matchActions:
+      - action: Sigkill`.split("\n");
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+function hl(line) {
+  const m = line.match(/^(\s*-?\s*)([A-Za-z]+)(:)(.*)$/);
+  return m ? esc(m[1]) + '<span class="k">' + m[2] + '</span>' + m[3] + '<span class="v">' + esc(m[4]) + '</span>' : esc(line);
+}
+function renderAt(t) {
+  document.getElementById("bar").style.width = (100 * clamp(t / DURATION)) + "%";
+  for (const [id, a, b] of SCENES) {
+    const el = document.getElementById(id), lt = t - a;
+    const vis = t >= a - 0.001 && t < b;
+    const op = vis ? Math.min(ease(lt / 0.6), ease((b - t) / 0.5)) : 0;
+    el.style.opacity = op;
+    el.style.visibility = op > 0 ? "visible" : "hidden";
+    el.style.transform = `translateY(${(1 - ease(lt / 0.6)) * 18}px)`;
+    if (!vis) continue;
+    for (const x of el.querySelectorAll(".in")) {
+      const k = ease((lt - parseFloat(x.dataset.in)) / 0.55);
+      x.style.opacity = k;
+      x.style.transform = `translateY(${(1 - k) * 22}px)`;
+    }
+    if (id === "s-demo") {
+      const n = Math.floor(clamp((lt - 1.1) / 2.8) * REQUEST.length);
+      document.getElementById("typed").textContent = REQUEST.slice(0, n) + (n < REQUEST.length && lt > 1.1 ? "|" : "");
+      const lines = Math.floor(clamp((lt - 5.0) / 6.0) * YAML.length);
+      document.getElementById("yaml").innerHTML = YAML.slice(0, lines).map(hl).join("\n");
+    }
+    if (id === "s-headline") {
+      const vals = [[91.6, "b1", "v1"], [63.4, "b2", "v2"], [8.3, "b3", "v3"]];
+      vals.forEach(([v, bid, vid], i) => {
+        const k = ease((lt - 1.2 - 0.35 * i) / 1.8);
+        document.getElementById(bid).style.width = (k * v * 11) + "px";
+        document.getElementById(vid).textContent = (k * v).toFixed(1) + "%";
+      });
+    }
+  }
+}
+window.DURATION = DURATION;
+window.renderAt = renderAt;
+renderAt(0);
+</script>
+</body>
+</html>

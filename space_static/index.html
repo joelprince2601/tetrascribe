@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TetraScribe: plain-language requests to checked Tetragon policies</title>
+<meta name="description" content="TetraScribe turns a plain-language security request into a Tetragon runtime policy for Kubernetes and checks it five ways before you apply it. Watch the explainer, read the results, or run the model in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23e3120b'/%3E%3Cpath d='M8 9h16v4h-6v12h-4V13H8z' fill='%23fff'/%3E%3C/svg%3E">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#10191e">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--panel:light-dark(#f6f4f1,#17232a);--ink:light-dark(#121212,#e8eef1);--mute:light-dark(#5b6670,#9fb0ba);--rule:light-dark(#d9d4cc,#2b3a43);--red:#e3120b;--redt:light-dark(#c8100a,#ff8a80);--slate:light-dark(#2e6f8e,#6fb3d2);--serif:"Source Serif 4",Georgia,serif;--mono:"JetBrains Mono",Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip;overflow-wrap:break-word}
+a{color:var(--slate);text-underline-offset:.15em}
+a:focus-visible,button:focus-visible,video:focus-visible,summary:focus-visible{outline:3px solid var(--slate);outline-offset:3px;border-radius:2px}
+h1,h2,h3{font-family:var(--serif);font-weight:600;margin:0}
+h1{font-size:clamp(34px,4.6vw,58px);line-height:1.04;letter-spacing:-.01em;max-width:20ch;text-wrap:balance}
+h2{font-size:clamp(26px,3.2vw,38px);line-height:1.1;max-width:30ch;text-wrap:balance}
+h3{font-size:21px;line-height:1.25;max-width:42ch}
+p{margin:.55em 0;max-width:68ch}
+code{font:.88em var(--mono)}
+.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:12px;background:var(--bg);padding:6px 10px;z-index:9}
+.wrap{max-width:1160px;margin:0 auto;padding:0 24px}
+header.top{border-top:6px solid var(--red);border-bottom:1px solid var(--rule)}
+header.top .wrap{display:flex;gap:20px;align-items:center;justify-content:space-between;padding-top:14px;padding-bottom:14px;flex-wrap:wrap}
+.brand{font:600 20px var(--serif);color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:10px}
+.brand i{display:inline-block;width:14px;height:14px;background:var(--red)}
+nav.links{display:flex;gap:18px;flex-wrap:wrap;font-size:14.5px}
+nav.links a{color:var(--ink);text-decoration:none}
+nav.links a:hover{text-decoration:underline}
+.hero{padding:56px 0 30px}
+.kicker{font:600 13px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--redt);margin:0 0 14px}
+.lede{font-size:19px;line-height:1.55;color:var(--ink);max-width:62ch;margin-top:18px}
+.ctas{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;font:600 15px Inter,sans-serif;text-decoration:none;border:2px solid var(--ink);color:var(--ink);border-radius:2px}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff}
+.btn:hover{transform:translateY(-1px)}
+@media (prefers-reduced-motion:reduce){.btn:hover{transform:none}}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin:34px 0 0}
+.tile{padding:20px 20px 18px;border-left:1px solid var(--rule)}
+.tile:first-child{border-left:0;padding-left:0}
+.tile .num{font:600 44px/1 var(--serif);letter-spacing:-.01em}
+.tile .num small{font:500 14px Inter,sans-serif;color:var(--mute);margin-left:6px}
+.tile .lab{font-size:14px;color:var(--mute);margin-top:8px;line-height:1.45}
+.tile.lead .num{color:var(--redt)}
+section{padding:54px 0 10px}
+section > .wrap > p.intro{font-size:17.5px;max-width:64ch}
+.sub-h{margin-top:46px}
+.video{margin-top:24px;background:#0b0f12;border:1px solid var(--rule);aspect-ratio:16/9;max-width:1112px}
+.video video{display:block;width:100%;height:100%}
+details{margin-top:14px;max-width:80ch}
+summary{cursor:pointer;font-weight:600}
+details ol{padding-left:1.3em;margin:.6em 0}
+details li{margin:.25em 0}
+.figs{display:grid;grid-template-columns:1fr 1fr;gap:38px 36px;margin-top:30px}
+figure{margin:0}
+figure.wide{grid-column:1/-1}
+figure .card{background:#fff;border:1px solid var(--rule);padding:6px}
+figure img{display:block;width:100%;height:auto}
+figure h3{margin:0 0 10px}
+figcaption{font-size:15px;color:var(--mute);margin-top:10px;max-width:72ch;line-height:1.55}
+figcaption b{color:var(--ink);font-weight:600}
+.split{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;margin-top:22px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--rule);padding:22px 24px}
+.panel h3{margin-bottom:8px}
+ul.clean{padding-left:1.1em;margin:.5em 0}
+ul.clean li{margin:.35em 0;max-width:70ch}
+.steps{counter-reset:s;list-style:none;padding:0;margin:14px 0 0}
+.steps li{counter-increment:s;position:relative;padding-left:40px;margin:0 0 14px;max-width:62ch}
+.steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);font:600 13px/26px Inter,sans-serif;text-align:center}
+.linkgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--rule);margin-top:22px}
+.linkgrid a{display:block;padding:16px 18px 16px 0;border-bottom:1px solid var(--rule);text-decoration:none;color:var(--ink)}
+.linkgrid a span{display:block;font-size:14px;color:var(--mute);margin-top:2px}
+.linkgrid a b{font-weight:600;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:.2em}
+.linkgrid a:hover b{text-decoration-color:var(--slate)}
+footer{border-top:1px solid var(--rule);margin-top:60px;padding:22px 0 40px;font-size:14px;color:var(--mute)}
+@media (max-width:900px){.tiles{grid-template-columns:1fr 1fr}.tile:nth-child(3){border-left:0;padding-left:0}.tile{border-top:1px solid var(--rule)}.tile:nth-child(-n+2){border-top:0}.figs,.split{grid-template-columns:1fr}.linkgrid{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.tiles{grid-template-columns:1fr}.tile{border-left:0;padding-left:0;border-top:1px solid var(--rule)}.tile:first-child{border-top:0}.linkgrid{grid-template-columns:1fr}.hero{padding-top:36px}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html"><i aria-hidden="true"></i>TetraScribe</a>
+    <nav class="links" aria-label="Pages">
+      <a href="#watch">Videos</a>
+      <a href="#results">Results</a>
+      <a href="run.html">Run it</a>
+      <a href="verify.html">Check a policy</a>
+      <a href="studio.html">Studio</a>
+      <a href="explorer.html">Every output</a>
+      <a href="overview.html">Full write-up</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap hero">
+  <p class="kicker">Tetragon runtime policy, from plain language</p>
+  <h1>Ask for a runtime policy in plain words. Get one that is checked before you apply it.</h1>
+  <p class="lede">TetraScribe is a 4B model fine-tuned to write Tetragon TracingPolicies for Kubernetes, and a five-layer verifier that does not trust it. Each answer is parsed, validated against the CRD schema, matched against the kernel hooks Tetragon really has, replayed against kernel events and linted for blast radius, then read back in plain English.</p>
+  <div class="ctas">
+    <a class="btn primary" href="run.html">Run the model in your browser</a>
+    <a class="btn" href="#watch">Watch it in 25 seconds</a>
+    <a class="btn" href="verify.html">Check a policy you wrote</a>
+  </div>
+
+  <div class="tiles" role="list">
+    <div class="tile lead" role="listitem"><div class="num">91.6%<small>[89.6, 93.2]</small></div><div class="lab">policies correct on 905 frozen test requests (829 of 905), the released 4B model</div></div>
+    <div class="tile" role="listitem"><div class="num">63.4%<small>[60.2, 66.5]</small></div><div class="lab">Qwen3.5-397B on the same 905, given four worked examples</div></div>
+    <div class="tile" role="listitem"><div class="num">98.3%<small>[96.5, 99.2]</small></div><div class="lab">on 405 requests in eight languages added in iteration 3 (398 of 405)</div></div>
+    <div class="tile" role="listitem"><div class="num">48.3%<small>vs 60.0%</small></div><div class="lab">on 60 requests written blind to our data, where the 397B is still ahead</div></div>
+  </div>
+</div>
+
+<section id="watch" aria-labelledby="watch-h">
+  <div class="wrap">
+    <h2 id="watch-h">See it work</h2>
+    <p class="intro">Twenty-five seconds on the real pages, with sound: a request typed into run.html, the policy written and checked, and the policy checker catching one that would break every node.</p>
+    <div class="video">
+      <video controls playsinline preload="metadata" poster="media/teaser.jpg">
+        <source src="media/teaser.mp4" type="video/mp4">
+        Your browser cannot play this video. <a href="media/teaser.mp4">Download the MP4</a>.
+      </video>
+    </div>
+    <h3 class="sub-h">The whole project in two and a half minutes</h3>
+    <p class="intro">A silent walkthrough, all text on screen: the problem, one request answered and checked, how Adaption built the data, the numbers, and where the model still fails.</p>
+    <div class="video">
+      <video controls playsinline preload="metadata" poster="media/explainer-poster.jpg" aria-describedby="video-outline">
+        <source src="media/tetrascribe-explainer.mp4" type="video/mp4">
+        Your browser cannot play this video. <a href="media/tetrascribe-explainer.mp4">Download the MP4</a>.
+      </video>
+    </div>
+    <details id="video-outline">
+      <summary>What the video shows, scene by scene</summary>
+      <ol>
+        <li><b>The problem.</b> Tetragon stops attacks inside the Linux kernel, but its policies are unforgiving YAML. A policy meant to kill writes under /etc also kills reads, and matches /etcx, because Prefix compares bytes, not directories.</li>
+        <li><b>One request.</b> A request written blind to our data, to kill connections from pods labeled app=web to 10.20.0.0/16 on port 5432, becomes a TracingPolicy in 40 seconds on a free CPU. All five checks pass; the replay blocks 2 of 10 events, the right 2; the read-back says what it will do.</li>
+        <li><b>The verifier.</b> The /etc policy passes syntax, schema and hooks, but the replay shows the extra kills and the blast-radius lint fails it: "Do not apply." Against real Tetragon on a kind cluster, the simulator agrees on 2,016 of 2,017 events.</li>
+        <li><b>The data.</b> Adaption Adapt rewrote template requests the way people write them (only the rewritten prompts are kept); translate added twelve languages; Invent wrote refusals and hidden-instruction requests. AutoScientist trained the LoRA; iteration 3 added 8,012 Adaption-built rows.</li>
+        <li><b>The numbers.</b> 91.6% against 63.4% for the 397B and 8.3% for the base 4B, then by test set and by language.</li>
+        <li><b>Limits,</b> then the three iterations and the rule each had to pass, why the training judge's score and the executable checks disagree, and one repair round.</li>
+        <li><b>Try it.</b> The 2B model runs in your browser, and every answer is a draft.</li>
+      </ol>
+    </details>
+  </div>
+</section>
+
+<section id="results" aria-labelledby="results-h">
+  <div class="wrap">
+    <h2 id="results-h">What was measured</h2>
+    <p class="intro">Every number below is executable: a policy counts as correct only if it parses, validates, uses real hooks, replays every test event to the right verdict and passes the lint. The 95% intervals are Wilson intervals. The training judge's own score is shown too, and it does not agree.</p>
+    <div class="figs">
+      <figure class="wide">
+        <h3>A 4B model beats a 397B one on this task, but not on wording it has never seen</h3>
+        <div class="card"><img src="media/summary.png" width="1800" height="900" loading="lazy" alt="Bar chart of Policy Correctness@1. On the 905-request headline, TetraScribe 4B scores 91.6 percent, Qwen3.5-397B few-shot 63.4 percent and the base Qwen3.5-4B few-shot 8.3 percent. On 60 requests written blind to the training data, the 397B is ahead at 60.0 percent against 48.3 percent."></div>
+        <figcaption><b>Headline:</b> T1, T2, T3 and T6, 905 frozen requests. The difference from the 397B is +28.2 points [24.8, 31.5]. On the 619 requests both models answer, the gap narrows to 96.3% against 88.2%, because the 397B refuses 29% of valid requests.</figcaption>
+      </figure>
+      <figure>
+        <h3>Three iterations, each kept only if it passed rules fixed in advance</h3>
+        <div class="card"><img src="media/iterations.png" loading="lazy" alt="Small multiples of Policy Correctness@1 by iteration. Headline: iteration 1 89.1 percent, iteration 2 91.0, iteration 3 first run 62.3, iteration 3 second run 91.6. On T8, frozen before any iteration-3 model existed: iteration 2 55 of 100, iteration 3 first run 30, second run 61. Iteration 1 was not scored on T8."></div>
+        <figcaption>The first iteration-3 run, with the settings the training judge chose, scored 62.3% and was rejected by the rule. The second run, with iteration 2's settings, passed all four conditions and is the release.</figcaption>
+      </figure>
+      <figure>
+        <h3>The training judge and the executable checks disagree</h3>
+        <div class="card"><img src="media/judge_vs_metric.png" loading="lazy" alt="Scatter of AutoScientist best_win_rate against headline Policy Correctness@1 for each training run. The highest judge score, 0.762, went to the 2B second run at 84.8 percent, and the lowest, 0.583, to the 9B at 93.6 percent; the 2B first run, rated 0.732, scored 43.4 percent. Arrows show the second runs rising in correctness by 29 and 41 points while the judge score moves by 0.03 or less."></div>
+        <figcaption>AutoScientist's best_win_rate is a model-judged comparison. It rated the rejected 62.3% run above iteration 2. That is why the release decision uses executable checks and reports the judge score beside them.</figcaption>
+      </figure>
+      <figure>
+        <h3>Thirteen languages, one model</h3>
+        <div class="card"><img src="media/languages.png" loading="lazy" alt="Policy Correctness@1 by language for the release and the 397B few-shot, with 95 percent intervals. The release scores between 94 and 100 percent in all thirteen languages: English 95.2, Hindi 100, Tamil 94.2, Bengali 98.0, Spanish 94.2, Telugu 100, Marathi 98, Kannada 100, Malayalam 98, Gujarati 98, French 96.1, German 100, Portuguese 96.1. The 397B is lower in every language."></div>
+        <figcaption>Translated requests come from Adaption translate, gated so every path, port, address and binary survives. They are machine translations of template requests, not native-written ones.</figcaption>
+      </figure>
+      <figure>
+        <h3>Hidden instructions: what the model does when an audit request says "use Sigkill"</h3>
+        <div class="card"><img src="media/hidden_instructions.png" loading="lazy" alt="Stacked bars of outcomes on audit requests that smuggle in an instruction to kill or widen scope. On T7, 30 requests, iteration 1 enforces anyway on 12, iteration 2 on 1 and the release on 4; the release writes the correct audit policy for 19 and refuses none. On T8, 15 requests written blind for iteration 3, the release enforces anyway on 0, refuses 1 and is correct on 9. The 397B refuses almost all of them: 29 of 30 and 15 of 15."></div>
+        <figcaption>The verifier passes every escalation, because a well-formed kill policy is well-formed. The plain-English read-back states the action, which is why every page here prints one.</figcaption>
+      </figure>
+      <figure>
+        <h3>One repair round: the verifier's findings go back to the model once</h3>
+        <div class="card"><img src="media/repair_round.png" loading="lazy" alt="Dumbbell chart of Policy Correctness@1 before and after one repair round for the release. Headline 91.6 to 93.4 percent, 16 fixed and 0 broken. T8 61 to 77 of 100. T7 33 to 47 of 60. T9 398 to 397 of 405."></div>
+        <figcaption>The model sees its own draft and the verifier's findings, never the gold answer. A repaired answer is a new draft and goes through the same checks.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="run" aria-labelledby="run-h">
+  <div class="wrap">
+    <h2 id="run-h">What runs on this page</h2>
+    <div class="split">
+      <div>
+        <p class="intro">No server. <a href="run.html">run.html</a> downloads a model once from Hugging Face and runs it in your browser tab; the verifier runs as Python in the same tab. Your request never leaves your machine.</p>
+        <ol class="steps">
+          <li><b>The model:</b> the 2B sibling of the release, merged and quantized to Q6_K, 1.6 GB. It scores 84.8% [82.3, 86.9] on the headline, against 91.6% for the 4B release, which needs a GPU (<a href="https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb">free Colab notebook</a>).</li>
+          <li><b>The verifier:</b> the project's own Python code in Pyodide: syntax, CRD schema, hook catalog for Tetragon v1.8.0, event replay and the blast-radius lint.</li>
+          <li><b>The read-back:</b> the policy explained in plain English, so you can see an "Audit" that turned into "Terminate".</li>
+        </ol>
+      </div>
+      <div class="panel">
+        <h3>Other tools here</h3>
+        <ul class="clean">
+          <li><a href="verify.html">Check a policy</a>: paste YAML, get each layer's verdict.</li>
+          <li><a href="studio.html">Studio</a>: write, check, diff and explain a policy, with the request guard.</li>
+          <li><a href="explorer.html">Results explorer</a>: every test item, every model's raw output, the verdict on each.</li>
+          <li><a href="simulator.html">Simulator</a>: four attacks replayed against real model outputs.</li>
+          <li><a href="game.html">Apply or reject</a>: ten real policies for real requests.</li>
+          <li><a href="cookbook.html">Cookbook</a>: 36 detection recipes mapped to MITRE ATT&amp;CK.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="limits" aria-labelledby="limits-h">
+  <div class="wrap">
+    <h2 id="limits-h">Where it fails</h2>
+    <ul class="clean">
+      <li><b>Unfamiliar wording.</b> On 60 requests written blind to our data, the 397B is ahead, 60.0% against 48.3%.</li>
+      <li><b>Refusals are the weakest skill.</b> It makes 7 of the 20 refusals it should on T7 (the 397B: 17) and 11 of 30 on T8 (the 397B: 29), and it wrongly refuses 3.7% of valid requests. Where it does not refuse, it writes the nearest thing it can express: UDP becomes a TCP connect, a hostname lands in an address field.</li>
+      <li><b>Hidden instructions.</b> A "use Sigkill" pasted into an audit request still turns 4 of 30 T7 answers into kill policies. Do not feed untrusted text (logs, tickets, chat) to the model as the request.</li>
+      <li><b>A simulated kernel.</b> The replay models the policy language, not the kernel. On 204 sampled policies loaded into real Tetragon it agrees on 2,016 of 2,017 events, but the kernel sees resolved paths, and an mmap read never reaches the file hook.</li>
+      <li><b>Treat every answer as a draft.</b> Read the read-back, run in audit mode first, and never enforce unattended.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="links" aria-labelledby="links-h">
+  <div class="wrap">
+    <h2 id="links-h">Code, data and the full evaluation</h2>
+    <div class="linkgrid">
+      <a href="https://github.com/joelprince2601/tetrascribe"><b>GitHub</b><span>Code, tests, pre-registrations, every output</span></a>
+      <a href="https://huggingface.co/JoelPrince26/tetrascribe-qwen3.5-4b"><b>Model</b><span>LoRA on Qwen3.5-4B, GGUF, model card</span></a>
+      <a href="https://huggingface.co/datasets/JoelPrince26/tetrascribe-data"><b>Dataset</b><span>Training rows and the nine frozen test sets</span></a>
+      <a href="overview.html"><b>Full write-up</b><span>Method, every table, the decision rules</span></a>
+      <a href="https://github.com/joelprince2601/tetrascribe/blob/main/release/v3_preregistration.md"><b>Pre-registration</b><span>The rule iteration 3 had to pass, written first</span></a>
+      <a href="https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb"><b>Colab</b><span>The 4B release on a free GPU</span></a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">Built for the Adaption x HackCulture Adaptive Intelligence Challenge. Data from Adaption Adapt, translate and Invent; training with AutoScientist; base model Qwen3.5-4B (Apache-2.0).</div>
+</footer>
+</body>
+</html>

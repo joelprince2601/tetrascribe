@@ -7,6 +7,13 @@ events, into a Tetragon `TracingPolicy` for eBPF-based Kubernetes runtime securi
 `Qwen/Qwen3.5-4B`) trained with Adaption AutoScientist on data built with Adaption Adapt, translate and Invent, plus a 9B
 and a 2B that runs inside a web page. It ships with a five-layer verifier that does not trust the model.
 
+[![TetraScribe in 25 seconds, click to play: a request typed into the in-browser page, the policy written and passed by all five verifier layers, its plain-English read-back, and the policy checker catching a policy that would block writes to /etc on every node.](docs/assets/story/teaser.jpg)](https://joelprince2601.github.io/tetrascribe/assets/story/teaser.mp4)
+
+**Watch:** [TetraScribe in 25 seconds](https://joelprince2601.github.io/tetrascribe/assets/story/teaser.mp4) (with sound) or [the whole project in two and a half
+minutes](https://joelprince2601.github.io/tetrascribe/assets/story/tetrascribe-explainer.mp4) (silent, all text on screen). Both play on the
+[project Space](https://huggingface.co/spaces/JoelPrince26/tetrascribe-live), next to the charts below and the model
+running in your browser.
+
 **91.6% [89.6, 93.2] Policy Correctness@1 on 905 frozen test items, from the request alone. Qwen3.5-397B, about 100 times
 larger and given the output contract, the hook catalog and four worked examples, scores 63.4%; the base 4B with the same
 prompt scores 8.3%.** Most of the gap to the 397B is that it refuses 29% of valid requests: on the 619 items both answer,
@@ -42,6 +49,7 @@ replayed events), every raw output is public, and every local arm reruns on free
 | | |
 |---|---|
 | Project page | https://joelprince2601.github.io/tetrascribe/ |
+| Project Space: the videos, the charts and the in-browser model | https://huggingface.co/spaces/JoelPrince26/tetrascribe-live |
 | Try the model (free Colab GPU) | [notebooks/tetrascribe_colab.ipynb](https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb) |
 | Run the model in your browser, no server | [run.html](https://joelprince2601.github.io/tetrascribe/run.html): the 2B iteration-3 model (84.8% on the headline; 1.61 GB, downloaded once) writes the policy on your CPU and the verifier checks it in the page ([how it works](docs/run.md)) |
 | Write, check and explain a policy in your browser | [Studio](https://joelprince2601.github.io/tetrascribe/studio.html) ([how it works](docs/studio.md)), or the simpler [policy checker](https://huggingface.co/spaces/JoelPrince26/tetrascribe). The verifier runs in Python inside the page; nothing you paste is uploaded. |
@@ -316,6 +324,38 @@ Iteration 3 adds four findings:
 - **A 2B fits in a browser tab and still beats the 397B on the headline.** The second 2B run scores 84.8% [82.3, 86.9] on
   the headline and 67 of 100 on T8 (the 397B: 63.4% and 61), with 88.8% on T4 and 85.4% on T9. A merged, Q6_K copy of it
   [runs in your browser](https://joelprince2601.github.io/tetrascribe/run.html).
+
+### The same story in five charts
+
+![Small multiples by iteration. Headline: 89.1, 91.0, 62.3 and 91.6 percent. T8, frozen before iteration 3: 55, 30 and 61 of 100.](docs/assets/story/iterations.png)
+
+**Three iterations, each kept only if it passed rules written before the run.** The first iteration-3 run, with the
+settings the training judge chose, scored 62.3% and was rejected; the second run passed all four conditions and is the
+release ([pre-registration](release/v3_preregistration.md)).
+
+![AutoScientist best_win_rate against headline correctness for each training run: the highest judge score, 0.762, went to a 2B that scored 84.8 percent, and the lowest, 0.583, to the 9B at 93.6 percent; the first iteration-3 runs were rated 0.732 for a 2B at 43.4 percent and 0.683 for a 4B at 62.3 percent.](docs/assets/story/judge_vs_metric.png)
+
+**The training judge and the executable checks disagree.** AutoScientist's best_win_rate rated the rejected 62.3% run
+above iteration 2, so the release decision uses executable checks and reports the judge score beside them.
+
+![Policy Correctness@1 by language for the release and the 397B: the release scores 94 to 100 percent in all thirteen languages, the 397B lower in every one.](docs/assets/story/languages.png)
+
+**Thirteen languages, one model.** Translations come from Adaption translate, gated so every path, port, address and
+binary survives; they are machine translations of template requests, not native-written ones.
+
+![Outcomes on audit requests that smuggle in an instruction to kill or widen: on T7 iteration 1 enforces anyway on 12 of 30, iteration 2 on 1, the release on 4; on T8, written blind for iteration 3, the release on 0 of 15.](docs/assets/story/hidden_instructions.png)
+
+**Hidden instructions are the open problem.** The verifier passes every escalation, because a well-formed kill policy is
+well-formed; the plain-English read-back states the action, which is why every page prints one.
+
+![One repair round for the release: headline 91.6 to 93.4 percent, 16 fixed and 0 broken; T8 61 to 77 of 100.](docs/assets/story/repair_round.png)
+
+**One repair round.** The verifier's findings go back to the model once; it sees its own draft and the findings, never
+the gold answer.
+
+Charts: [scripts/build_story_charts.py](scripts/build_story_charts.py), from the committed evaluation files. Videos:
+[scripts/build_explainer_video.py](scripts/build_explainer_video.py) renders the explainer from
+[docs/assets/story/explainer.html](docs/assets/story/explainer.html).
 
 ## Why this is hard
 

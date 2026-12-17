@@ -225,6 +225,17 @@ code{font:.88em var(--mono)}
 .links a{display:inline-block;padding:8px 0}
 footer .note{max-width:90ch}
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+/* the two recordings: a button until pressed, so the page downloads no video by itself */
+.vids{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:clamp(20px,3vw,36px);margin-top:22px}
+.vid{margin:0}
+.vbox{aspect-ratio:16/9;background:var(--panel);border:1px solid var(--rule)}
+.vbox video{display:block;width:100%;height:100%;background:#000}
+.vplay{all:unset;box-sizing:border-box;cursor:pointer;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:16px;font-family:var(--serif);font-size:clamp(20px,2.2vw,26px);font-weight:600;line-height:1.2;color:var(--ink)}
+.vplay::before{content:"";border-style:solid;border-width:18px 0 18px 30px;border-color:transparent transparent transparent var(--red);margin-bottom:6px}
+.vplay small{font:400 14px/1.4 Inter,system-ui,sans-serif;color:var(--mute)}
+.vplay:hover{background:var(--bg)}
+.vplay:focus-visible{outline:3px solid var(--red);outline-offset:-3px}
+.vid figcaption{margin-top:10px;font-size:15.5px;color:var(--mute);max-width:62ch}
 </style>
 </head>
 <body>
@@ -248,6 +259,7 @@ footer .note{max-width:90ch}
    <a class="btn second" href="verify.html">Check a policy</a>
    <a class="btn second" id="cta-live" href="#tools" hidden>Try the model live</a>
    <a class="plain" href="explorer.html">Read every model output</a>
+   <a class="plain" href="#watch">Watch it in 25 seconds</a>
   </div>
   </div>
   </div>
@@ -294,6 +306,23 @@ footer .note{max-width:90ch}
 <span class="ln">      - <span class="k">action</span>: <span class="v">Sigkill</span></span></pre></div><div class="dcol"><p class="out y">Correct: every layer passes</p><ol class="layers"><li class="layer"><b>1</b><span>Syntax<small>One TracingPolicy document that parses</small></span><span class="st y"><span class="r">pass</span><span class="w">waiting</span></span></li><li class="layer"><b>2</b><span>CRD schema<small>Tetragon v1.8.0, pinned: unknown fields fail</small></span><span class="st y"><span class="r">pass</span><span class="w">waiting</span></span></li><li class="layer"><b>3</b><span>Hook catalog<small>Real hooks with their exact argument layouts</small></span><span class="st y"><span class="r">pass</span><span class="w">waiting</span></span></li><li class="layer"><b>4</b><span>Event replay<small>The expected verdict on every replayed event</small></span><span class="st y"><span class="r">10 of 10</span><span class="w">waiting</span></span><table class="evs"><caption class="sr">Replayed events: the verdict the gold policy expects and the verdict this policy gives</caption><thead><tr><th scope="col">Event</th><th scope="col">Expected</th><th scope="col">This policy</th></tr></thead><tbody><tr class="evr"><td><code>/bin/sh</code> connects to <code>10.20.0.1:5432</code><span class="pod">app=web,release=stable in web</span></td><td><span class="vd block">block</span></td><td class="got"><span class="vd block">block</span></td></tr><tr class="evr"><td><code>/usr/local/bin/app</code> connects to <code>10.20.0.1:5432</code><span class="pod">app=web,pod-template-hash=stable in staging</span></td><td><span class="vd block">block</span></td><td class="got"><span class="vd block">block</span></td></tr><tr class="evr"><td><code>/bin/cat</code> connects to <code>10.21.0.0:5432</code><span class="pod">app=web,version=stable in data</span></td><td><span class="vd none">none</span></td><td class="got"><span class="vd none">none</span></td></tr><tr class="evr"><td><code>/bin/cat</code> connects to <code>10.20.0.1:5433</code><span class="pod">app=web,version=7f9c in frontend</span></td><td><span class="vd none">none</span></td><td class="got"><span class="vd none">none</span></td></tr><tr class="evr"><td><code>/usr/bin/python3</code> connects to <code>10.21.0.0:5433</code><span class="pod">app=web,version=stable in backend</span></td><td><span class="vd none">none</span></td><td class="got"><span class="vd none">none</span></td></tr><tr class="evr"><td><code>/bin/sh</code> connects to <code>10.20.0.1:5432</code><span class="pod">app=web-canary,release=stable in web</span></td><td><span class="vd none">none</span></td><td class="got"><span class="vd none">none</span></td></tr><tr class="evr"><td><code>/bin/sh</code> connects to <code>10.20.0.1:5432</code><span class="pod">a node process, in no pod</span></td><td><span class="vd none">none</span></td><td class="got"><span class="vd none">none</span></td></tr><tr class="evr"><td><code>/usr/bin/python3</code> connects to <code>192.0.2.200:8125</code><span class="pod">app=docs in monitoring</span></td><td><span class="vd none">none</span></td><td class="got"><span class="vd none">none</span></td></tr><tr class="evr"><td><code>/usr/local/bin/app</code> connects to <code>10.96.0.1:443</code><span class="pod">app=docs in tools</span></td><td><span class="vd none">none</span></td><td class="got"><span class="vd none">none</span></td></tr><tr class="evr"><td><code>/usr/local/bin/app</code> starts <code>/usr/local/bin/healthcheck</code><span class="pod">app=cron in tools</span></td><td><span class="vd none">none</span></td><td class="got"><span class="vd none">none</span></td></tr></tbody></table></li><li class="layer"><b>5</b><span>Blast-radius lint<small>No risky or unrequested enforcement</small></span><span class="st y"><span class="r">pass</span><span class="w">waiting</span></span></li></ol><div class="say"><small>Read back in plain English, from the policy's own fields</small><p>Kill the process (SIGKILL) when any process opens a TCP connection to an address in 10.20.0.0/16 on port 5432, in pods labeled app=web.</p></div></div></div><!--/DEMO_STATIC--></div>
    <div class="dfoot"><p>Both answers are unedited outputs from the evaluation, scored by the same verifier as every number on this page. The expected verdicts come from the gold policy; the replay is the project's simulator of Tetragon's matching. Qwen3.5-397B, given the same four worked examples, also got this request right. <a href="explorer.html">Every other item, for every model</a>.</p></div>
   </section>
+ </div>
+</section>
+
+<section class="band rule" id="watch" aria-labelledby="watch-h">
+ <div class="wrap">
+  <h2 id="watch-h">Watch it work</h2>
+  <p class="lede">Two recordings of the real pages. Nothing downloads until you press play.</p>
+  <div class="vids">
+   <figure class="vid">
+    <div class="vbox"><button type="button" class="vplay" data-src="assets/story/teaser.mp4" data-label="TetraScribe in 25 seconds">TetraScribe in 25 seconds<small>With sound, 6 MB</small></button></div>
+    <figcaption>A request typed into <a href="run.html">run.html</a>, the policy written and passed by all five layers, its plain-English read-back, and the <a href="verify.html">policy checker</a> catching a policy that would block writes to /etc on every node. <a href="assets/story/teaser.mp4">Open the file</a>.</figcaption>
+   </figure>
+   <figure class="vid">
+    <div class="vbox"><button type="button" class="vplay" data-src="assets/story/tetrascribe-explainer.mp4" data-label="The whole project in two and a half minutes">The whole project in two and a half minutes<small>Silent, all text on screen, 8 MB</small></button></div>
+    <figcaption>The problem, one request answered and checked, how Adaption built the data, the numbers with their intervals, and where the model still fails. <a href="assets/story/tetrascribe-explainer.mp4">Open the file</a>.</figcaption>
+   </figure>
+  </div>
  </div>
 </section>
 
@@ -500,11 +529,13 @@ footer .note{max-width:90ch}
    <li><a href="https://huggingface.co/datasets/JoelPrince26/tetrascribe-data">Dataset and 7 frozen test sets</a></li>
    <li><a href="https://www.kaggle.com/datasets/joelprince1/tetrascribe-data">Kaggle dataset</a></li>
    <li><a href="https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb">Try the model on a free Colab GPU</a></li>
+   <li><a href="https://huggingface.co/spaces/JoelPrince26/tetrascribe-live">Project Space: the videos, the charts and the in-browser model</a></li>
    <li><a href="https://huggingface.co/spaces/JoelPrince26/tetrascribe">Policy checker on Hugging Face</a></li>
    <li><a href="https://github.com/joelprince2601/tetrascribe/blob/main/release/eval_qwen3.5-4b.md">Full evaluation report</a></li>
    <li><a href="https://github.com/joelprince2601/tetrascribe/blob/main/release/v2_preregistration.md">Iteration 2 pre-registration</a></li>
+   <li><a href="https://github.com/joelprince2601/tetrascribe/blob/main/release/v3_preregistration.md">Iteration 3 pre-registration</a></li>
   </ul>
-  <p class="note">Code Apache-2.0. Data synthetic, CC-BY-4.0. The base model <code>Qwen/Qwen3.5-4B</code> and the released adapter are Apache-2.0; Tetragon CRDs and examples in <code>third_party/</code> are Apache-2.0. Numbers on this page are from the iteration-2 release as reported in the README.</p>
+  <p class="note">Code Apache-2.0. Data synthetic, CC-BY-4.0. The base model <code>Qwen/Qwen3.5-4B</code> and the released adapter are Apache-2.0; Tetragon CRDs and examples in <code>third_party/</code> are Apache-2.0. Numbers on this page are from the iteration-3 release as reported in the README, except where a section names another iteration.</p>
  </div>
 </footer>
 
@@ -630,6 +661,18 @@ if (!reduce.matches && "IntersectionObserver" in window) {
   io.observe(document.querySelector(".req"));
 }
 }
+
+// the two recordings: each is a button until pressed, so opening the page downloads no video
+document.querySelectorAll(".vplay").forEach(b => b.addEventListener("click", () => {
+  const v = document.createElement("video");
+  v.controls = true;
+  v.playsInline = true;
+  v.setAttribute("aria-label", b.dataset.label);
+  v.src = b.dataset.src;
+  b.replaceWith(v);
+  v.focus();
+  v.play().catch(() => {});
+}));
 </script>
 </body>
 </html>

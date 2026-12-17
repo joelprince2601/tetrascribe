@@ -142,6 +142,9 @@ replayed event, and has no lint finding.
 
 ## Links
 
+- Demo video, 25 seconds with sound: https://joelprince2601.github.io/tetrascribe/assets/story/teaser.mp4
+- Explainer video, two and a half minutes: https://joelprince2601.github.io/tetrascribe/assets/story/tetrascribe-explainer.mp4
+- Project Space (both videos, the charts, the in-browser model): https://huggingface.co/spaces/JoelPrince26/tetrascribe-live
 - Run the 2B model in your browser: https://joelprince2601.github.io/tetrascribe/run.html
 - Try the 4B on a free Colab GPU: https://colab.research.google.com/github/joelprince2601/tetrascribe/blob/main/notebooks/tetrascribe_colab.ipynb
 - Studio (write, check and explain a policy): https://joelprince2601.github.io/tetrascribe/studio.html
