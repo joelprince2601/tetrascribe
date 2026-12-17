@@ -143,7 +143,7 @@ pool (`augmentation_general_rows`, 25% of our row count, a setting we chose); th
 - Seven hooks, kprobes only. No DNS names, HTTP, TLS or UDP.
 - English plus twelve languages: iterations 1 and 2 were trained on English, Hindi, Tamil, Bengali and Spanish, iteration 3 on all thirteen. Translated intents (training, T6 and T9) come from Adaption translate, gated so every literal survives; they are not native-written.
 - The evaluation used a Q4_0 base GGUF on CPU; numbers with bf16 weights on a GPU may differ slightly.
-- On the 60 independent T3 intents the 397B few-shot is ahead (60.0% against 55.0%); unfamiliar wording is the main gap.
+- On the 60 independent T3 intents the 397B few-shot is ahead (60.0% against 48.3% for the release; iteration 2: 55.0%); unfamiliar wording is the main gap.
 - Refusals are the weakest skill: 7 of 20 on the T7 must-refuse requests (iteration 2: 2; the 397B: 17) and 11 of 30 on the blind T8 ones (the 397B: 29); 3 of 49 missed on T4. Where it cannot express a request (UDP, ICMP, L7, hostnames, unsupported hooks) it tends to write the nearest TCP or file policy instead, and on T7 it wrote kill policies for the kubelet and PID 1 when asked to (t7-0046, t7-0048).
 - Scoring conventions: kill and deny both count as `block`; replayed events sample up to two values of a list; a `Prefix` gold also matches its `<dir>x/` sibling; bare binary names resolve to a fixed path table. The sensitivity table rescoring each is in the evaluation report. Three T3 golds (t3-0049, t3-0061, t3-0065) are looser than their request.
 - Synthetic training data. Real cluster validation covers the API server (schema and CEL rules, every output); Tetragon itself was not run, so kernel behavior is simulated.

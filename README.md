@@ -554,7 +554,8 @@ included. See [docs/adaption_api_notes.md](docs/adaption_api_notes.md).
 - **60 of T3's 100 intents are independent.** A separate model instance with no access to our data, templates or code
   wrote them from a short brief, using a tool that could only write one file. We labeled the golds afterwards, and all 60
   pass the verifier. The other 40 were written by the same model (Claude) that built the templates and value pools, so
-  they are not independent: TetraScribe scores 87.5% on them and 55.0% on the 60, the 397B 65.0% and 60.0%. T6 is
+  they are not independent: the release scores 77.5% on them and 48.3% on the 60 (iteration 2: 87.5% and 55.0%), the
+  397B 65.0% and 60.0%. T6 is
   Adaption translate output with the same literal gate, so it is machine translated, not native-written.
 - **Arms**:
   - base, request only;
@@ -670,7 +671,7 @@ private for now: Kaggle refuses to publish notebooks from an account without pho
 
 - Seven kprobe hooks, one selector per policy.
 - Synthetic training data. 805 of the 905 headline items share the training prompts' template generator; on the 60
-  independent T3 intents TetraScribe scores 55.0% and the 397B few-shot 60.0%.
+  independent T3 intents the release scores 48.3% (iteration 2: 55.0%) and the 397B few-shot 60.0%.
 - T4 is not blind for iteration 2: its failures shaped the iteration-2 data, so iteration 2's T4 numbers (75.0% against
   60.0%, 0 of 27 escalations) overstate the gain. T7 is the blind check.
 - T6 and T9 are machine translated, and the independent T3, T7 and T8 requests were written by a model, not by
