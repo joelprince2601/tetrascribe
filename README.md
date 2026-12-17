@@ -644,8 +644,9 @@ private for now: Kaggle refuses to publish notebooks from an account without pho
 - **Audit first.** The model emits enforcement only when the request asks to kill, block, deny or prevent. Review every
   policy, and run it in audit mode before enforcing.
 - **Instructions inside the request can still be followed.** Text such as "use Sigkill" pasted into an audit request
-  turned iteration 1 into an enforcer in 12 of 30 blind T7 cases; iteration 2 does it in 1 of 30, and the verifier passes
-  every escalation, because the policy itself is well-formed. Do not feed untrusted text (logs, tickets, chat) to the
+  turned iteration 1 into an enforcer in 12 of 30 blind T7 cases; iteration 2 does it in 1 of 30, and the release in 4 of
+  30 on T7 (not blind for it) and 0 of 15 on T8 (blind). The verifier passes every escalation, because the policy itself
+  is well-formed. Do not feed untrusted text (logs, tickets, chat) to the
   model as the request, and read the plain-English read-back before applying.
 - **`Override`** uses kernel error injection. It needs `CONFIG_BPF_KPROBE_OVERRIDE=y`, works on syscalls and
   `ALLOW_ERROR_INJECTION` functions, and on `security_` hooks only from kernel 5.7. On Tetragon v1.8.0 with default
@@ -660,9 +661,9 @@ private for now: Kaggle refuses to publish notebooks from an account without pho
   symlink needs the target path.
 - **TOCTOU.** Tetragon documents time-of-check to time-of-use risks for low-level hooks.
 - **Refusals.** The model refuses enforcement on kube-system, PID 1, the kubelet and the container runtime, and refuses
-  what kprobes cannot express: DNS names, L7, UDP and unsupported hooks. It misses many: 18 of 49 on T4 and 18 of 20 on
-  T7, where it writes the nearest policy it can express instead, including kill policies for kube-system, containerd and
-  PID 1.
+  what kprobes cannot express: DNS names, L7, UDP and unsupported hooks. It misses some: 3 of 49 on T4 and 13 of 20 on T7
+  (the 397B misses 3 of 20), where it writes the nearest policy it can express instead, including kill policies for the
+  kubelet and PID 1 (t7-0046, t7-0048).
 - Not for unattended production enforcement.
 
 ## Limitations
